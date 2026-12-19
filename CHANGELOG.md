@@ -1,10 +1,19 @@
 # 更新日志 · CHANGELOG
 
-版本号规则：`versionName` 随功能迭代递增，`versionCode` 从 3000 起逐版 +1（当前 `5.6.24 / 3053`）。
+版本号规则：`versionName` 随功能迭代递增，`versionCode` 从 3000 起逐版 +1（当前 `5.6.25 / 3054`）。
 
 > 说明：v1–v5.2 是项目的早期探索阶段（RSS 解析、首页列表、文章页、AI 重排版规则引擎、
 > 字号拆分、内置思源字体、图注居中、深色模式等），本文件自 v5.3 起逐版记录。
 > 更详细的逐版本验收记录见 [`eval/report.md`](eval/report.md)。
+
+## v5.6.25 / 3054（2026-12-19）
+
+- 设置页垂直间距：统一模块节奏（标题 / 卡片 / 提示 / 卡内分组）：
+  - **新增节奏令牌**：`SPACE_FIRST_TOP = 20f`（标题栏 → 首节标题）、`SPACE_SECTION_TOP = 24f`（上一模块 → 节标题）、`SPACE_SECTION_BOTTOM = 10f`（节标题 → 本卡）、`SPACE_HINT_TOP = 8f`（卡片 → 提示）、`SPACE_HINT_BOTTOM = 10f`（提示 → 下一节标题）、`SPACE_PAGE_BOTTOM = 24f`（页尾）、`SPACE_GROUP = 16f`（卡内分组）、`SPACE_LABEL_CONTROL = 8f`（label → 控件）、`SPACE_GROUP_AFTER_DIVIDER = 12f`（分隔线 → label）；注释写明墨迹测量口径与 12dp 光晕预留的换算。
+  - **标题节奏一致**：8 处节标题全部改用令牌（首节 `SPACE_FIRST_TOP`，其余 `SPACE_SECTION_TOP / SPACE_SECTION_BOTTOM`，不再有 `dp(18)/dp(26)/dp(10)` 原始字面量）；`collapsibleHeader` 删除 `line.setMinimumHeight(dp(30))`，AI 总结 / AI 翻译折叠标题与普通标题同高（容器 148px）。
+  - **提示统一**：新增 `hintLp(padH)`（左右 `padH + 4` 与标题同栏、`topMargin = SPACE_HINT_TOP`、`bottomMargin = SPACE_HINT_BOTTOM`），5 处 hint 全走该方法并 `setIncludeFontPadding(false)`，消除默认字体留白导致的间距失真。
+  - **卡内分组统一**：字体卡与翻译卡 label → 分段控件用 `SPACE_LABEL_CONTROL`；控件 / 预览 → 下一 label、预览面板上方、分隔线上方用 `SPACE_GROUP`；分隔线后 label 用 `SPACE_GROUP_AFTER_DIVIDER`。v5.6.24 的 12dp 卡内边距、光晕与圆角参数未动。
+- 回归：Unit50 **pass=758 fail=0**（版本断言更新为 5.6.25 / 3054，新增 `testV5625` 26 条断言）；Compare `v50/*.jsonl` 字节一致、前 74 行仅版本号差异；模拟器实测墨迹距：标题栏 → 首节 38dp、标题 → 卡片 25dp、卡片 / 提示 → 下一节 39–41dp、卡片 → 提示 24–25dp，卡内 label → 控件 8dp、控件 → label 16dp；浅 / 夜间一致，`too large / FATAL = 0`。
 
 ## v5.6.24 / 3053（2026-12-19）
 

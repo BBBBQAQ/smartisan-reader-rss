@@ -1,19 +1,19 @@
-# v4.7 → v5.6.24 重排版验收报告（规则引擎，统一排版风格）
+# v4.7 → v5.6.25 重排版验收报告（规则引擎，统一排版风格）
 
-同一份冻结 RSS 原文（eval/corpus）分别跑 v4.7 基线代码与 v5.6.24 当前代码（仅规则方案）。
+同一份冻结 RSS 原文（eval/corpus）分别跑 v4.7 基线代码与 v5.6.25 当前代码（仅规则方案）。
 
 ## 一、汇总对比
 
 | 源 | 版本 | 空正文/危险残留 | 文本保留(默认/规则) | 图片 原文→默认/规则 | 噪音 原文→清理后 | 方案类型 |
 |---|---|---|---|---|---|---|
 | gcores | v4.7 | — | 96% / 96% | 132 → 132/107 | 1 → 0 | 规则
-| gcores | **v5.6.24** | 0 / 0 | 96% / 96% | 132 → 132/132 | 1 → 0 | 规则 + article
+| gcores | **v5.6.25** | 0 / 0 | 96% / 96% | 132 → 132/132 | 1 → 0 | 规则 + article
 | sspai | v4.7 | — | 90% / 90% | 0 → 0/0 | 11 → 1 | 规则
-| sspai | **v5.6.24** | 0 / 0 | 77% / 77% | 0 → 0/0 | 11 → 0 | 规则 + news
+| sspai | **v5.6.25** | 0 / 0 | 77% / 77% | 0 → 0/0 | 11 → 0 | 规则 + news
 | engadget | v4.7 | — | 100% / 100% | 20 → 19/0 | 0 → 0 | 规则
-| engadget | **v5.6.24** | 0 / 0 | 100% / 100% | 20 → 19/19 | 0 → 0 | 规则 + news
+| engadget | **v5.6.25** | 0 / 0 | 100% / 100% | 20 → 19/19 | 0 → 0 | 规则 + news
 | sspai_full | v4.7 | — | 94% | 13 → 13/13 | 4 → 0 | 规则
-| sspai_full | **v5.6.24** | 0 | 94% / 94% | 13 → 13/13 | 4 → 0 | 规则 + article
+| sspai_full | **v5.6.25** | 0 | 94% / 94% | 13 → 13/13 | 4 → 0 | 规则 + article
 
 
 > sspai 有 2 条为纯平台导语摘要（整条 description 即 Matrix 平台固定导语，RSS 未提供正文）；裁掉导语句并保留剩余摘要文本（不白屏、无导语噪音）。剔除这 2 条后文本保留率：默认 89% / 规则 89%。空正文=0。
@@ -32,7 +32,7 @@
 
 ## 四、验收对照
 
-| 指标 | 目标 | v5.6.24 实测 | 结论 |
+| 指标 | 目标 | v5.6.25 实测 | 结论 |
 |---|---|---|---|
 | gcores 图片保全 | 132/132 | 132 | ✅ |
 | sspai_full 图片保全 | 13/13 | 13 | ✅ |
@@ -64,14 +64,14 @@
 - 图注净增（清理后 − 原文）：0
 
 ### sspai_full（extractArticle 全文 + 单篇 apply）
-- 原文 plain=4569 → v5.6.24 默认 4298 / 规则 4298（v4.7 默认 4298 / 规则 4298）
+- 原文 plain=4569 → v5.6.25 默认 4298 / 规则 4298（v4.7 默认 4298 / 规则 4298）
 - 图片 13 → 默认 13 / 规则 13；图注 0 → 0
 - 开头残留分隔线：否；表格横滚容器：无；代码块横滚容器：无
 - 内容类型识别：article（普通文章）
 
 ## 六、原始数据
 
-- `v50/<feed>.jsonl`：v5.6.24 逐条结果（与 baseline 同结构，便于逐篇 diff）
+- `v50/<feed>.jsonl`：v5.6.25 逐条结果（与 baseline 同结构，便于逐篇 diff）
 
 
 ### 改了什么
@@ -1148,3 +1148,39 @@
     - **光晕保留**：浅色卡片下沿 `(242,243,244)` 起向 `(235,236,238)` 渐隐约 33px（12dp）平滑回底色 `(242,243,245)`；夜间卡片底色 `(35,35,35)`、页底 `(18,18,18)`，光晕 `(16,16,16)`→`(17,17,17)`→`(18,18,18)` 柔和过渡，无硬线；夜间模式顶部与关于卡均正常绘制。
     - 关于卡片版本行显示「版本 5.6.24」；日志 `FATAL EXCEPTION = 0`；测后恢复基线 4 订阅 / 62 篇 / 58 已读、浅色、首页、`article_img_cache` 0 文件。
 - 构建产物：`build/rss_signed_v5624.apk` = `../锤子阅读-RSS版.apk`（19,898,049 字节，`versionCode 3053 / versionName 5.6.24`，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481…` 不变，sha1 `233890bd5340fe3740d0cb652ac3e3919657e98d`）。GitHub 仓库停在 v5.6.21（`fa947fe`），v5.6.22–v5.6.24 待同步。
+
+---
+
+## 五十、v5.6.25 设置页：统一模块上下间距节奏（标题 / 卡片 / 提示 / 卡内分组）（2026-12-19）
+
+- 背景：v5.6.24 交付后用户反馈「设置界面各个模块的上下间距不是很协调，可以再优化优化」。实测（density 2.75，1080×2160，uiautomator 转储 + 截图墨迹带）v5.6.24 的垂直间距链存在五处不协调：
+  1. **折叠标题比普通标题高 29px**：`collapsibleHeader` 内 `line.setMinimumHeight(dp(30))` 使「AI 总结 / AI 翻译」标题容器高 183px，而普通 `sectionHeader` 为 154px，同一级标题节奏不一致。
+  2. **提示（hint）与下一节标题偏紧**：五处 hint 只有 `topMargin = dp(10)`、没有下边距，hint 墨迹底到下一节标题墨迹顶仅约 31dp，而卡片表面到下一节标题约 39dp。
+  3. **首节顶距与其余不一致**：首节「主题」用 `top = dp(18)`，其余七节用 `dp(26)`，标题栏底部到首节标题墨迹仅约 26dp，比模块间距离紧。
+  4. **hint 自身带字体上下留白**：TextView 默认 `includeFontPadding=true`，12sp 提示文字框比墨迹高约 14px，使 `SPACE_HINT_TOP/BOTTOM` 不是真实视觉间距。
+  5. **字体卡内 label 间距 16 / 18 / 14dp 不一**，且与预览面板 `matchWrap(dp(12)/dp(14))`、分隔线 `dividerLp(dp(16))`、翻译卡 `dividerLp(dp(12))` 混用多个值。
+- 改动（仅动 `RssSettingsActivity`，配色、圆角、卡片 12dp 内边距、光晕、控件样式、功能逻辑全部不变）：
+  - **新增一组垂直节奏令牌**（注释写明以墨迹测量、density 无关）：
+    - `SPACE_FIRST_TOP = 20f`（标题栏 → 首节标题，含标题栏阴影/留白后视觉约 39dp）
+    - `SPACE_SECTION_TOP = 24f`（上一模块 → 节标题，卡片 12dp 光晕预留 + 该值 ≈ 39dp 墨迹距）
+    - `SPACE_SECTION_BOTTOM = 10f`（节标题 → 本卡表面，12dp 光晕预留 + 该值 ≈ 25dp 墨迹距）
+    - `SPACE_HINT_TOP = 8f`（卡片表面 → hint 文字，12dp 光晕预留 + 该值 ≈ 24dp 墨迹距）
+    - `SPACE_HINT_BOTTOM = 10f`（hint 文字 → 下一节标题，与 `SPACE_SECTION_TOP` 合成 ≈ 39dp 模块距）
+    - `SPACE_PAGE_BOTTOM = 24f`（关于卡底 → 页面末尾）
+    - `SPACE_GROUP = 16f`（卡内「控件/预览 → 下一 label」「预览面板上方」「分隔线上方」统一值）
+    - `SPACE_LABEL_CONTROL = 8f`（label → 其分段控件）
+    - `SPACE_GROUP_AFTER_DIVIDER = 12f`（字体卡分隔线 → 「文章页面字号」label）
+  - **全部 8 处节标题**改为令牌调用：`sectionHeader("主题", padH, dp(SPACE_FIRST_TOP), dp(SPACE_SECTION_BOTTOM))`；其余 6 处普通标题与 2 处 `collapsibleHeader` 统一 `dp(SPACE_SECTION_TOP), dp(SPACE_SECTION_BOTTOM)`，不再有 `dp(18)/dp(26)/dp(10)` 原始字面量。
+  - **折叠标题高度对齐**：`collapsibleHeader` 删除 `line.setMinimumHeight(dp(30))`，与 `sectionHeader` 同为单行标题高度（实测容器高 148px，与普通标题一致）。
+  - **hint 统一布局**：新增 `hintLp(int padH)`（左右 `padH + dp(4)` 与标题墨迹同栏、`topMargin = dp(SPACE_HINT_TOP)`、`bottomMargin = dp(SPACE_HINT_BOTTOM)`），5 处 hint（`lpAiHint / lpTrHint / lpOpmlHint / lpStorageHint / lpAutoHint`）全部改走该方法；同时 5 处 hint 均加 `setIncludeFontPadding(false)`，使上下留白紧贴墨迹。
+  - **卡内分组统一**：字体卡 `listFontSeg / artFontSeg / familySeg / weightSeg` 与翻译卡 `trModeSeg / trModeHint` 的 `matchWrap` 用 `dp(SPACE_LABEL_CONTROL)`；字体卡 `listPreview.row`、`preview.panel` 与分隔线 `dividerLp` 用 `dp(SPACE_GROUP)`；「文章字体」「文章字重」的 `subLabelTop` 用 `dp(SPACE_GROUP)`，「文章页面字号」用 `dp(SPACE_GROUP_AFTER_DIVIDER)`；翻译卡分隔线 `dividerLp(dp(12))` 改为 `dividerLp(dp(SPACE_GROUP))`。
+  - 版本号四处同步为 **3054 / 5.6.25**（`apktool.yml`、`AndroidManifest.xml`、`RssSettingsActivity` `aboutVersion.setText("版本 5.6.25")`、`eval/Compare.java` 全部 8 处标签含 `v4.7 → v5.6.25`）。
+- 验证：
+  - Unit50：更新 v5.6.24 版本断言为 5.6.25 / 3054，新增 `testV5625()` 共 26 条断言（9 个令牌存在与数值、节奏单调性「标题→卡片 < 模块距」、首节用 `SPACE_FIRST_TOP`、其余 7 处标题均用 `SPACE_SECTION_TOP/BOTTOM` 且无原始 `dp(18)/dp(26)/dp(10)`、折叠标题 `line.setMinimumHeight` 已删、`hintLp` 存在且 5 处 hint 全部走它且无原始 `topMargin = dp(10)`、5 处 hint 均 `setIncludeFontPadding(false)`、关于卡底用 `SPACE_PAGE_BOTTOM`、字体卡 4 组 label 间距统一、预览面板/分隔线用 `SPACE_GROUP`、翻译卡同步、v5.6.24 卡片几何令牌未动、四处版本号 3054/5.6.25），**RESULT pass=758 fail=0**。
+  - Compare：`v50/*.jsonl` 3 个文件（gcores / sspai / engadget）与上版字节一致；报告前 74 行规范化版本号后 diff=0；`eval/report.md` 头部替换为 v5.6.25 输出并追加本节（共 1186 行）。
+  - 模拟器实测（emulator-5554，1080×2160，density 2.75，Android 11；截图 `shots/v525/`）：
+    - **垂直节奏统一（墨迹距）**：标题栏底（y 198）→「主题」墨迹顶（303）≈ 38dp；「主题」墨迹底（339）→ 主题卡表面顶（409）≈ 25dp；主题卡表面底（580）→「字体设置」墨迹顶（688）≈ 39dp；字体卡表面底 →「AI 总结」墨迹顶 ≈ 39dp；「AI 总结」墨迹底 →「AI 翻译」墨迹顶 ≈ 41dp（折叠标题容器高 148px，与普通标题一致）；翻译卡表面底（1494/1454 屏）→ 翻译 hint 墨迹顶 ≈ 25dp；hint 墨迹底 →「订阅数据」墨迹顶 ≈ 40dp；订阅卡表面底 → hint 墨迹顶 ≈ 24dp；hint 底 →「存储管理」墨迹顶 ≈ 39dp；存储卡底 → hint ≈ 24dp；hint 底 →「后台刷新」≈ 39dp；后台刷新卡底 → hint ≈ 24dp；hint 底 →「关于」≈ 39dp。
+    - **卡内分组**：字体卡 label → 分段控件 ≈ 8dp（统一）；控件/预览 → 下一 label ≈ 16dp（四组一致）；分隔线上下节奏一致；翻译卡「翻译模式」→ 分段 8dp、分段 → 提示 8dp、提示 → 分隔线 16dp。
+    - **夜间模式**：卡片表面 `(35,35,35)`、页底 `(18,18,18)`，光晕与浅色同样柔和无硬线；各节间距与浅色一致（墨迹带位置逐项对齐）；关于卡显示「版本 5.6.25」。
+    - 日志 `adb logcat -d | grep -cE "too large|FATAL"` = 0（浅色 / 夜间各一次）；测后恢复基线：浅色、首页、4 订阅 / 62 篇 / 58 已读、`article_img_cache` 0 文件。
+- 构建产物：`build/rss_signed_v5625.apk` = `../锤子阅读-RSS版.apk`（19,898,049 字节，`versionCode 3054 / versionName 5.6.25`，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481…` 不变，sha1 `5a75201a072d50a307f0c84a851e73dabee817b3`）。

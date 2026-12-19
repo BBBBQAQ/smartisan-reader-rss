@@ -126,6 +126,30 @@ public class RssSettingsActivity extends BaseActivity {
     private static final int CARD_SHADOW_LIGHT = 0x0f000000;  // light theme halo (6% black)
     private static final int CARD_SHADOW_DARK = 0x40000000;   // night theme halo (25% black)
 
+    // v5.6.25: one vertical rhythm for the whole page. Every section title shares the same
+    // top/bottom padding and single-line height (the collapsible headers no longer carry a
+    // 30dp min-height that pushed AI 总结/AI 翻译 lower than the plain titles), every hint is
+    // laid out by hintLp() with the same gap above and below, the first title no longer uses
+    // a smaller top than the rest, and the font card's labels use one gap (SPACE_GROUP) with
+    // one label->control gap (SPACE_LABEL_CONTROL). Because each CardBox reserves 12dp for
+    // its halo inside its own bounds, the surface-to-hint gap is SPACE_HINT_TOP plus that
+    // reserve, while hint-to-title is SPACE_HINT_BOTTOM + SPACE_SECTION_TOP; both chains end
+    // up at the same ~39dp module gap as card-to-title.
+    // Ink-to-ink rhythm this produces (density-independent):
+    //   title bar -> first title       ~39dp  (SPACE_FIRST_TOP 20 + bar shadow gap + ink)
+    //   title -> its card surface      ~25dp  (SPACE_SECTION_BOTTOM 10 + 12 halo + ink)
+    //   card surface -> its hint       ~22dp  (SPACE_HINT_TOP 8 + 12 halo + ink)
+    //   card / hint -> next title      ~39dp  (SPACE_SECTION_TOP 24 + halo or hint margin)
+    private static final float SPACE_FIRST_TOP = 20f;       // title bar -> first section title
+    private static final float SPACE_SECTION_TOP = 24f;     // previous module -> section title
+    private static final float SPACE_SECTION_BOTTOM = 10f;  // section title -> its card surface
+    private static final float SPACE_HINT_TOP = 8f;         // card surface -> hint text
+    private static final float SPACE_HINT_BOTTOM = 10f;     // hint text -> next section title
+    private static final float SPACE_PAGE_BOTTOM = 24f;     // last card -> end of the page
+    private static final float SPACE_GROUP = 16f;           // control/preview -> next label, divider top
+    private static final float SPACE_LABEL_CONTROL = 8f;    // label -> its segment control
+    private static final float SPACE_GROUP_AFTER_DIVIDER = 12f; // divider -> label below it
+
     // v5.5.7: OPML file pickers (Storage Access Framework)
     private static final int REQ_EXPORT_OPML = 0x5501;
     private static final int REQ_IMPORT_OPML = 0x5502;
@@ -198,7 +222,7 @@ public class RssSettingsActivity extends BaseActivity {
         int padH = dp(16);
 
         // ---- theme (v4.3: follow system / light / dark) ----
-        content.addView(sectionHeader("主题", padH, dp(18), dp(10)));
+        content.addView(sectionHeader("主题", padH, dp(SPACE_FIRST_TOP), dp(SPACE_SECTION_BOTTOM)));
         LinearLayout themeCard = card();
         final LinearLayout themeSeg = segment();
         LinearLayout themeBody = cardBody(themeCard);
@@ -232,7 +256,7 @@ public class RssSettingsActivity extends BaseActivity {
         }
 
         // ---- v5.4: 字体设置 — 主页列表字号 / 文章页面字号 · 字体 · 字重 ----
-        content.addView(sectionHeader("字体设置", padH, dp(26), dp(10)));
+        content.addView(sectionHeader("字体设置", padH, dp(SPACE_SECTION_TOP), dp(SPACE_SECTION_BOTTOM)));
         LinearLayout fontCard = card();
         content.addView(fontCard, cardLp(padH, 0));
         LinearLayout fontBody = cardBody(fontCard);
@@ -241,7 +265,7 @@ public class RssSettingsActivity extends BaseActivity {
         // 1) home list font size (5 levels, live preview in the real list-row style)
         fontBody.addView(subLabel("主页列表字号"));
         final LinearLayout listFontSeg = segment();
-        fontBody.addView(listFontSeg, matchWrap(dp(8)));
+        fontBody.addView(listFontSeg, matchWrap(dp(SPACE_LABEL_CONTROL)));
         final String curListFont = RssPrefs.listFontClass(this);
         final int curListIdx = RssPrefs.fontIndex(curListFont);
         final TextView[] listFontOpts = new TextView[RssPrefs.FONT_LABELS.length];
@@ -252,7 +276,7 @@ public class RssSettingsActivity extends BaseActivity {
         }
         // live preview: a real home-list row (thumbnail on the right, title / summary / meta on the left)
         final ListPreview listPreview = buildListPreview();
-        fontBody.addView(listPreview.row, matchWrap(dp(12)));
+        fontBody.addView(listPreview.row, matchWrap(dp(SPACE_GROUP)));
         applyListPreview(listPreview, curListFont);
         for (int i = 0; i < listFontOpts.length; i++) {
             final int idx = i;
@@ -270,12 +294,12 @@ public class RssSettingsActivity extends BaseActivity {
             });
         }
 
-        fontBody.addView(divider(), dividerLp(dp(16)));
+        fontBody.addView(divider(), dividerLp(dp(SPACE_GROUP)));
 
         // 2) article page font size (same 5-level ladder, independent value, live preview)
-        fontBody.addView(subLabelTop("文章页面字号", dp(16)));
+        fontBody.addView(subLabelTop("文章页面字号", dp(SPACE_GROUP_AFTER_DIVIDER)));
         final LinearLayout artFontSeg = segment();
-        fontBody.addView(artFontSeg, matchWrap(dp(8)));
+        fontBody.addView(artFontSeg, matchWrap(dp(SPACE_LABEL_CONTROL)));
         final String curArtFont = RssPrefs.articleFontClass(this);
         final int curArtIdx = RssPrefs.fontIndex(curArtFont);
         final TextView[] artFontOpts = new TextView[RssPrefs.FONT_LABELS.length];
@@ -286,9 +310,9 @@ public class RssSettingsActivity extends BaseActivity {
         }
 
         // 3) font family / weight (article page only) — no divider above 文章字体
-        fontBody.addView(subLabelTop("文章字体", dp(18)));
+        fontBody.addView(subLabelTop("文章字体", dp(SPACE_GROUP)));
         final LinearLayout familySeg = segment();
-        fontBody.addView(familySeg, matchWrap(dp(8)));
+        fontBody.addView(familySeg, matchWrap(dp(SPACE_LABEL_CONTROL)));
         final String curFamily = RssPrefs.articleFontFamily(this);
         final int curFamilyIdx = RssPrefs.fontFamilyIndex(curFamily);
         final TextView[] familyOpts = new TextView[RssPrefs.FONT_FAMILY_LABELS.length];
@@ -298,9 +322,9 @@ public class RssSettingsActivity extends BaseActivity {
             addSegmentOption(familySeg, familyOpts[i]);
         }
 
-        fontBody.addView(subLabelTop("文章字重", dp(14)));
+        fontBody.addView(subLabelTop("文章字重", dp(SPACE_GROUP)));
         final LinearLayout weightSeg = segment();
-        fontBody.addView(weightSeg, matchWrap(dp(8)));
+        fontBody.addView(weightSeg, matchWrap(dp(SPACE_LABEL_CONTROL)));
         final String curWeight = RssPrefs.articleFontWeight(this);
         final int curWeightIdx = RssPrefs.fontWeightIndex(curWeight);
         final TextView[] weightOpts = new TextView[RssPrefs.FONT_WEIGHT_LABELS.length];
@@ -312,7 +336,7 @@ public class RssSettingsActivity extends BaseActivity {
 
         // article live preview (real bundled Source Han fonts via assets, sample = Smartisan T1 launch)
         final ArticlePreview preview = buildArticlePreview();
-        fontBody.addView(preview.panel, matchWrap(dp(14)));
+        fontBody.addView(preview.panel, matchWrap(dp(SPACE_GROUP)));
 
         final String[] state = new String[]{curArtFont, curFamily, curWeight};
         applyPreview(preview, state[0], state[1], state[2]);
@@ -373,7 +397,8 @@ public class RssSettingsActivity extends BaseActivity {
         // v5.5.4: the body is always built and toggled with setVisibility; the page is no
         // longer recreated on expand/collapse, which removes the visible flash.
         aiSectionExpanded = RssPrefs.uiAiExpanded(this);
-        final LinearLayout aiHeader = collapsibleHeader("AI 总结", aiSummaryText(), aiSectionExpanded, padH, dp(26), dp(10),
+        final LinearLayout aiHeader = collapsibleHeader("AI 总结", aiSummaryText(), aiSectionExpanded, padH,
+                dp(SPACE_SECTION_TOP), dp(SPACE_SECTION_BOTTOM),
                 new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
@@ -512,11 +537,8 @@ public class RssSettingsActivity extends BaseActivity {
         aiHint.setTextSize(12f);
         aiHint.setTextColor(RssColors.meta(this));
         aiHint.setLineSpacing(dp(3), 1f);
-        LinearLayout.LayoutParams lpAiHint = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lpAiHint.leftMargin = padH + dp(4);
-        lpAiHint.rightMargin = padH + dp(4);
-        lpAiHint.topMargin = dp(10);
+        aiHint.setIncludeFontPadding(false);   // v5.6.25: tight box so SPACE_HINT_* is the real gap
+        LinearLayout.LayoutParams lpAiHint = hintLp(padH);
         aiHintRef = aiHint;
         content.addView(aiHint, lpAiHint);
         aiHint.setVisibility(aiShow ? View.VISIBLE : View.GONE);
@@ -524,7 +546,8 @@ public class RssSettingsActivity extends BaseActivity {
         // ---- v5.4: AI translation section (collapsible, collapsed by default) ----
         // v5.5.4: same in-place expand/collapse (no recreate, no flash).
         trSectionExpanded = RssPrefs.uiAiTrExpanded(this);
-        final LinearLayout trHeader = collapsibleHeader("AI 翻译", aiTrSummaryText(), trSectionExpanded, padH, dp(26), dp(10),
+        final LinearLayout trHeader = collapsibleHeader("AI 翻译", aiTrSummaryText(), trSectionExpanded, padH,
+                dp(SPACE_SECTION_TOP), dp(SPACE_SECTION_BOTTOM),
                 new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
@@ -551,7 +574,7 @@ public class RssSettingsActivity extends BaseActivity {
             //    or "手动启用" (default; the reader taps the title-bar button on the article page).
             trBody.addView(subLabel("翻译模式"));
             final LinearLayout trModeSeg = segment();
-            trBody.addView(trModeSeg, matchWrap(dp(8)));
+            trBody.addView(trModeSeg, matchWrap(dp(SPACE_LABEL_CONTROL)));
             final String[] trModes = {RssPrefs.TR_MODE_ALWAYS, RssPrefs.TR_MODE_MANUAL};
             final String[] trModeLabels = {"翻译常开", "手动启用"};
             final TextView[] trModeOpts = new TextView[2];
@@ -578,10 +601,10 @@ public class RssSettingsActivity extends BaseActivity {
             trModeHint.setTextSize(12f);
             trModeHint.setTextColor(RssColors.meta(this));
             trModeHint.setLineSpacing(dp(2), 1f);
-            trBody.addView(trModeHint, matchWrap(dp(8)));
+            trBody.addView(trModeHint, matchWrap(dp(SPACE_LABEL_CONTROL)));
 
             // 2) endpoint (blank follows the AI summary endpoint)
-            trBody.addView(divider(), dividerLp(dp(12)));
+            trBody.addView(divider(), dividerLp(dp(SPACE_GROUP)));
             final LinearLayout trUrlRow = settingRow("接口地址", trUrlLabel());
             trUrlVal = (TextView) trUrlRow.getTag();
             trUrlRow.setOnClickListener(new View.OnClickListener() {
@@ -685,17 +708,14 @@ public class RssSettingsActivity extends BaseActivity {
         trHint.setTextSize(12f);
         trHint.setTextColor(RssColors.meta(this));
         trHint.setLineSpacing(dp(3), 1f);
-        LinearLayout.LayoutParams lpTrHint = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lpTrHint.leftMargin = padH + dp(4);
-        lpTrHint.rightMargin = padH + dp(4);
-        lpTrHint.topMargin = dp(10);
+        trHint.setIncludeFontPadding(false);   // v5.6.25: same tight box as the other hints
+        LinearLayout.LayoutParams lpTrHint = hintLp(padH);
         trHintRef = trHint;
         content.addView(trHint, lpTrHint);
         trHint.setVisibility(trShow ? View.VISIBLE : View.GONE);
 
         // ---- v5.5.7: 订阅数据（OPML 导出 / 导入） ----
-        content.addView(sectionHeader("订阅数据", padH, dp(26), dp(10)));
+        content.addView(sectionHeader("订阅数据", padH, dp(SPACE_SECTION_TOP), dp(SPACE_SECTION_BOTTOM)));
         LinearLayout opmlCard = card();
         LinearLayout opmlBody = cardBody(opmlCard);
         LinearLayout exportRow = settingRow("导出订阅", "全部订阅与分类 → OPML");
@@ -741,15 +761,12 @@ public class RssSettingsActivity extends BaseActivity {
         opmlHint.setTextSize(12f);
         opmlHint.setTextColor(RssColors.meta(this));
         opmlHint.setLineSpacing(dp(3), 1f);
-        LinearLayout.LayoutParams lpOpmlHint = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lpOpmlHint.leftMargin = padH + dp(4);
-        lpOpmlHint.rightMargin = padH + dp(4);
-        lpOpmlHint.topMargin = dp(10);
+        opmlHint.setIncludeFontPadding(false);   // v5.6.25: same tight box as the other hints
+        LinearLayout.LayoutParams lpOpmlHint = hintLp(padH);
         content.addView(opmlHint, lpOpmlHint);
 
         // ---- v5.5.8: 存储管理（图片缓存体积 / 已读文章清理） ----
-        content.addView(sectionHeader("存储管理", padH, dp(26), dp(10)));
+        content.addView(sectionHeader("存储管理", padH, dp(SPACE_SECTION_TOP), dp(SPACE_SECTION_BOTTOM)));
         LinearLayout storageCard = card();
         LinearLayout storageBody = cardBody(storageCard);
         LinearLayout imgCacheRow = settingRow("图片缓存", "…");
@@ -858,15 +875,12 @@ public class RssSettingsActivity extends BaseActivity {
         storageHint.setTextSize(12f);
         storageHint.setTextColor(RssColors.meta(this));
         storageHint.setLineSpacing(dp(3), 1f);
-        LinearLayout.LayoutParams lpStorageHint = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lpStorageHint.leftMargin = padH + dp(4);
-        lpStorageHint.rightMargin = padH + dp(4);
-        lpStorageHint.topMargin = dp(10);
+        storageHint.setIncludeFontPadding(false);   // v5.6.25: same tight box as the other hints
+        LinearLayout.LayoutParams lpStorageHint = hintLp(padH);
         content.addView(storageHint, lpStorageHint);
 
         // ---- v5.5.7: 后台刷新（定时自动检查更新） ----
-        content.addView(sectionHeader("后台刷新", padH, dp(26), dp(10)));
+        content.addView(sectionHeader("后台刷新", padH, dp(SPACE_SECTION_TOP), dp(SPACE_SECTION_BOTTOM)));
         LinearLayout autoCard = card();
         LinearLayout autoBody = cardBody(autoCard);
         LinearLayout autoRow = settingRow("后台定时刷新",
@@ -902,15 +916,12 @@ public class RssSettingsActivity extends BaseActivity {
         autoHint.setTextSize(12f);
         autoHint.setTextColor(RssColors.meta(this));
         autoHint.setLineSpacing(dp(3), 1f);
-        LinearLayout.LayoutParams lpAutoHint = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lpAutoHint.leftMargin = padH + dp(4);
-        lpAutoHint.rightMargin = padH + dp(4);
-        lpAutoHint.topMargin = dp(10);
+        autoHint.setIncludeFontPadding(false);   // v5.6.25: same tight box as the other hints
+        LinearLayout.LayoutParams lpAutoHint = hintLp(padH);
         content.addView(autoHint, lpAutoHint);
 
         // ---- v5.6.0: 关于（产品图标 / 产品名 / slogan） ----
-        content.addView(sectionHeader("关于", padH, dp(26), dp(10)));
+        content.addView(sectionHeader("关于", padH, dp(SPACE_SECTION_TOP), dp(SPACE_SECTION_BOTTOM)));
         LinearLayout aboutCard = card();
         LinearLayout aboutBox = new LinearLayout(this);
         aboutBox.setOrientation(LinearLayout.VERTICAL);
@@ -938,7 +949,7 @@ public class RssSettingsActivity extends BaseActivity {
         aboutBox.addView(aboutName, lpName);
 
         TextView aboutVersion = new TextView(this);
-        aboutVersion.setText("版本 5.6.24");
+        aboutVersion.setText("版本 5.6.25");
         aboutVersion.setTextSize(12.5f);
         aboutVersion.setTextColor(RssColors.meta(this));
         aboutVersion.setGravity(Gravity.CENTER);
@@ -983,7 +994,7 @@ public class RssSettingsActivity extends BaseActivity {
         aboutBody.setPadding(dp(CARD_PAD), dp(CARD_PAD), dp(CARD_PAD), dp(CARD_PAD));
         aboutBody.addView(aboutBox, matchWrap(0));
         LinearLayout.LayoutParams lpAboutCard = cardLp(padH, 0);
-        lpAboutCard.bottomMargin = dp(24);
+        lpAboutCard.bottomMargin = dp(SPACE_PAGE_BOTTOM);
         content.addView(aboutCard, lpAboutCard);
 
         setContentView(root);
@@ -1588,6 +1599,21 @@ public class RssSettingsActivity extends BaseActivity {
         return lp;
     }
 
+    /** v5.6.25: layout params for a section hint — same gutter as the title ink, and one
+     *  shared gap above (SPACE_HINT_TOP) and below (SPACE_HINT_BOTTOM) so every module's
+     *  card -> hint -> next title chain has the same rhythm. */
+    private LinearLayout.LayoutParams hintLp(int padH) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.leftMargin = padH + dp(4);
+        lp.rightMargin = padH + dp(4);
+        // the CardBox above already ends 12dp (its halo reserve) below the card surface,
+        // so SPACE_HINT_TOP alone puts the hint ~22dp under the surface
+        lp.topMargin = dp(SPACE_HINT_TOP);
+        lp.bottomMargin = dp(SPACE_HINT_BOTTOM);
+        return lp;
+    }
+
     /** v5.4: level-1 section header — accent bar + bold title, outside the card. */
     private LinearLayout sectionHeader(String text, int padH, int top, int bottom) {
         LinearLayout row = new LinearLayout(this);
@@ -1688,7 +1714,8 @@ public class RssSettingsActivity extends BaseActivity {
         LinearLayout line = new LinearLayout(this);
         line.setOrientation(LinearLayout.HORIZONTAL);
         line.setGravity(Gravity.CENTER_VERTICAL);
-        line.setMinimumHeight(dp(30));
+        // v5.6.25: no 30dp min-height — the line is exactly as tall as the title row in
+        // sectionHeader(), so collapsible titles share the plain titles' vertical rhythm.
         box.addView(line, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
