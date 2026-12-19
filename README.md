@@ -10,7 +10,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Android-5.0%2B%20(API%2017)-3ddc84?logo=android&logoColor=white" alt="Android 5.0+">
-  <img src="https://img.shields.io/badge/version-5.6.3%20(3032)-4c75da" alt="v5.6.3">
+  <a href="https://github.com/BBBBQAQ/smartisan-reader-rss/releases/latest"><img src="https://img.shields.io/badge/version-5.6.3%20(3032)-4c75da" alt="v5.6.3"></a>
   <img src="https://img.shields.io/badge/package-com.bbbbqaq.smartisan.reader-8a8072" alt="package">
   <img src="https://img.shields.io/badge/license-MIT-b25b3c" alt="MIT">
 </p>
@@ -43,6 +43,15 @@
 新增功能全部以独立模块 `com.smartisan.reader.rss` 编写（约 1.5 万行 Java），
 编译为 `classes3.dex` 后注入原版 APK；原版仅保留界面骨架、WebView 与少量基础组件，
 其余登录、推送、统计、播放器等组件均已移除。
+
+### 下载安装
+
+前往 [Releases](https://github.com/BBBBQAQ/smartisan-reader-rss/releases/latest) 下载最新安装包（如 `smartisan-reader-rss-5.6.3.apk`）：
+
+- 支持 **Android 5.0+**（minSdk 17）；首次安装直接安装即可，若之前装过不同签名版本需先卸载
+  （会清空本地数据，可先在「设置 → 订阅数据」导出 OPML 备份）。
+- 校验：`shasum -a 1 smartisan-reader-rss-5.6.3.apk` 应与 Release 说明中的 SHA-1 一致。
+- 也可以按下方[「构建指南」](#构建指南)从源码自行构建。
 
 ### 与原版的差异与升级
 
