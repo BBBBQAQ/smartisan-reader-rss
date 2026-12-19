@@ -10,7 +10,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Android-5.0%2B%20(API%2017)-3ddc84?logo=android&logoColor=white" alt="Android 5.0+">
-  <a href="https://github.com/BBBBQAQ/smartisan-reader-rss/releases/latest"><img src="https://img.shields.io/badge/version-5.6.25%20(3054)-4c75da" alt="v5.6.25"></a>
+  <a href="https://github.com/BBBBQAQ/smartisan-reader-rss/releases/latest"><img src="https://img.shields.io/badge/version-5.6.26%20(3055)-4c75da" alt="v5.6.26"></a>
   <img src="https://img.shields.io/badge/package-com.bbbbqaq.smartisan.reader-8a8072" alt="package">
   <img src="https://img.shields.io/badge/license-MIT-b25b3c" alt="MIT">
 </p>
@@ -48,16 +48,16 @@
 
 ### 下载安装
 
-前往 [Releases](https://github.com/BBBBQAQ/smartisan-reader-rss/releases/latest) 下载最新安装包（如 `smartisan-reader-rss-5.6.25.apk`）：
+前往 [Releases](https://github.com/BBBBQAQ/smartisan-reader-rss/releases/latest) 下载最新安装包（如 `smartisan-reader-rss-5.6.26.apk`）：
 
 - 支持 **Android 5.0+**（minSdk 17）；首次安装直接安装即可，若之前装过不同签名版本需先卸载
   （会清空本地数据，可先在「设置 → 订阅数据」导出 OPML 备份）。
-- 校验：`shasum -a 1 smartisan-reader-rss-5.6.25.apk` 应与 Release 说明中的 SHA-1 一致。
+- 校验：`shasum -a 1 smartisan-reader-rss-5.6.26.apk` 应与 Release 说明中的 SHA-1 一致。
 - 也可以按下方[「构建指南」](#构建指南)从源码自行构建。
 
 ### 与原版的差异与升级
 
-| 维度 | 原版 锤子阅读 2.0.2 | 锤子阅读 · RSS 版 5.6.25 |
+| 维度 | 原版 锤子阅读 2.0.2 | 锤子阅读 · RSS 版 5.6.26 |
 |---|---|---|
 | 定位 | 资讯聚合 + 账号 + 推送 + 商城 | **纯 RSS 阅读器** |
 | 账号 | 需要登录 | 无需登录，零账户、零云端 |
@@ -103,7 +103,7 @@
 
 - 本地 SQLite 单文件数据库，纯离线可用（除订阅刷新与 AI 请求外不联网）。
 - 设置页：主题、字体设置（含实时预览）、AI 总结、AI 翻译、订阅数据（OPML）、存储管理、后台刷新、关于。
-- 关于卡片：圆角应用图标、产品名「锤子阅读 · RSS 版」、「版本 5.6.25」独立成行、slogan「优雅阅读永不过时」，以及可点击打开的 GitHub 仓库地址。
+- 关于卡片：圆角应用图标、产品名「锤子阅读 · RSS 版」、「版本 5.6.26」独立成行、slogan「优雅阅读永不过时」，以及可点击打开的 GitHub 仓库地址。
 
 ---
 
@@ -157,7 +157,7 @@
    ▼
 apktool b → 注入 classes3.dex → zipalign → apksigner
    ▼
-build/out/锤子阅读-RSS版-5.6.25.apk
+build/out/锤子阅读-RSS版-5.6.26.apk
 ```
 
 - `rss_src/`：本项目编写的全部 Java 源码（`com.smartisan.reader.rss`，32 个文件，约 1.7 万行）。
@@ -191,7 +191,7 @@ bash scripts/build.sh
 
 脚本会依次完成：反编译原版 APK → 打补丁 → 生成引用 jar → 编译 `rss_src` → `d8` →
 `apktool b` → 注入 `classes3.dex` → `zipalign` → 签名，并输出
-`build/out/锤子阅读-RSS版-5.6.25.apk`。
+`build/out/锤子阅读-RSS版-5.6.26.apk`。
 
 - 首次构建若 `keystore/rss.keystore` 不存在，会自动用 `keytool` 生成一个（不入库）；
   也可用环境变量 `KEYSTORE` 指定已有密钥，`KEY_ALIAS` / `KEY_PASS` 默认 `rss` / `android`。
@@ -298,14 +298,14 @@ apksigner sign --ks keystore/rss.keystore --ks-pass pass:android --key-pass pass
 │   └── design-notes-v5.md    # v5.0 重排版引擎设计评审
 └── eval/
     ├── README.md             # 验收说明
-    └── report.md             # 逐版本验收报告（v5.3 – v5.6.25）
+    └── report.md             # 逐版本验收报告（v5.3 – v5.6.26）
 ```
 
 ---
 
 ## 版本历史
 
-当前版本 **v5.6.25（3054）**。完整逐版本记录见 [`CHANGELOG.md`](CHANGELOG.md)，
+当前版本 **v5.6.26（3055）**。完整逐版本记录见 [`CHANGELOG.md`](CHANGELOG.md)，
 逐版本验收记录见 [`eval/report.md`](eval/report.md)。
 
 近期亮点：

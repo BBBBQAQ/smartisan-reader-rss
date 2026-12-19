@@ -1,10 +1,18 @@
 # 更新日志 · CHANGELOG
 
-版本号规则：`versionName` 随功能迭代递增，`versionCode` 从 3000 起逐版 +1（当前 `5.6.25 / 3054`）。
+版本号规则：`versionName` 随功能迭代递增，`versionCode` 从 3000 起逐版 +1（当前 `5.6.26 / 3055`）。
 
 > 说明：v1–v5.2 是项目的早期探索阶段（RSS 解析、首页列表、文章页、AI 重排版规则引擎、
 > 字号拆分、内置思源字体、图注居中、深色模式等），本文件自 v5.3 起逐版记录。
 > 更详细的逐版本验收记录见 [`eval/report.md`](eval/report.md)。
+
+## v5.6.26 / 3055（2026-12-19）
+
+- 设置页间距整体收紧一档（紧凑约 30%，节奏比例不变）：
+  - 令牌新值：`SPACE_FIRST_TOP 20 → 14`、`SPACE_SECTION_TOP 24 → 16`、`SPACE_SECTION_BOTTOM 10 → 8`、`SPACE_HINT_TOP 8 → 6`、`SPACE_HINT_BOTTOM 10 → 8`、`SPACE_PAGE_BOTTOM 24 → 20`、`SPACE_GROUP 16 → 12`、`SPACE_LABEL_CONTROL 8 → 6`、`SPACE_GROUP_AFTER_DIVIDER 12 → 10`。
+  - 墨迹距：标题栏 → 首节 32dp（原 38）、标题 → 卡片 23dp（原 25）、卡片 / 提示 → 下一节 31dp（原 39–41）、卡片 → 提示 22dp（原 24–25）；卡内 label → 控件 6dp、控件 → label 12dp、分隔线 → label 10dp。
+  - v5.6.24 的卡片四边 12dp 内边距、光晕与圆角参数未动；调用点结构、配色、功能逻辑不变。
+- 回归：Unit50 **pass=771 fail=0**（v5.6.24 / v5.6.25 版本断言更新为 3055 / 5.6.26，v5.6.25 令牌数值断言改为收紧值，新增 `testV5626` 10 条断言）；Compare `v50/*.jsonl` 字节一致、前 74 行仅版本号差异；模拟器实测浅 / 夜间间距一致，`too large / FATAL = 0`。
 
 ## v5.6.25 / 3054（2026-12-19）
 

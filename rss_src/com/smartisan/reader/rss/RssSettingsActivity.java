@@ -134,21 +134,24 @@ public class RssSettingsActivity extends BaseActivity {
     // one label->control gap (SPACE_LABEL_CONTROL). Because each CardBox reserves 12dp for
     // its halo inside its own bounds, the surface-to-hint gap is SPACE_HINT_TOP plus that
     // reserve, while hint-to-title is SPACE_HINT_BOTTOM + SPACE_SECTION_TOP; both chains end
-    // up at the same ~39dp module gap as card-to-title.
+    // up at the same module gap as card-to-title.
+    // v5.6.26: the whole scale is tightened (~30%) so the eight modules fit more compactly
+    // while keeping the same proportions: title->card and card->hint stay the tight pairs,
+    // card/hint->next title stays the loose pair, and in-card groups shrink with them.
     // Ink-to-ink rhythm this produces (density-independent):
-    //   title bar -> first title       ~39dp  (SPACE_FIRST_TOP 20 + bar shadow gap + ink)
-    //   title -> its card surface      ~25dp  (SPACE_SECTION_BOTTOM 10 + 12 halo + ink)
-    //   card surface -> its hint       ~22dp  (SPACE_HINT_TOP 8 + 12 halo + ink)
-    //   card / hint -> next title      ~39dp  (SPACE_SECTION_TOP 24 + halo or hint margin)
-    private static final float SPACE_FIRST_TOP = 20f;       // title bar -> first section title
-    private static final float SPACE_SECTION_TOP = 24f;     // previous module -> section title
-    private static final float SPACE_SECTION_BOTTOM = 10f;  // section title -> its card surface
-    private static final float SPACE_HINT_TOP = 8f;         // card surface -> hint text
-    private static final float SPACE_HINT_BOTTOM = 10f;     // hint text -> next section title
-    private static final float SPACE_PAGE_BOTTOM = 24f;     // last card -> end of the page
-    private static final float SPACE_GROUP = 16f;           // control/preview -> next label, divider top
-    private static final float SPACE_LABEL_CONTROL = 8f;    // label -> its segment control
-    private static final float SPACE_GROUP_AFTER_DIVIDER = 12f; // divider -> label below it
+    //   title bar -> first title       ~32dp  (SPACE_FIRST_TOP 14 + bar shadow gap + ink)
+    //   title -> its card surface      ~23dp  (SPACE_SECTION_BOTTOM 8 + 12 halo + ink)
+    //   card surface -> its hint       ~22dp  (SPACE_HINT_TOP 6 + 12 halo + ink)
+    //   card / hint -> next title      ~31dp  (SPACE_SECTION_TOP 16 + halo or hint margin)
+    private static final float SPACE_FIRST_TOP = 14f;       // title bar -> first section title
+    private static final float SPACE_SECTION_TOP = 16f;     // previous module -> section title
+    private static final float SPACE_SECTION_BOTTOM = 8f;   // section title -> its card surface
+    private static final float SPACE_HINT_TOP = 6f;         // card surface -> hint text
+    private static final float SPACE_HINT_BOTTOM = 8f;      // hint text -> next section title
+    private static final float SPACE_PAGE_BOTTOM = 20f;     // last card -> end of the page
+    private static final float SPACE_GROUP = 12f;           // control/preview -> next label, divider top
+    private static final float SPACE_LABEL_CONTROL = 6f;    // label -> its segment control
+    private static final float SPACE_GROUP_AFTER_DIVIDER = 10f; // divider -> label below it
 
     // v5.5.7: OPML file pickers (Storage Access Framework)
     private static final int REQ_EXPORT_OPML = 0x5501;
@@ -949,7 +952,7 @@ public class RssSettingsActivity extends BaseActivity {
         aboutBox.addView(aboutName, lpName);
 
         TextView aboutVersion = new TextView(this);
-        aboutVersion.setText("版本 5.6.25");
+        aboutVersion.setText("版本 5.6.26");
         aboutVersion.setTextSize(12.5f);
         aboutVersion.setTextColor(RssColors.meta(this));
         aboutVersion.setGravity(Gravity.CENTER);
