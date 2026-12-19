@@ -333,6 +333,10 @@ public class RssService {
     public static boolean needsFullContent(RssItem item) {
         if (item == null) return false;
         if (item.link == null || item.link.trim().length() == 0) return false;
+        // v5.6.14: gcores feeds (official or third-party mirrors) may ship the whole rendered
+        // page as the description; the JSON:API body is still the authoritative text, so the
+        // adapter is consulted regardless of how long the stored excerpt already is.
+        if (RssGcores.isGcoresUrl(item.link)) return true;
         String content = item.content == null ? "" : item.content;
         return RssParser.plainText(content).length() < 240;
     }
@@ -346,13 +350,38 @@ public class RssService {
         if (item == null || item.link == null || item.link.trim().length() == 0) return null;
         String content = item.content == null ? "" : item.content;
         String plain = RssParser.plainText(content);
-        if (plain.length() >= 240) return null;
+        boolean gcores = RssGcores.isGcoresUrl(item.link);
+        if (!gcores && plain.length() >= 240) return null;
         try {
-            RssFetcher.Response resp = RssFetcher.fetchQuick(item.link);
-            String html = RssFetcher.decode(resp.data, resp.contentType);
-            String extracted = RssFetcher.extractArticle(html, resp.finalUrl);
+            // v5.6.13: gcores pages only carry image placeholders / carousel chrome in static
+            // HTML; its public JSON:API serves the structured Draft.js body instead. Fall back
+            // to generic extraction whenever the adapter yields nothing.
+            String extracted = null;
+            boolean structured = false;
+            if (gcores) {
+                extracted = RssGcores.fetchHtml(item.link);
+                if (extracted != null && extracted.trim().length() > 0) structured = true;
+            }
+            // v5.6.14: the API body is authoritative even when the stored feed description is
+            // a long page dump (which the old length check refused to replace), and is matched
+            // by identity so an already-corrected article is left untouched.
+            if (structured) {
+                if (extracted.trim().equals(content.trim())) return null;
+                if (item.rawContent == null || item.rawContent.length() == 0) item.rawContent = content;
+                if (item.id > 0) RssStore.get(ctx).updateArticleContent(item.id, extracted, null);
+                item.content = extracted;
+                return extracted;
+            }
+            if (plain.length() >= 240) return null;
+            if (extracted == null || extracted.trim().length() == 0) {
+                RssFetcher.Response resp = RssFetcher.fetchQuick(item.link);
+                String html = RssFetcher.decode(resp.data, resp.contentType);
+                extracted = RssFetcher.extractArticle(html, resp.finalUrl);
+            }
             String exPlain = RssParser.plainText(extracted);
-            if (exPlain.length() > plain.length() + 80) {
+            // Generic extraction must still be meaningfully longer than the feed excerpt.
+            boolean better = exPlain.length() > plain.length() + 80;
+            if (better) {
                 // v5.0: the original feed HTML is kept in raw_content (updateArticleContent stores
                 // it before overwriting); the in-memory item keeps it too.
                 if (item.rawContent == null || item.rawContent.length() == 0) item.rawContent = content;

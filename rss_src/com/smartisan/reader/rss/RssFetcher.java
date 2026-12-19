@@ -87,7 +87,7 @@ public class RssFetcher {
      * request; after a redirect they are dropped (they belong to the original URL).
      */
     public static Response fetch(String url, String etag, String lastModified) throws FetchException {
-        return fetchInternal(url, etag, lastModified, CONNECT_TIMEOUT, READ_TIMEOUT, 0L);
+        return fetchInternal(url, etag, lastModified, CONNECT_TIMEOUT, READ_TIMEOUT, 0L, null);
     }
 
     /**
@@ -96,11 +96,21 @@ public class RssFetcher {
      * slow host from holding a background thread (or an old blocking caller) for tens of seconds.
      */
     public static Response fetchQuick(String url) throws FetchException {
-        return fetchInternal(url, null, null, 6000, 8000, 12000L);
+        return fetchInternal(url, null, null, 6000, 8000, 12000L, null);
+    }
+
+    /**
+     * v5.6.13: bounded GET for public JSON:API endpoints that reject the generic feed Accept
+     * header (gcores requires {@code application/vnd.api+json}). Same deadline model as
+     * {@link #fetchQuick(String)}.
+     */
+    public static Response fetchApi(String url) throws FetchException {
+        return fetchInternal(url, null, null, 8000, 12000, 15000L, "application/vnd.api+json");
     }
 
     private static Response fetchInternal(String url, String etag, String lastModified,
-                                          int connectTimeout, int readTimeout, long totalTimeoutMs) throws FetchException {
+                                          int connectTimeout, int readTimeout, long totalTimeoutMs,
+                                          String accept) throws FetchException {
         String current = normalizeUrl(url);
         if (current == null) throw new FetchException("empty url");
         boolean conditional = (etag != null && etag.length() > 0) || (lastModified != null && lastModified.length() > 0);
@@ -114,7 +124,8 @@ public class RssFetcher {
                 conn.setConnectTimeout(connectTimeout);
                 conn.setReadTimeout(readTimeout);
                 conn.setRequestProperty("User-Agent", UA);
-                conn.setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml, text/html, */*");
+                conn.setRequestProperty("Accept", accept != null && accept.length() > 0 ? accept
+                        : "application/rss+xml, application/atom+xml, application/xml, text/xml, text/html, */*");
                 conn.setRequestProperty("Accept-Encoding", "gzip");
                 if (conditional) {
                     if (etag != null && etag.length() > 0) conn.setRequestProperty("If-None-Match", etag);
@@ -323,7 +334,8 @@ public class RssFetcher {
             }
             for (String cls : new String[]{"article__main__content", "rich_media_content", "post-content",
                     "entry-content", "article-content", "article-body", "article_content", "content-body",
-                    "entry", "post", "content"}) {
+                    // v5.6.13: gcores (机核) article / radio body container
+                    "articlePage_content", "entry", "post", "content"}) {
                 for (Element e : doc.getElementsByClass(cls)) {
                     candidates.add(e);
                     bonuses.add(1.6);

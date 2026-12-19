@@ -1,19 +1,19 @@
-# v4.7 → v5.6.12 重排版验收报告（规则引擎，统一排版风格）
+# v4.7 → v5.6.15 重排版验收报告（规则引擎，统一排版风格）
 
-同一份冻结 RSS 原文（eval/corpus）分别跑 v4.7 基线代码与 v5.6.12 当前代码（仅规则方案）。
+同一份冻结 RSS 原文（eval/corpus）分别跑 v4.7 基线代码与 v5.6.15 当前代码（仅规则方案）。
 
 ## 一、汇总对比
 
 | 源 | 版本 | 空正文/危险残留 | 文本保留(默认/规则) | 图片 原文→默认/规则 | 噪音 原文→清理后 | 方案类型 |
 |---|---|---|---|---|---|---|
 | gcores | v4.7 | — | 96% / 96% | 132 → 132/107 | 1 → 0 | 规则
-| gcores | **v5.6.12** | 0 / 0 | 96% / 96% | 132 → 132/132 | 1 → 0 | 规则 + article
+| gcores | **v5.6.15** | 0 / 0 | 96% / 96% | 132 → 132/132 | 1 → 0 | 规则 + article
 | sspai | v4.7 | — | 90% / 90% | 0 → 0/0 | 11 → 1 | 规则
-| sspai | **v5.6.12** | 0 / 0 | 77% / 77% | 0 → 0/0 | 11 → 0 | 规则 + news
+| sspai | **v5.6.15** | 0 / 0 | 77% / 77% | 0 → 0/0 | 11 → 0 | 规则 + news
 | engadget | v4.7 | — | 100% / 100% | 20 → 19/0 | 0 → 0 | 规则
-| engadget | **v5.6.12** | 0 / 0 | 100% / 100% | 20 → 19/19 | 0 → 0 | 规则 + news
+| engadget | **v5.6.15** | 0 / 0 | 100% / 100% | 20 → 19/19 | 0 → 0 | 规则 + news
 | sspai_full | v4.7 | — | 94% | 13 → 13/13 | 4 → 0 | 规则
-| sspai_full | **v5.6.12** | 0 | 94% / 94% | 13 → 13/13 | 4 → 0 | 规则 + article
+| sspai_full | **v5.6.15** | 0 | 94% / 94% | 13 → 13/13 | 4 → 0 | 规则 + article
 
 
 > sspai 有 2 条为纯平台导语摘要（整条 description 即 Matrix 平台固定导语，RSS 未提供正文）；裁掉导语句并保留剩余摘要文本（不白屏、无导语噪音）。剔除这 2 条后文本保留率：默认 89% / 规则 89%。空正文=0。
@@ -32,7 +32,7 @@
 
 ## 四、验收对照
 
-| 指标 | 目标 | v5.6.12 实测 | 结论 |
+| 指标 | 目标 | v5.6.15 实测 | 结论 |
 |---|---|---|---|
 | gcores 图片保全 | 132/132 | 132 | ✅ |
 | sspai_full 图片保全 | 13/13 | 13 | ✅ |
@@ -64,14 +64,14 @@
 - 图注净增（清理后 − 原文）：0
 
 ### sspai_full（extractArticle 全文 + 单篇 apply）
-- 原文 plain=4569 → v5.6.12 默认 4299 / 规则 4299（v4.7 默认 4298 / 规则 4298）
+- 原文 plain=4569 → v5.6.15 默认 4298 / 规则 4298（v4.7 默认 4298 / 规则 4298）
 - 图片 13 → 默认 13 / 规则 13；图注 0 → 0
 - 开头残留分隔线：否；表格横滚容器：无；代码块横滚容器：无
 - 内容类型识别：article（普通文章）
 
 ## 六、原始数据
 
-- `v50/<feed>.jsonl`：v5.6.12 逐条结果（与 baseline 同结构，便于逐篇 diff）
+- `v50/<feed>.jsonl`：v5.6.15 逐条结果（与 baseline 同结构，便于逐篇 diff）
 ## 七、v5.3 变更与回归（统一订阅源排版风格）
 
 ### 改了什么
@@ -841,3 +841,68 @@
   - 测后恢复数据基线 4 订阅 / 62 篇 / 58 已读，清除 `article_img_cache`，`ai_tr_mode=manual`，主题 `system`。
 - 回归：Unit50 新增 15 项断言（`needsFullContent` 摘要/长文/无链接/空值、`fetchQuick` 本地 HTTP 服务器返回正文/ETag/finalUrl、`lazyImages` 添加/保留现有 loading/空值/纯文字、排版输出不含懒加载属性），**RESULT pass=476 fail=0**；Compare 前 74 行与原报告仅版本号差异，已合并（report.md 819 行 + 本节）。
 - 构建产物：`build/rss_signed_v5612.apk` = `../锤子阅读-RSS版.apk`（19,844,063 字节，sha1 `d0c5f665e8a342a90131a0cb7c692f6cb2c7fbd7`，`package='com.bbbbqaq.smartisan.reader' versionCode='3041' versionName='5.6.12'`，证书 `CN=SmartisanReaderRSS` 不变）。
+
+---
+
+## 三十八、v5.6.13 机核（gcores）文章 / 电台页面适配与排版修复（2026-12-19）
+
+- 需求：「https://www.gcores.com/radios/223703，这种链接的内容排版很乱，能优化一下吗」。实测该类链接在阅读器内显示整站导航 / 推荐卡片 / 评论 / 页脚；文章页（如 `/articles/167778`）还丢失正文图片、残留轮播页码。
+- 根因：
+  1. **正文提取选错容器**：机核新版前端把正文放在 `div.articlePage_content` 内，`RssFetcher.extractArticle()` 的候选类名表未覆盖它，打分退化为「包含最多文字的最大 div」，结果把整页导航、推荐、评论、页脚一起当作正文。
+  2. **页面是 Draft.js 服务端渲染，静态 HTML 并非可读形态**：段落为 `div.story_block-text > div.public-DraftStyleDefault-block > span` 而非 `<p>`；文章内普通图片在静态 HTML 中只有 `div.loadingPlaceholder` 占位符（真实图片由客户端脚本注入）；图集为 Slick 轮播，含 `button.slick-arrow`、`ul.slick-dots`（1/2/3 页码）与 `.gallery_indexOf`（「1 / 3」计数）；标签区 `.originalPage_labels` 亦被带入。
+  3. 机核公开 JSON:API（`/gapi/v1/articles/<id>`、`/gapi/v1/radios/<id>`，需 `Accept: application/vnd.api+json`）返回完整的结构化 Draft.js JSON（段落 / 标题 / 列表 / 图片 / 图集图注 / 链接 / 挂件实体），可据此还原干净正文并取回静态 HTML 中缺失的图片。
+- 改动：
+  1. **新增机核站点适配器**（`RssGcores.java`）：识别 `gcores.com/(articles|radios)/<id>` 链接并映射到 JSON:API；`draftToHtml()` 将 Draft.js 转为语义 HTML（`unstyled`→`<p>`、`header-one/two/three/four`→`h2/h3/h4/h5`、有序/无序列表、`blockquote`、`code-block`、`atomic`+`IMAGE`→`<figure><img>`、`GALLERY`→逐图 `<figure>` 并带 `<figcaption>`、`LINK` 实体区间→`<a target="_blank">`、`WIDGET` 挂件跳过、文本 HTML 转义、`\n`→`<br/>`）；`fetchHtml()` 带异常兜底返回空串以便回退。
+  2. **网络层**（`RssFetcher.java`）：新增 `fetchApi(url)`（`Accept: application/vnd.api+json`，连接 8s / 读取 12s / 总时限 15s，复用 deadline 读取）；`extractArticle()` 候选容器类名加入 `articlePage_content`（通用回退路径也能正确取到机核正文，不再整页导航）。
+  3. **正文补全**（`RssService.fetchFullContent()`）：机核链接优先调用 `RssGcores.fetchHtml()`；返回空时回退 v5.6.12 的 `fetchQuick` + 通用提取；结构化正文只要不短于原摘要即采纳（`exPlain >= plain`），其余来源仍要求比原摘要多 80 字。
+  4. **排版引擎**（`RssLayout.cleanup()`）：把 Draft.js 叶子段落 `div.public-DraftStyleDefault-block` 提升为 `<p>`，使段落字号 / 行高 / 间距样式生效；移除轮播与标签噪音 `button.slick-arrow, ul.slick-dots, .gallery_indexOf, .originalPage_labels, .originalPage_btmTags`；修复「仅含 `<br>` 子元素的段落被误判为全加粗而加 `rss-subhead`」的问题（电台第二段主播 / 嘉宾不再显示成小标题）。
+  5. 版本号四处同步为 **3042 / 5.6.13**。
+- 验证：
+  - API 实测（JVM）：`radios/223703` 约 350ms 返回并转为 2 段正文；`articles/167778` 约 350ms 返回 12,864 字符合法 HTML（4,228 字文本，10 张图带图注）。
+  - 模拟器（emulator-5554，Android 11）：以短摘要 + 机核链接打开电台 `radios/223703`，打开后自动升级为 API 正文：标题 + 两段正文（含主播 / 嘉宾换行），无导航 / 页脚 / 轮播噪音；文章 `articles/167778` 首屏为标题、段落、`h2` 小节与可点链接，滚动后每张图独立展示且图注居中（如「在网页右上角点击登陆」），无「1 / 2 / 3」页码、无「1 / 3」计数、无占位符。
+  - 测后清理测试图片缓存，数据基线保持 4 订阅 / 62 篇 / 58 已读；`ai_tr_mode=manual`、主题 `system`。
+- 回归：Unit50 新增 33 项断言（gcores URL 匹配与 API 映射、Draft.js 段落 / 标题 / 列表 / 图片 / 图集图注 / 链接实体 / 挂件跳过 / 转义 / 换行、`render()` 包装与非法输入、`fetchApi` 的 Accept 头、`extractArticle` 选择机核容器并丢弃导航、Draft 段落 div→`p`、轮播与标签清理、`<br>`-only 段落不误标 subhead），**RESULT pass=509 fail=0**；Compare 前 74 行与原报告仅版本标签差异，已合并（report.md 843 行 + 本节）。
+- 构建产物：`build/rss_signed_v5613.apk` = `../锤子阅读-RSS版.apk`（19,848,159 字节，sha1 `f2c94a49ec5da1a9c1d780be40bd779d9601e6db`，`package='com.bbbbqaq.smartisan.reader' versionCode='3042' versionName='5.6.13'`，证书 `CN=SmartisanReaderRSS` 不变）。
+
+---
+
+## 三十九、v5.6.14 机核长整页摘要仍被 API 正文覆盖（2026-12-19）
+
+- 需求：「这排版还是很乱」（截图：机核电台 `radios/223703` 在阅读页仍显示「下载机核 APP」、参与者、关注人数、播放按钮与推荐卡片等整页内容）。
+- 根因：
+  1. v5.6.13 的机核适配只在「订阅源摘要纯文本 < 240 字」时触发；部分机核订阅源（镜像 / 整页抓取）的 description 本身就是整页 HTML（含「下载机核 APP」、参与者、关注人数、播放按钮、推荐卡片与评论区），纯文本远超 240 字，`needsFullContent()` 返回 false，`fetchFullContent()` 开头的长度门槛直接 `return null`，适配器根本没被调用。
+  2. 即使进入适配器，旧采纳条件 `structured && exPlain >= plain` 在「整页 dump 很长而 API 正文只有两段简介（约 100 字）」的电台页面上也会拒绝覆盖，页面继续保持整页乱排版。
+- 改动：
+  1. `RssService.needsFullContent()`：`RssGcores.isGcoresUrl()` 命中的条目一律返回 true（不论已存摘要多长）。
+  2. `RssService.fetchFullContent()`：gcores 链接跳过 240 字门槛；API 返回的结构化正文非空且与库中 content 不同则直接采纳并写库（`updateArticleContent` 将原内容保留到 raw_content），相同则返回 null 不重复重绘。API 失败回退通用提取时仍沿用原门槛（plain < 240）与 +80 字条件。
+  3. `RssGcores.render()`：Draft 正文不含图片时，把 API 的 `thumb` 作为头图 `<figure>` 前置（电台封面）；正文已有图片则不重复添加。
+  4. 版本号四处同步为 **3043 / 5.6.14**。
+- 验证：
+  - 模拟器（emulator-5554，1080×2160，Android 11）：向数据库插入长整页乱 HTML 的测试文章（676 字节 HTML，纯文本 > 240 字，含「下载机核 APP」/ 标签 / 轮播 / 关注人数 / 推荐卡片文案，link=`https://www.gcores.com/radios/223703`，id=320）。打开后约 0.3 秒库中 content 被替换为 334 字节 API 正文（封面图 + 两段简介），raw_content 保留原 676 字节；截图显示标题、作者、封面大图、欢迎段落与主播行，无下载 APP / 参与者 / 关注 / 播放器 / 推荐卡片；再次打开首屏即为干净正文。
+  - 测后恢复数据基线 4 订阅 / 62 篇 / 58 已读，清除 `article_img_cache`，`ai_tr_mode=manual`。
+- 回归：Unit50 新增 7 项断言（gcores 长摘要与机核文章始终需要 API 正文、非 gcores 长文仍跳过；`render()` 正文无图时前置封面、已有图不重复、无 thumb、空 thumb），**RESULT pass=516 fail=0**；Compare 前 74 行与原报告仅版本标签差异，一致。
+- 构建产物：`build/rss_signed_v5614.apk` = `../锤子阅读-RSS版.apk`（19,848,159 字节，sha1 `f87df6d675b15261b8491d6b3f6a96d6473fb469`，`package='com.bbbbqaq.smartisan.reader' versionCode='3043' versionName='5.6.14'`，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481…` 不变）。
+
+
+---
+
+## 四十、v5.6.15 Discourse / 发现频道帖子排版修复（2026-12-19）
+
+- 需求：「这个也优化一下」（截图：小众软件论坛「发现频道」NiuDrop 帖，列表断开、编号项文字散落、正文条目缺失、底部大图与「阅读完整话题」等页脚残留）。
+- 根因：
+  1. `wrapLooseText()` 对 `<li>` 内每个松散文本节点分别包 `<p>`：混合内联标记（`<strong>项名</strong>：说明`、`前文 <strong>强调</strong>后文`）被拆成多段，出现「• 电脑 → 手机/平板」换行「：在主窗口…」、「1. 安装并打开」换行「NiuDrop，确认…」。
+  2. `PROMO_RE` 中裸「扫码」「扫一扫」过宽：`isPromo()` 把含「扫码登录」的普通列表项当推广删除（「小米账号登录」前两条丢失）；列表混有一条推广时，`isPromo()` 还可能因整块文本命中而把整个 `<ul>`/`<ol>` 删除。
+  3. Discourse RSS 尾部固定模板 `<p><small>2 个帖子 - 2 位参与者</small></p><p><a>阅读完整话题</a></p>` 未清理；原文中的 `<h2><a name></a></h2>` 空标题未清理。
+  4. Discourse onebox 链接卡片是 `<aside class="onebox">`：`isNavLike()` 把 `<aside>` 当导航整块删除，正文中的下载/官网链接丢失；若保留又会带入 256px 头像大图与 `<h3>` 标题占版面。
+- 改动（`RssLayout.java`）：
+  1. `wrapLooseText()`：`<li>` 不再逐文本节点拆包；当列表项无块级子元素时把全部内联内容整体包进一个 `<p>`（`<li><p><strong>项名</strong>：说明</p></li>`）。
+  2. `PROMO_RE`：裸「扫码 / 扫一扫」改为带行动号召的短语（`扫码关注|扫码进群|扫码领取…`、`扫一扫关注…`、`微信扫一扫`），保留「扫码登录」类正文；`isPromo()` 对多 `<li>` 的 `ul/ol` 先确认「每项都是推广」才整块删除，否则逐项处理。
+  3. 新增 `POSTS_SUMMARY_RE` 清理「N 个帖子 - N 位参与者 / N posts - N participants」；`isReadMoreLine()` 增加「阅读完整话题 / 阅读完整主题 / 查看完整话题 / 阅读完整帖子 / read the full topic」；final tidy 删除空 `h1-h6`。
+  4. 新增 `normalizeOneboxes()`：`aside.onebox` 压平为链接段落「标题 — 描述」（无描述的只留标题链接），保留链接、去掉 256px 头像与重复 header / h3 标题。
+  5. 版本号四处同步为 **3044 / 5.6.15**。
+- 验证：
+  - 真实 RSS 样本：`https://meta.appinn.net/c/faxian/10.rss` 的 NiuDrop 条目 description（5,693 字符）经 `RssLayout.apply` 后：所有列表项单段完整（`<li><p><strong>电脑 → 手机/平板</strong>：在主窗口…</p></li>`）、小米账号登录 3 条 / 快速上手 6 条全部保留、无空标题、无「2 个帖子 - 2 位参与者」「阅读完整话题」；「下载」输出 `NiuDrop` 链接段落 + 「密码:9527」；「官方网站」输出 `牛投 NiuDrop — Windows 局域网文件互传工具…` 链接段落，无 256px 大图。
+  - 模拟器（emulator-5554，Android 11）：注入该 RSS description 测试文章（link=`https://meta.appinn.net/t/topic/99193`，id=320）；截图确认首屏标题 / 作者 / 软件名称 / 一句简介正常，「双向互传」列表每条单行完整，「小米账号登录」三条都在（「扫码登录」保留），「快速上手」1–6 完整，底部「下载」为蓝色 NiuDrop 链接 + 密码，「官方网站」为链接 + 描述一行，无牛头大图与尾部模板文案；设置页关于卡片显示「版本 5.6.15」。
+  - 测后恢复基线 4 订阅 / 62 篇 / 58 已读，清 `article_img_cache`，`ai_tr_mode=manual`。
+- 回归：Unit50 新增 13 项断言（列表项混合标记不拆、有序列表 strong 不拆、扫码登录保留、扫码关注仍删、空标题删除、onebox 压平 / 描述保留 / 头像删除、密码文本保留、帖子参与者模板删除、阅读完整话题删除、嵌套列表保留），**RESULT pass=529 fail=0**；Compare 前 74 行唯一实质差异为 `sspai_full` 默认 / 规则 plain 4299→4298（li 合并后块间换行少 1 字符，diff 确认文本无缺失，仅把 `<strong>…</strong>` 与后续说明合入同一 `<p>`），其余一致，已更新报告顶部。
+- 构建产物：`build/rss_signed_v5615.apk` = `../锤子阅读-RSS版.apk`（19,848,159 字节，sha1 `a511464a8fec16dcf53328f6e7494f6128653b6d`，`package='com.bbbbqaq.smartisan.reader' versionCode='3044' versionName='5.6.15'`，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481…` 不变）。

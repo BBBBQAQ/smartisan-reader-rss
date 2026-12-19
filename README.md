@@ -10,7 +10,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Android-5.0%2B%20(API%2017)-3ddc84?logo=android&logoColor=white" alt="Android 5.0+">
-  <a href="https://github.com/BBBBQAQ/smartisan-reader-rss/releases/latest"><img src="https://img.shields.io/badge/version-5.6.12%20(3041)-4c75da" alt="v5.6.12"></a>
+  <a href="https://github.com/BBBBQAQ/smartisan-reader-rss/releases/latest"><img src="https://img.shields.io/badge/version-5.6.15%20(3044)-4c75da" alt="v5.6.15"></a>
   <img src="https://img.shields.io/badge/package-com.bbbbqaq.smartisan.reader-8a8072" alt="package">
   <img src="https://img.shields.io/badge/license-MIT-b25b3c" alt="MIT">
 </p>
@@ -42,22 +42,22 @@
 **锤子阅读 · RSS 版**（包名 `com.bbbbqaq.smartisan.reader`）基于原版「锤子阅读」2.0.2 深度改造，
 是一个**纯 RSS 阅读器**：不登录、不推送、无广告、无统计，数据全部保存在本机 SQLite。
 
-新增功能全部以独立模块 `com.smartisan.reader.rss` 编写（约 1.5 万行 Java），
+新增功能全部以独立模块 `com.smartisan.reader.rss` 编写（约 1.6 万行 Java），
 编译为 `classes3.dex` 后注入原版 APK；原版仅保留界面骨架、WebView 与少量基础组件，
 其余登录、推送、统计、播放器等组件均已移除。
 
 ### 下载安装
 
-前往 [Releases](https://github.com/BBBBQAQ/smartisan-reader-rss/releases/latest) 下载最新安装包（如 `smartisan-reader-rss-5.6.12.apk`）：
+前往 [Releases](https://github.com/BBBBQAQ/smartisan-reader-rss/releases/latest) 下载最新安装包（如 `smartisan-reader-rss-5.6.15.apk`）：
 
 - 支持 **Android 5.0+**（minSdk 17）；首次安装直接安装即可，若之前装过不同签名版本需先卸载
   （会清空本地数据，可先在「设置 → 订阅数据」导出 OPML 备份）。
-- 校验：`shasum -a 1 smartisan-reader-rss-5.6.12.apk` 应与 Release 说明中的 SHA-1 一致。
+- 校验：`shasum -a 1 smartisan-reader-rss-5.6.15.apk` 应与 Release 说明中的 SHA-1 一致。
 - 也可以按下方[「构建指南」](#构建指南)从源码自行构建。
 
 ### 与原版的差异与升级
 
-| 维度 | 原版 锤子阅读 2.0.2 | 锤子阅读 · RSS 版 5.6.12 |
+| 维度 | 原版 锤子阅读 2.0.2 | 锤子阅读 · RSS 版 5.6.15 |
 |---|---|---|
 | 定位 | 资讯聚合 + 账号 + 推送 + 商城 | **纯 RSS 阅读器** |
 | 账号 | 需要登录 | 无需登录，零账户、零云端 |
@@ -90,18 +90,18 @@
 ### 阅读体验
 
 - **首页**：分类标签带未读角标（`全部 (4)` / `文学 (3)` …），「只看未读」开关，文章搜索，下拉刷新，分页加载，从文章返回保持滚动位置。
-- **排版引擎**：规则驱动、无 AI 也能用。自动提取正文、保留全部图片与图注、清理广告与分享噪音、统一字号行高与段落间距，支持代码块、表格自适应不重叠、中文段落两端对齐、引用、小标题层级。
+- **排版引擎**：规则驱动、无 AI 也能用。自动提取正文、保留全部图片与图注、清理广告与分享噪音、统一字号行高与段落间距，支持代码块、表格自适应不重叠、中文段落两端对齐、引用、小标题层级；针对**机核（Gcores）**文章 / 电台通过公开 JSON:API 还原 Draft.js 结构化正文、图集逐图与图注，针对 **Discourse 论坛**（如发现频道）帖子规范列表项、压平 onebox 链接卡片并清理尾部模板与空标题。
 - **字体与字号**：主页列表字号、文章页字号各自五档（特小 → 特大）；文章字体可选跟随系统 / 思源黑体 / 思源宋体（思源字体下自动优化中文字距）；文章字重可调；设置页预览实时联动；文章页右上「更多 → 字号」可原地切换。
 - **深色模式**：跟随系统 / 浅色 / 深色，全界面夜间配色。
 - **图片缓存与懒加载**：列表缩略图圆角显示，内存 + 磁盘两级缓存（上限 24 MB）；文章正文图片独立磁盘缓存（上限 32 MB），重开文章或切换字号 / 主题时命中缓存不再重复下载，并启用懒加载只在滚动时请求可见图片。
-- **渐进加载**：打开文章先立即显示订阅源已有内容，摘要型订阅源在后台限时抓取原文并原地升级为全文，慢速或不稳定的原站不再卡住首屏。
+- **渐进加载**：打开文章先立即显示订阅源已有内容，摘要型订阅源在后台限时抓取原文并原地升级为全文，慢速或不稳定的原站不再卡住首屏；机核链接优先经站点 API 补全结构化正文，不受摘要长度门槛限制。
 - **AI 能力（可选，默认关闭）**：AI 总结、AI 翻译（翻译模式：常开 / 手动启用）。接口地址、API Key、模型均由用户自备，支持任何 OpenAI 兼容接口；译文与总结本地持久化，再次打开无需重新请求。
 
 ### 数据与设置
 
 - 本地 SQLite 单文件数据库，纯离线可用（除订阅刷新与 AI 请求外不联网）。
 - 设置页：主题、字体设置（含实时预览）、AI 总结、AI 翻译、订阅数据（OPML）、存储管理、后台刷新、关于。
-- 关于卡片：圆角应用图标、产品名「锤子阅读 · RSS 版」、「版本 5.6.12」独立成行、slogan「优雅阅读永不过时」，以及可点击打开的 GitHub 仓库地址。
+- 关于卡片：圆角应用图标、产品名「锤子阅读 · RSS 版」、「版本 5.6.15」独立成行、slogan「优雅阅读永不过时」，以及可点击打开的 GitHub 仓库地址。
 
 ---
 
@@ -155,10 +155,10 @@
    ▼
 apktool b → 注入 classes3.dex → zipalign → apksigner
    ▼
-build/out/锤子阅读-RSS版-5.6.12.apk
+build/out/锤子阅读-RSS版-5.6.15.apk
 ```
 
-- `rss_src/`：本项目编写的全部 Java 源码（`com.smartisan.reader.rss`，28 个文件，约 1.5 万行）。
+- `rss_src/`：本项目编写的全部 Java 源码（`com.smartisan.reader.rss`，29 个文件，约 1.6 万行）。
 - `overlay/`：写入反编译工程的配置与资源 —— 精简后的 `AndroidManifest.xml`、`apktool.yml`、
   新增的选择器与图标（含夜间版、自适应应用图标）、`layout-night` / `values-night`、思源字体、一个新增 smali 内部类，
   以及 11 枚重新绘制的标题栏图标。
@@ -189,7 +189,7 @@ bash scripts/build.sh
 
 脚本会依次完成：反编译原版 APK → 打补丁 → 生成引用 jar → 编译 `rss_src` → `d8` →
 `apktool b` → 注入 `classes3.dex` → `zipalign` → 签名，并输出
-`build/out/锤子阅读-RSS版-5.6.12.apk`。
+`build/out/锤子阅读-RSS版-5.6.15.apk`。
 
 - 首次构建若 `keystore/rss.keystore` 不存在，会自动用 `keytool` 生成一个（不入库）；
   也可用环境变量 `KEYSTORE` 指定已有密钥，`KEY_ALIAS` / `KEY_PASS` 默认 `rss` / `android`。
@@ -273,6 +273,7 @@ apksigner sign --ks keystore/rss.keystore --ks-pass pass:android --key-pass pass
 │       ├── RssParser.java            # RSS 2.0 / Atom 解析
 │       ├── RssFetcher.java           # HTTP 请求（条件请求 / 字符集处理）
 │       ├── RssService.java           # 刷新、抓取正文、并发调度
+│       ├── RssGcores.java            # 机核文章 / 电台 JSON:API 正文适配
 │       ├── RssStore.java             # SQLite 存储与查询
 │       ├── RssPrefs.java             # 偏好设置
 │       ├── RssAi.java / RssTranslate.java  # AI 总结 / AI 翻译
@@ -290,19 +291,19 @@ apksigner sign --ks keystore/rss.keystore --ks-pass pass:android --key-pass pass
 │   └── design-notes-v5.md    # v5.0 重排版引擎设计评审
 └── eval/
     ├── README.md             # 验收说明
-    └── report.md             # 逐版本验收报告（v5.3 – v5.6.12）
+    └── report.md             # 逐版本验收报告（v5.3 – v5.6.15）
 ```
 
 ---
 
 ## 版本历史
 
-当前版本 **v5.6.12（3041）**。完整逐版本记录见 [`CHANGELOG.md`](CHANGELOG.md)，
+当前版本 **v5.6.15（3044）**。完整逐版本记录见 [`CHANGELOG.md`](CHANGELOG.md)，
 逐版本验收记录见 [`eval/report.md`](eval/report.md)。
 
 近期亮点：
 
-- **v5.6.x**：文章渐进加载与原文抓取限时、文章图片磁盘缓存与懒加载、文章排版升级（表格、两端对齐、对比度与标题层级）、AI 翻译覆盖标题、思源中文字距优化、字体预览实时联动、新应用图标与自适应图标、关于卡片改版、菜单顺序调整、空态按钮统一、包名更换
+- **v5.6.x**：文章渐进加载与原文抓取限时、文章图片磁盘缓存与懒加载、文章排版升级（表格、两端对齐、对比度与标题层级）、机核文章 / 电台结构化正文适配、Discourse 论坛帖子排版修复、AI 翻译覆盖标题、思源中文字距优化、字体预览实时联动、新应用图标与自适应图标、关于卡片改版、菜单顺序调整、空态按钮统一、包名更换
 - **v5.5.x**：OPML 导入导出、分类未读角标、后台定时刷新、文章页快捷字号、只看未读、存储管理、条件请求与并发刷新
 - **v5.4.x**：订阅分类文件夹、AI 翻译、预览图比例修正
 - **v5.3.x**：统一订阅源排版风格的规则排版引擎

@@ -1,10 +1,37 @@
 # 更新日志 · CHANGELOG
 
-版本号规则：`versionName` 随功能迭代递增，`versionCode` 从 3000 起逐版 +1（当前 `5.6.12 / 3041`）。
+版本号规则：`versionName` 随功能迭代递增，`versionCode` 从 3000 起逐版 +1（当前 `5.6.15 / 3044`）。
 
 > 说明：v1–v5.2 是项目的早期探索阶段（RSS 解析、首页列表、文章页、AI 重排版规则引擎、
 > 字号拆分、内置思源字体、图注居中、深色模式等），本文件自 v5.3 起逐版记录。
 > 更详细的逐版本验收记录见 [`eval/report.md`](eval/report.md)。
+
+## v5.6.15 / 3044（2026-12-19）
+
+- Discourse 论坛 / 发现频道帖子排版修复：
+  - **列表项不再拆段**：`wrapLooseText()` 对 `<li>` 不再逐文本节点包 `<p>`，混合内联标记（`<strong>项名</strong>：说明`）整体包进同一个 `<p>`，「项名」与说明、编号与正文不再断开。
+  - **「扫码」误删修复**：`PROMO_RE` 中裸「扫码 / 扫一扫」改为带行动号召的短语（扫码关注、扫码进群、扫码领取、微信扫一扫等），保留「扫码登录 / 扫码成功」类正文；多 `<li>` 列表仅当每项都是推广时才整块删除，否则逐项判断。
+  - **论坛尾部模板清理**：新增 `POSTS_SUMMARY_RE` 清理「N 个帖子 - N 位参与者」；`isReadMoreLine()` 增加「阅读完整话题 / 阅读完整主题 / 查看完整话题 / 阅读完整帖子」等；final tidy 删除空 `h1-h6`。
+  - **onebox 链接卡片规范化**：新增 `normalizeOneboxes()`，`aside.onebox` 压平为「标题 — 描述」链接段落，保留下载 / 官网链接，去掉 256px 头像大图与重复 h3 标题。
+- 回归：Unit50 新增 13 项断言，**pass=529 fail=0**；Compare 仅 `sspai_full` 文本因列表项合并少 1 个块间换行（文本无缺失）。
+
+## v5.6.14 / 3043（2026-12-19）
+
+- 机核长整页摘要适配修复：
+  - `needsFullContent()` 对机核链接不再判断摘要长度，一律进入正文补全流程。
+  - `fetchFullContent()` 对机核链接跳过 240 字门槛；API 返回的结构化正文非空且与库中内容不同则直接采纳并写库（原内容保留在 `raw_content`），相同则跳过不重复重绘；API 失败回退通用提取时仍沿用原门槛。
+  - `RssGcores.render()`：正文不含图片时，把 API 的 `thumb` 作为头图 `<figure>` 前置（电台封面）。
+- 回归：Unit50 新增 7 项断言，**pass=516 fail=0**。
+
+## v5.6.13 / 3042（2026-12-19）
+
+- 机核（gcores.com）文章 / 电台页面适配：
+  - **新增 `RssGcores` 站点适配器**：识别 `/articles/<id>`、`/radios/<id>`，经公开 JSON:API `gapi/v1/...`（`Accept: application/vnd.api+json`）取回 Draft.js 结构化正文并转为语义 HTML——段落、`h2–h5` 标题、有序 / 无序列表、引用、代码块、单图与图集（逐图 `<figure>` + `<figcaption>`）、`LINK` 实体区间链接、挂件跳过、`
+`→`<br/>`。
+  - **网络层**：`RssFetcher.fetchApi()`（连接 8s / 读取 12s / 总时限 15s）；`extractArticle()` 候选容器加入 `articlePage_content`，通用回退路径也能正确提取机核正文。
+  - **正文补全**：`RssService.fetchFullContent()` 对机核链接优先走适配器，空结果回退 `fetchQuick` + 通用提取；结构化正文只要不短于原摘要即采纳。
+  - **排版清理**：`RssLayout.cleanup()` 将 Draft.js 叶子段落 `div.public-DraftStyleDefault-block` 提升为 `<p>`；移除轮播与标签噪音 `button.slick-arrow`、`ul.slick-dots`、`.gallery_indexOf`、`.originalPage_labels`、`.originalPage_btmTags`；修复仅含 `<br>` 子元素的段落被误判为全加粗小标题的问题。
+- 回归：Unit50 新增 33 项断言，**pass=509 fail=0**；Compare 前 74 行与原报告仅版本标签差异。
 
 ## v5.6.12 / 3041（2026-12-19）
 

@@ -298,11 +298,21 @@ public final class RssLayout {
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     private static final Pattern PROMO_RE = Pattern.compile(
-            "(扫码|扫一扫|长按识别|长按二维码|识别二维码|关注我们|关注公众号|微信公众号|微信搜索|微信扫一扫"
+            // v5.6.15: bare "扫码"/"扫一扫" also appears in ordinary instructions ("扫码登录小米账号"),
+            // so only the follow/join call-to-action shapes count as promo.
+            "(扫码(?:关注|进群|加群|入群|加入|添加|领取|下载|购买|咨询|报名|领券|抽奖|送|回复|解锁|备注)"
+                    + "|扫一扫(?:关注|下载|领取|加入|添加|进群|加群)|微信扫一扫|长按识别|长按二维码|识别二维码"
+                    + "|关注我们|关注公众号|微信公众号|微信搜索"
                     + "|点击上方|点击下方|点击蓝字|点击关注|点个?赞|点赞|在看|分享到|转发到|转发给|朋友圈"
                     + "|版权声明|版权归|本文为.{0,12}原创|转载请联系|未经授权|侵删|免责声明|广告合作|商务合作"
                     + "|投稿邮箱|加入我们|关注作者|订阅我们|星标|置顶公众号|subscribe|follow\\s+us|newsletter"
                     + "|sponsored|advertisement)",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    /** v5.6.15: Discourse RSS footer line ("2 个帖子 - 2 位参与者" / "2 posts - 2 participants"). */
+    private static final Pattern POSTS_SUMMARY_RE = Pattern.compile(
+            "^\\s*\\d+\\s*个帖子\\s*[-–—~·]\\s*\\d+\\s*位参与者\\s*$"
+                    + "|^\\s*\\d+\\s*posts?\\s*[-–—~·]\\s*\\d+\\s*participants?\\s*$",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     /** v4.7: trailing promo lines used by several Chinese sites ("关注少数派小红书…", "简单、好用…为你呈现"). */
@@ -639,6 +649,22 @@ public final class RssLayout {
             return t.length() <= 400 && !isProtectedContent(el);
         }
         if (t.length() == 0) return false;
+        // v5.6.15: a list that mixes one promo item with ordinary items must not be removed as a
+        // whole; let the per-item pass drop only the promo line.
+        if (tag.equals("ul") || tag.equals("ol")) {
+            Elements lis = el.select("li");
+            if (lis.size() > 1) {
+                boolean allPromo = true;
+                for (Element li : lis) {
+                    String lt = li.text().replace('\u00a0', ' ').trim();
+                    if (lt.length() == 0 || lt.length() > 100 || !PROMO_RE.matcher(lt).find()) {
+                        allPromo = false;
+                        break;
+                    }
+                }
+                if (!allPromo) return false;
+            }
+        }
         // follow / scan blocks are usually short standalone lines; keep long prose intact
         if (t.length() <= 100 && PROMO_RE.matcher(t).find() && !isProtectedContent(el)) return true;
         if (t.length() <= 200 && PROMO_HEAD_RE.matcher(t).find() && !isProtectedContent(el)) return true;
@@ -715,6 +741,8 @@ public final class RssLayout {
         boolean name = low.equals("阅读原文") || low.equals("查看原文") || low.equals("点击查看")
                 || low.equals("点击阅读原文") || low.equals("阅读全文") || low.equals("继续阅读")
                 || low.equals("阅读更多") || low.equals("原文链接") || low.equals("查看全文")
+                || low.equals("阅读完整话题") || low.equals("阅读完整主题") || low.equals("查看完整话题")
+                || low.equals("阅读完整帖子") || low.equals("readthefulltopic") || low.equals("readfulltopic")
                 || low.equals("readmore") || low.equals("continuereading");
         if (!name) return false;
         if ("a".equals(tag)) return true;
@@ -909,9 +937,28 @@ public final class RssLayout {
         for (Element el : new ArrayList<Element>(body.getAllElements())) {
             if (!attached(el, body)) continue;
             String tag = el.tagName().toLowerCase(Locale.US);
+            // v5.6.15: a list item's inline content must stay in one piece. Wrapping each loose
+            // text node separately split mixed markup ("<strong>term</strong>：note" or
+            // "prefix <strong>name</strong>, rest") into several paragraphs; wrap the whole
+            // inline content of the item in a single <p> instead.
+            if (tag.equals("li")) {
+                if (el.select("p,div,ul,ol,dl,table,blockquote,pre,figure,section").size() > 0) continue;
+                boolean itemText = false;
+                for (Node n : new ArrayList<Node>(el.childNodes())) {
+                    if (n instanceof TextNode && !((TextNode) n).isBlank()) {
+                        itemText = true;
+                        break;
+                    }
+                }
+                if (!itemText) continue;
+                Element ip = new Element(org.jsoup.parser.Tag.valueOf("p"), el.baseUri());
+                for (Node n : new ArrayList<Node>(el.childNodes())) ip.appendChild(n);
+                el.appendChild(ip);
+                continue;
+            }
             if (!tag.equals("div") && !tag.equals("section") && !tag.equals("article")
                     && !tag.equals("blockquote") && !tag.equals("td") && !tag.equals("th")
-                    && !tag.equals("li") && !tag.equals("figure") && !tag.equals("body")) {
+                    && !tag.equals("figure") && !tag.equals("body")) {
                 continue;
             }
             // v5.0: loose text nodes directly under any block container are wrapped in <p>,
@@ -932,6 +979,45 @@ public final class RssLayout {
                 tn.replaceWith(p);
                 p.appendChild(tn);
             }
+        }
+    }
+
+    /**
+     * v5.6.15: flattens Discourse / Onebox preview cards into a linked paragraph
+     * ("Title — description"). Keeps the link, drops the giant avatar thumbnail, the
+     * duplicate site header and the h3 heading so it reads as a normal link line.
+     */
+    private static void normalizeOneboxes(Element body) {
+        if (body == null) return;
+        for (Element aside : new ArrayList<Element>(body.getElementsByTag("aside"))) {
+            if (!attached(aside, body) || !aside.hasClass("onebox")) continue;
+            String href = "";
+            String title = "";
+            Elements tl = aside.select("h3 a[href]");
+            if (tl.size() > 0) {
+                href = tl.first().attr("href").trim();
+                title = tl.first().text().replace('\u00a0', ' ').trim();
+            }
+            if (href.length() == 0) {
+                Elements al = aside.select("a[href]");
+                if (al.size() > 0) {
+                    href = al.first().attr("href").trim();
+                    title = al.first().text().replace('\u00a0', ' ').trim();
+                }
+            }
+            if (!href.startsWith("http://") && !href.startsWith("https://")) continue;
+            String desc = "";
+            Elements ps = aside.select("article p");
+            if (ps.size() > 0) desc = ps.first().text().replace('\u00a0', ' ').trim();
+            if (title.length() == 0) title = href;
+            Element p = new Element(org.jsoup.parser.Tag.valueOf("p"), body.baseUri());
+            p.addClass("rss-onebox");
+            Element a = new Element(org.jsoup.parser.Tag.valueOf("a"), body.baseUri());
+            a.attr("href", href).attr("target", "_blank");
+            a.text(title);
+            p.appendChild(a);
+            if (desc.length() > 0) p.appendChild(new TextNode(" — " + desc, body.baseUri()));
+            aside.replaceWith(p);
         }
     }
 
@@ -1235,14 +1321,20 @@ public final class RssLayout {
             Elements kids = p.children();
             if (kids.size() == 0) continue;
             boolean allBold = true;
+            boolean hasBold = false;
             for (Element k : kids) {
                 String kt = k.tagName().toLowerCase(Locale.US);
-                if (kt.equals("strong") || kt.equals("b")) continue;
+                if (kt.equals("strong") || kt.equals("b")) {
+                    hasBold = true;
+                    continue;
+                }
                 if (k.text().replace('\u00a0', ' ').trim().length() == 0) continue;
                 allBold = false;
                 break;
             }
-            if (!allBold) continue;
+            // v5.6.13: a paragraph whose only children are <br> (or empty spans) is not a bold
+            // lead-in; require at least one real <strong>/<b> child before promoting it.
+            if (!allBold || !hasBold) continue;
             // a bold paragraph ending with sentence punctuation is emphasis prose, not a heading
             if (pt.endsWith("。") || pt.endsWith(".") || pt.endsWith("！") || pt.endsWith("!")
                     || pt.endsWith("？") || pt.endsWith("?")) continue;
@@ -1376,6 +1468,42 @@ public final class RssLayout {
 
         // v5.0: loose text nodes become paragraphs, images get lazy/srcset/relative handling
         wrapLooseText(body);
+        // v5.6.15: Discourse oneboxes (link preview cards in forum posts) are <aside> blocks with
+        // a 256px avatar and an <h3> title; flatten them into a single linked paragraph so the
+        // link text and summary survive without a giant logo or heading hijacking the page.
+        normalizeOneboxes(body);
+        // v5.6.15: Discourse RSS footer ("2 个帖子 - 2 位参与者" / "2 posts - 2 participants").
+        for (Element fe : new ArrayList<Element>(body.select("p, div, small, span"))) {
+            if (fe == body || !attached(fe, body)) continue;
+            String ft = fe.text().replace('\u00a0', ' ').trim();
+            if (ft.length() == 0 || ft.length() > 40) continue;
+            if (POSTS_SUMMARY_RE.matcher(ft).matches()) fe.remove();
+        }
+        // v5.6.13: Draft.js editors (gcores and similar) shape paragraphs as nested div wrappers
+        // (div.public-DraftStyleDefault-block inside block wrappers). Promote the leaf wrappers to
+        // real paragraphs so the stylesheet's p rules (spacing, alignment, font size) apply.
+        for (Element d : new ArrayList<Element>(body.getElementsByClass("public-DraftStyleDefault-block"))) {
+            if (!attached(d, body)) continue;
+            boolean leaf = true;
+            for (Element ch : d.children()) {
+                String ct = ch.tagName().toLowerCase(Locale.US);
+                if (ct.equals("div") || ct.equals("p") || ct.equals("ul") || ct.equals("ol")
+                        || ct.equals("figure") || ct.equals("table") || ct.equals("pre")
+                        || ct.equals("blockquote") || ct.equals("img") || ct.equals("section")) {
+                    leaf = false;
+                    break;
+                }
+            }
+            if (!leaf) continue;
+            Element p = new Element(org.jsoup.parser.Tag.valueOf("p"), d.baseUri());
+            p.html(d.html());
+            d.replaceWith(p);
+        }
+        // v5.6.13: carousel chrome left in static markup by gallery widgets (slick pager digits,
+        // arrows and the "1 / 3" counter) is not article content.
+        for (Element e : new ArrayList<Element>(body.select("button.slick-arrow, ul.slick-dots, .gallery_indexOf, .originalPage_labels, .originalPage_btmTags"))) {
+            e.remove();
+        }
         normalizeImages(body, baseUrl);
 
         // 2) junk images: QR codes, emoji, avatars, logos, banners, tracking pixels.
@@ -1719,6 +1847,14 @@ public final class RssLayout {
         for (Element el : new ArrayList<Element>(body.getAllElements())) {
             if (el == body || !attached(el, body)) continue;
             String tag = el.tagName().toLowerCase(Locale.US);
+            // v5.6.15: drop headings left empty after anchors/noise were stripped (<h2><a name></a></h2>)
+            if (tag.length() == 2 && tag.charAt(0) == 'h' && tag.charAt(1) >= '1' && tag.charAt(1) <= '6') {
+                if (el.text().replace('\u00a0', ' ').trim().length() == 0
+                        && el.select("img,table,video,iframe,hr,pre,svg,canvas,audio").size() == 0) {
+                    el.remove();
+                }
+                continue;
+            }
             if (tag.equals("p") || tag.equals("div") || tag.equals("span") || tag.equals("section")
                     || tag.equals("li") || tag.equals("a") || tag.equals("figure") || tag.equals("ul")
                     || tag.equals("ol") || tag.equals("table")) {
