@@ -1,19 +1,19 @@
-# v4.7 → v5.6.11 重排版验收报告（规则引擎，统一排版风格）
+# v4.7 → v5.6.12 重排版验收报告（规则引擎，统一排版风格）
 
-同一份冻结 RSS 原文（eval/corpus）分别跑 v4.7 基线代码与 v5.6.11 当前代码（仅规则方案）。
+同一份冻结 RSS 原文（eval/corpus）分别跑 v4.7 基线代码与 v5.6.12 当前代码（仅规则方案）。
 
 ## 一、汇总对比
 
 | 源 | 版本 | 空正文/危险残留 | 文本保留(默认/规则) | 图片 原文→默认/规则 | 噪音 原文→清理后 | 方案类型 |
 |---|---|---|---|---|---|---|
 | gcores | v4.7 | — | 96% / 96% | 132 → 132/107 | 1 → 0 | 规则
-| gcores | **v5.6.11** | 0 / 0 | 96% / 96% | 132 → 132/132 | 1 → 0 | 规则 + article
+| gcores | **v5.6.12** | 0 / 0 | 96% / 96% | 132 → 132/132 | 1 → 0 | 规则 + article
 | sspai | v4.7 | — | 90% / 90% | 0 → 0/0 | 11 → 1 | 规则
-| sspai | **v5.6.11** | 0 / 0 | 77% / 77% | 0 → 0/0 | 11 → 0 | 规则 + news
+| sspai | **v5.6.12** | 0 / 0 | 77% / 77% | 0 → 0/0 | 11 → 0 | 规则 + news
 | engadget | v4.7 | — | 100% / 100% | 20 → 19/0 | 0 → 0 | 规则
-| engadget | **v5.6.11** | 0 / 0 | 100% / 100% | 20 → 19/19 | 0 → 0 | 规则 + news
+| engadget | **v5.6.12** | 0 / 0 | 100% / 100% | 20 → 19/19 | 0 → 0 | 规则 + news
 | sspai_full | v4.7 | — | 94% | 13 → 13/13 | 4 → 0 | 规则
-| sspai_full | **v5.6.11** | 0 | 94% / 94% | 13 → 13/13 | 4 → 0 | 规则 + article
+| sspai_full | **v5.6.12** | 0 | 94% / 94% | 13 → 13/13 | 4 → 0 | 规则 + article
 
 
 > sspai 有 2 条为纯平台导语摘要（整条 description 即 Matrix 平台固定导语，RSS 未提供正文）；裁掉导语句并保留剩余摘要文本（不白屏、无导语噪音）。剔除这 2 条后文本保留率：默认 89% / 规则 89%。空正文=0。
@@ -32,7 +32,7 @@
 
 ## 四、验收对照
 
-| 指标 | 目标 | v5.6.11 实测 | 结论 |
+| 指标 | 目标 | v5.6.12 实测 | 结论 |
 |---|---|---|---|
 | gcores 图片保全 | 132/132 | 132 | ✅ |
 | sspai_full 图片保全 | 13/13 | 13 | ✅ |
@@ -64,14 +64,14 @@
 - 图注净增（清理后 − 原文）：0
 
 ### sspai_full（extractArticle 全文 + 单篇 apply）
-- 原文 plain=4569 → v5.6.11 默认 4299 / 规则 4299（v4.7 默认 4298 / 规则 4298）
+- 原文 plain=4569 → v5.6.12 默认 4299 / 规则 4299（v4.7 默认 4298 / 规则 4298）
 - 图片 13 → 默认 13 / 规则 13；图注 0 → 0
 - 开头残留分隔线：否；表格横滚容器：无；代码块横滚容器：无
 - 内容类型识别：article（普通文章）
 
 ## 六、原始数据
 
-- `v50/<feed>.jsonl`：v5.6.11 逐条结果（与 baseline 同结构，便于逐篇 diff）
+- `v50/<feed>.jsonl`：v5.6.12 逐条结果（与 baseline 同结构，便于逐篇 diff）
 ## 七、v5.3 变更与回归（统一订阅源排版风格）
 
 ### 改了什么
@@ -817,3 +817,27 @@
   - 测后还原浅色模式与数据：4 订阅 / 62 篇 / 58 已读。
 - 回归：Unit50 新增 10 项断言（中文两端对齐存在/英文无、表格行与行组还原、浅/深色对比度、h4/h5 字号、长/短链接段落标记、rss-url 左对齐 CSS），**RESULT pass=461 fail=0**；Compare 前 74 行与原报告仅版本号差异，已合并（report.md 803 行 + 本节）。
 - 构建产物：`build/rss_signed_v5611.apk` = `../锤子阅读-RSS版.apk`（19,844,063 字节，sha1 `bf794e3fb5f75b6a84a551d4beee7c1d05fe4097`，`package='com.bbbbqaq.smartisan.reader' versionCode='3040' versionName='5.6.11'`，证书 `CN=SmartisanReaderRSS` 不变）。
+
+---
+
+## 三十七、v5.6.12 文章加载性能优化：渐进加载、原文抓取限时、图片缓存与懒加载（2026-12-19）
+
+- 需求：「有些文章内容加载很慢，看是不是有什么问题，优化一下」。排查定位到两类会让首屏长时间停在 loading 遮罩的原因，并顺带消除重复网络请求。
+- 根因：
+  1. **正文补全同步阻塞首屏**：少数派等订阅源条目只有摘要（plain < 240 字），旧逻辑在 `load()` 里同步调用 `RssService.ensureFullContent()` 抓原文并提取；`RssFetcher.fetch` 连接超时 15s、读取超时 20s、最多 6 次重定向且没有总时限，慢站或不可达站会让页面停留在加载遮罩十几到几十秒。且抓取失败不会记录，每次打开、甚至仅切换字号 / 主题触发 `reload()` 都会再抓一次。
+  2. **文章图片重复下载且阻塞完成事件**：`intercept()` 每次打开（含重渲染）都会重新请求全部图片，没有任何磁盘缓存；`<img>` 也未懒加载，图文较多的文章会一次请求全部图片，`onPageFinished` 需等页面资源完成才隐藏遮罩。
+  3. 纯排版计算不是瓶颈：JVM 实测少数派原文 `fetch=585ms / extract=83ms / apply=16ms / prepare=2ms / plain≈0ms`，其余开销集中在网络与 WebView 资源加载。
+- 改动：
+  1. **渐进式正文加载**（`RssArticleActivity.java`、`RssService.java`）：新增 `RssService.needsFullContent()` 与 `fetchFullContent()`；`load()` 先用订阅源已有内容立即渲染并展示，仅当需要补全全文时在后台线程抓取，成功后原地重渲染升级全文；失败静默保留摘要。新增 `loadGen` 代际号，重试 / 销毁后丢弃过期回包；全文升级时取消旧段落的翻译请求。`reload()` 改为只重排已存内容，不再因换字号 / 主题重复抓原文。
+  2. **原文抓取限时**（`RssFetcher.java`）：新增 `fetchQuick(url)`：连接 6s、读取 8s、总时限 12s；`readAll` 增加 deadline 检查。补全全文改用 `fetchQuick`，旧 `ensureFullContent` 保持同步语义以兼容既有调用。
+  3. **首帧即隐藏遮罩**（`RssArticleActivity.java`）：`WebViewClient` 增加 `onPageCommitVisible()`，主文档首次绘制即隐藏 loading 遮罩，慢图片在下方继续加载，不再盖住正文。
+  4. **文章图片磁盘缓存**（`ImgLoader.java`、`RssArticleActivity.java`）：新增独立 `cache/article_img_cache`（上限 32 MB，按 URL MD5 存储，文件头带 MIME），`intercept()` 优先读缓存，命中直接返回；`diskCacheBytes()` / `clearCache()` 合并统计与清理缩略图（24 MB）与文章图片（32 MB），设置页文案同步；图片连接 / 读取超时收紧为 8s / 15s。
+  5. **图片懒加载**（`RssLayout.lazyImages()`、`RssArticleActivity.buildHtml()`）：渲染时给 `<img>` 添加 `loading="lazy" decoding="async"`（已有 `loading` 属性不重复添加），首屏只请求可见区域图片；旧 WebView 忽略该属性，排版输出本身不改变。
+- 模拟器验证（emulator-5554，1080×2160，Android 11）：
+  - 慢源测试：本地原文服务延迟 6 秒返回长文，打开「短摘要」文章后 2.5 秒截图已显示标题与摘要、加载遮罩已消失；约 8 秒后页面原地升级为 1563 字符全文（`<h2>Slow heading</h2>` + 6 段正文）。
+  - 少数派文章（原摘要 113 字符）：打开后后台补全成功，数据库正文更新为 8397 字符；全页共 13 张图片，首屏仅下载并缓存 5 张（844 KB），其余延迟到滚动时请求。
+  - 断网重开同一篇文章并滚动：已缓存的图片可从 `article_img_cache` 正常显示，验证缓存命中与离线可用。
+  - 设置页存储管理：显示「图片缓存包括缩略图（上限 24 MB）与文章图片（上限 32 MB）……」；关于卡片显示「版本 5.6.12」。
+  - 测后恢复数据基线 4 订阅 / 62 篇 / 58 已读，清除 `article_img_cache`，`ai_tr_mode=manual`，主题 `system`。
+- 回归：Unit50 新增 15 项断言（`needsFullContent` 摘要/长文/无链接/空值、`fetchQuick` 本地 HTTP 服务器返回正文/ETag/finalUrl、`lazyImages` 添加/保留现有 loading/空值/纯文字、排版输出不含懒加载属性），**RESULT pass=476 fail=0**；Compare 前 74 行与原报告仅版本号差异，已合并（report.md 819 行 + 本节）。
+- 构建产物：`build/rss_signed_v5612.apk` = `../锤子阅读-RSS版.apk`（19,844,063 字节，sha1 `d0c5f665e8a342a90131a0cb7c692f6cb2c7fbd7`，`package='com.bbbbqaq.smartisan.reader' versionCode='3041' versionName='5.6.12'`，证书 `CN=SmartisanReaderRSS` 不变）。

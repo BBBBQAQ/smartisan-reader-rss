@@ -1820,6 +1820,20 @@ public final class RssLayout {
     }
 
     /**
+     * v5.6.12: adds native lazy-loading hints to article images right before they enter the
+     * WebView. Off-screen pictures are then requested only as the reader scrolls; WebViews
+     * without lazy-loading support simply ignore the extra attributes.
+     */
+    public static String lazyImages(String html) {
+        if (html == null || html.length() == 0) return "";
+        try {
+            return html.replaceAll("(?i)<img\\b(?![^>]*\\bloading=)", "<img loading=\"lazy\" decoding=\"async\"");
+        } catch (Throwable t) {
+            return html;
+        }
+    }
+
+    /**
      * Cleans the article body according to the plan. Returns the inner HTML of the reading
      * container (without the page chrome): only body text and images, no AI-authored blocks.
      */

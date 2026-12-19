@@ -87,16 +87,32 @@ public class RssFetcher {
      * request; after a redirect they are dropped (they belong to the original URL).
      */
     public static Response fetch(String url, String etag, String lastModified) throws FetchException {
+        return fetchInternal(url, etag, lastModified, CONNECT_TIMEOUT, READ_TIMEOUT, 0L);
+    }
+
+    /**
+     * v5.6.12: bounded fetch for secondary work such as pulling the original article page when a
+     * feed only carries a short excerpt. Shorter socket timeouts plus an overall deadline keep a
+     * slow host from holding a background thread (or an old blocking caller) for tens of seconds.
+     */
+    public static Response fetchQuick(String url) throws FetchException {
+        return fetchInternal(url, null, null, 6000, 8000, 12000L);
+    }
+
+    private static Response fetchInternal(String url, String etag, String lastModified,
+                                          int connectTimeout, int readTimeout, long totalTimeoutMs) throws FetchException {
         String current = normalizeUrl(url);
         if (current == null) throw new FetchException("empty url");
         boolean conditional = (etag != null && etag.length() > 0) || (lastModified != null && lastModified.length() > 0);
+        long deadline = totalTimeoutMs > 0 ? System.currentTimeMillis() + totalTimeoutMs : 0L;
         for (int i = 0; i < 6; i++) {
             HttpURLConnection conn = null;
             try {
+                if (deadline > 0 && System.currentTimeMillis() > deadline) throw new FetchException("timeout");
                 conn = (HttpURLConnection) new URL(current).openConnection();
                 conn.setInstanceFollowRedirects(false);
-                conn.setConnectTimeout(CONNECT_TIMEOUT);
-                conn.setReadTimeout(READ_TIMEOUT);
+                conn.setConnectTimeout(connectTimeout);
+                conn.setReadTimeout(readTimeout);
                 conn.setRequestProperty("User-Agent", UA);
                 conn.setRequestProperty("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml, text/html, */*");
                 conn.setRequestProperty("Accept-Encoding", "gzip");
@@ -126,7 +142,7 @@ public class RssFetcher {
                     in = new GZIPInputStream(in);
                 }
                 Response r = new Response();
-                r.data = readAll(in, MAX_BYTES);
+                r.data = readAll(in, MAX_BYTES, deadline);
                 r.contentType = conn.getContentType();
                 r.finalUrl = current;
                 r.etag = conn.getHeaderField("ETag");
@@ -169,6 +185,10 @@ public class RssFetcher {
     }
 
     private static byte[] readAll(InputStream in, int maxBytes) throws Exception {
+        return readAll(in, maxBytes, 0L);
+    }
+
+    private static byte[] readAll(InputStream in, int maxBytes, long deadline) throws Exception {
         try {
             ByteArrayOutputStream bos = new ByteArrayOutputStream();
             byte[] buf = new byte[8192];
@@ -178,6 +198,9 @@ public class RssFetcher {
                 bos.write(buf, 0, n);
                 total += n;
                 if (total >= maxBytes) break;
+                if (deadline > 0 && System.currentTimeMillis() > deadline) {
+                    throw new FetchException("timeout");
+                }
             }
             return bos.toByteArray();
         } finally {

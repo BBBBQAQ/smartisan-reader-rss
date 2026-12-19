@@ -722,7 +722,7 @@ public class RssSettingsActivity extends BaseActivity {
                     return;
                 }
                 RssDialog.showConfirm(RssSettingsActivity.this, "清空图片缓存",
-                        "将删除 " + RssDiskCache.formatSize(bytes) + " 缩略图缓存，再次浏览时会重新下载。",
+                        "将删除 " + RssDiskCache.formatSize(bytes) + " 图片缓存（缩略图与文章图片），再次浏览时会重新下载。",
                         getString(R.string.confirm), getString(R.string.cancel), true,
                         new RssDialog.OnConfirm() {
                             @Override
@@ -811,7 +811,7 @@ public class RssSettingsActivity extends BaseActivity {
         }).start();
 
         TextView storageHint = new TextView(this);
-        storageHint.setText("缩略图缓存上限 24 MB，清空后再次浏览会重新下载；清理已读文章只删除已读内容，未读文章不受影响，操作不可恢复。");
+        storageHint.setText("图片缓存包括缩略图（上限 24 MB）与文章图片（上限 32 MB），清空后再次浏览会重新下载；清理已读文章只删除已读内容，未读文章不受影响，操作不可恢复。");
         storageHint.setTextSize(12f);
         storageHint.setTextColor(RssColors.meta(this));
         storageHint.setLineSpacing(dp(3), 1f);
@@ -893,7 +893,7 @@ public class RssSettingsActivity extends BaseActivity {
         aboutBox.addView(aboutName, lpName);
 
         TextView aboutVersion = new TextView(this);
-        aboutVersion.setText("版本 5.6.11");
+        aboutVersion.setText("版本 5.6.12");
         aboutVersion.setTextSize(12.5f);
         aboutVersion.setTextColor(RssColors.meta(this));
         aboutVersion.setGravity(Gravity.CENTER);

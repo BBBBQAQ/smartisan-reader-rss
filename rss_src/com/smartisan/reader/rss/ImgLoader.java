@@ -27,6 +27,8 @@ public class ImgLoader {
     private static final int RADIUS_KEY = 0x7e500002;
     /** v5.5.6: thumbnails survive process restarts in the app cache dir (bounded total size). */
     private static final long DISK_MAX_BYTES = 24L * 1024 * 1024;
+    /** v5.6.12: article body images cache (separate folder, own budget). */
+    private static final long ARTICLE_DISK_MAX_BYTES = 32L * 1024 * 1024;
     private static volatile ImgLoader sInstance;
 
     private final LruCache<String, Bitmap> cache;
@@ -227,13 +229,79 @@ public class ImgLoader {
         }
     }
 
-    /** v5.5.8: bytes currently occupied by the on-disk thumbnail cache. */
+    /** v5.6.12: per-process folder for article body images. */
+    private static File articleDiskDir(android.content.Context ctx) {
+        if (ctx == null) return null;
+        try {
+            File dir = new File(ctx.getApplicationContext().getCacheDir(), "article_img_cache");
+            if (!dir.exists()) dir.mkdirs();
+            return dir.isDirectory() ? dir : null;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** v5.6.12: an article image read from the disk cache together with its MIME type. */
+    public static final class ArticleImage {
+        public final String mime;
+        public final byte[] data;
+
+        ArticleImage(String mime, byte[] data) {
+            this.mime = mime;
+            this.data = data;
+        }
+    }
+
+    /** v5.6.12: reads a cached article image (MIME + raw bytes); null when absent or unreadable. */
+    public static ArticleImage readArticleImage(android.content.Context ctx, String url) {
+        File dir = articleDiskDir(ctx);
+        String key = RssDiskCache.key("art|" + url);
+        if (dir == null || key == null) return null;
+        byte[] blob = RssDiskCache.read(dir, key);
+        if (blob == null || blob.length < 8) return null;
+        try {
+            int nl = -1;
+            int lim = Math.min(blob.length, 64);
+            for (int i = 0; i < lim; i++) {
+                if (blob[i] == '\n') {
+                    nl = i;
+                    break;
+                }
+            }
+            if (nl <= 0) return null;
+            String mime = new String(blob, 0, nl, "US-ASCII");
+            if (!mime.startsWith("image/")) return null;
+            byte[] data = java.util.Arrays.copyOfRange(blob, nl + 1, blob.length);
+            if (data.length == 0) return null;
+            return new ArticleImage(mime, data);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** v5.6.12: stores an article image (skipped when oversized or not an image). */
+    public static void writeArticleImage(android.content.Context ctx, String url, String mime, byte[] data) {
+        if (data == null || data.length == 0 || mime == null || !mime.startsWith("image/")) return;
+        File dir = articleDiskDir(ctx);
+        String key = RssDiskCache.key("art|" + url);
+        if (dir == null || key == null) return;
+        try {
+            byte[] head = (mime + "\n").getBytes("US-ASCII");
+            byte[] blob = new byte[head.length + data.length];
+            System.arraycopy(head, 0, blob, 0, head.length);
+            System.arraycopy(data, 0, blob, head.length, data.length);
+            RssDiskCache.write(dir, key, blob, ARTICLE_DISK_MAX_BYTES);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** v5.5.8: bytes currently occupied by the on-disk image cache (thumbnails + article images). */
     public static long diskCacheBytes(android.content.Context ctx) {
-        return RssDiskCache.size(diskDir(ctx));
+        return RssDiskCache.size(diskDir(ctx)) + RssDiskCache.size(articleDiskDir(ctx));
     }
 
     /**
-     * v5.5.8: clears the in-memory bitmap cache and the thumbnail disk folder. Returns the
+     * v5.5.8: clears the in-memory bitmap cache and the on-disk image folders. Returns the
      * number of bytes freed on disk.
      */
     public static long clearCache(android.content.Context ctx) {
@@ -244,8 +312,10 @@ public class ImgLoader {
         } catch (Throwable ignored) {
         }
         File dir = diskDir(ctx);
-        long before = RssDiskCache.size(dir);
+        File artDir = articleDiskDir(ctx);
+        long before = RssDiskCache.size(dir) + RssDiskCache.size(artDir);
         RssDiskCache.clear(dir);
+        RssDiskCache.clear(artDir);
         return before;
     }
 

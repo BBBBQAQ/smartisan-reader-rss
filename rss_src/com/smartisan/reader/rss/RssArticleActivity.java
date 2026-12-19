@@ -69,6 +69,8 @@ public class RssArticleActivity extends BaseActivity {
     private boolean loaded;
     private boolean pageShown;
     private String renderedSig = "";
+    /** v5.6.12: increments on every load/retry/destroy so stale background work is ignored. */
+    private volatile int loadGen;
 
     // v4.2: AI summary card (collapsed by default, expands to show the generated summary)
     private LinearLayout aiCard;
@@ -287,6 +289,14 @@ public class RssArticleActivity extends BaseActivity {
             }
 
             @Override
+            public void onPageCommitVisible(WebView view, String url) {
+                super.onPageCommitVisible(view, url);
+                // v5.6.12: reveal the article as soon as the main document is painted; slow
+                // images keep loading underneath instead of holding the spinner over the text.
+                if (progress != null) progress.setVisibility(View.GONE);
+            }
+
+            @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 pageShown = true;
@@ -361,134 +371,160 @@ public class RssArticleActivity extends BaseActivity {
 
     private void load(final long id) {
         showLoading();
+        final int gen = ++loadGen;
+        final Context appCtx = getApplicationContext();
         new Thread(new Runnable() {
             @Override
             public void run() {
                 RssItem it = null;
-                if (id > 0) it = RssStore.get(RssArticleActivity.this).getArticle(id);
-                if (it == null) {
-                    it = new RssItem();
-                    it.title = getIntent().getStringExtra(EXTRA_TITLE);
-                    it.link = getIntent().getStringExtra(EXTRA_LINK);
-                    it.content = getIntent().getStringExtra(EXTRA_CONTENT);
-                    it.author = getIntent().getStringExtra(EXTRA_AUTHOR);
-                    it.feedTitle = getIntent().getStringExtra(EXTRA_FEED);
-                }
-                item = it;
-                if (it.id > 0 && !it.read) {
-                    RssStore.get(RssArticleActivity.this).setRead(it.id, true);
-                    it.read = true;
-                }
-                final String content;
                 try {
-                    content = RssService.ensureFullContent(RssArticleActivity.this, it);
-                } catch (Throwable t) {                    runOnUiThread(new Runnable() {
+                    if (id > 0) it = RssStore.get(appCtx).getArticle(id);
+                    if (it == null) {
+                        it = new RssItem();
+                        it.title = getIntent().getStringExtra(EXTRA_TITLE);
+                        it.link = getIntent().getStringExtra(EXTRA_LINK);
+                        it.content = getIntent().getStringExtra(EXTRA_CONTENT);
+                        it.author = getIntent().getStringExtra(EXTRA_AUTHOR);
+                        it.feedTitle = getIntent().getStringExtra(EXTRA_FEED);
+                    }
+                    item = it;
+                    if (it.id > 0 && !it.read) {
+                        RssStore.get(appCtx).setRead(it.id, true);
+                        it.read = true;
+                    }
+                } catch (Throwable t) {
+                    runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
-                            if (!isFinishing() && !isDestroyed()) showError();
+                            if (gen == loadGen && !isFinishing() && !isDestroyed()) showError();
                         }
                     });
                     return;
                 }
-
-                // v6.0: only the rule-based plan is applied
-                final RssLayout.Plan parsed = RssLayout.parsePlan(it.feedLayoutPlan);
-                plan = parsed == null ? RssLayout.defaultPlan() : parsed;
-                String rawHtml = content;
-                try {
-                    rawHtml = RssLayout.apply(plan, content, it.title, it.feedTitle, it.link);
-                } catch (Throwable ignored) {
-                }
-                // v5.4: stamp translatable blocks with data-tr="i" and collect their plain text
-                // v5.6.7: the article title is translated first (index 0) alongside the body blocks
-                RssTranslate.Prepared prep = RssTranslate.prepare(rawHtml, it.title);
-                rawHtml = prep.html;
-                final List<String> paras = new ArrayList<String>(prep.paragraphs);
-                final String html = buildHtml(it, rawHtml, fontClass, prep.titleIndex);
-                final String plain = RssParser.plainText(rawHtml);
-                // v5.5.5: cached translations / AI summary persisted with the article row.
-                // Only reused while the AI settings signature still matches.
-                final String trSig = RssTranslate.cacheSig(
-                        RssPrefs.aiTrUrl(RssArticleActivity.this),
-                        RssPrefs.aiTrModel(RssArticleActivity.this),
-                        RssPrefs.aiTrPrompt(RssArticleActivity.this))
-                        + "|" + RssTranslate.paragraphsSig(paras);
-                final String aiSig = RssTranslate.cacheSig(
-                        RssPrefs.aiUrl(RssArticleActivity.this),
-                        RssPrefs.aiModel(RssArticleActivity.this),
-                        RssPrefs.aiPrompt(RssArticleActivity.this));
-                final Map<Integer, String> cachedTr = (it.id > 0 && trSig.equals(it.trSig))
-                        ? RssTranslate.decodeMap(it.trCache)
-                        : new HashMap<Integer, String>();
-                final String cachedAi = (it.id > 0 && aiSig.equals(it.aiSig) && it.aiSummary != null)
-                        ? it.aiSummary.trim() : "";
-                // v5.4: translation state is per article; reset when a different article is loaded
-                String key = articleKey(it);
-                if (!key.equals(trArticleKey)) {
-                    cancelTranslate();
-                    trMap.clear();
-                    // v5.5.4: translation mode decides the initial state. "翻译常开" starts
-                    // translating every article on open (when a key is configured); "手动启用"
-                    // keeps the old behaviour and starts untranslated until the reader taps
-                    // the title-bar button.
-                    trOn = RssPrefs.aiTrAlwaysOn(RssArticleActivity.this)
-                            && RssAi.isTranslateConfigured(RssArticleActivity.this);
-                    trBusy = false;
-                    trArticleKey = key;
-                }
-                final String rawHtml0 = rawHtml;
-                final boolean sameArticle = trParas.size() == paras.size()
-                        && trParas.equals(paras);
-                runOnUiThread(new Runnable() {
+                final RssItem article = it;
+                final String excerpt = article.content == null ? "" : article.content;
+                final boolean needFull = RssService.needsFullContent(article);
+                // v5.6.12: paint the feed content immediately instead of blocking the page on
+                // fetching the original web page; the full article upgrades in behind it.
+                buildAndShow(article, excerpt, gen);
+                if (!needFull || gen != loadGen) return;
+                new Thread(new Runnable() {
                     @Override
                     public void run() {
-                        if (isFinishing() || isDestroyed()) return;
-                        loaded = true;
-                        aiPlain = plain;
-                        renderedSig = RssPrefs.articleFontClass(RssArticleActivity.this) + "|"
-                                + RssPrefs.articleFontFamily(RssArticleActivity.this) + "|"
-                                + RssPrefs.articleFontWeight(RssArticleActivity.this) + "|"
-                                + RssColors.isNight(RssArticleActivity.this);
-                        lastRawHtml = rawHtml0;
-                        lastBodyClass = fontClass;
-                        trTitleIndex = prep.titleIndex;
-                        trCacheSig = trSig;
-                        aiCacheSig = aiSig;
-                        if (!sameArticle) {
-                            trParas.clear();
-                            trParas.addAll(paras);
-                            trMap.clear();
-                            // v5.5.5: restore cached translations (only indices still present)
-                            if (!cachedTr.isEmpty()) {
-                                for (Map.Entry<Integer, String> e : cachedTr.entrySet()) {
-                                    if (e.getKey() != null && e.getKey() >= 0 && e.getKey() < paras.size()) {
-                                        trMap.put(e.getKey(), e.getValue());
-                                    }
-                                }
-                            }
-                        }
-                        // v5.5.5: restore a cached AI summary — no repeat request on reopen
-                        if (cachedAi.length() > 0 && !"done".equals(aiState)) {
-                            aiSummary = cachedAi;
-                            aiState = "done";
-                            aiError = "";
-                            aiRequested = false;
-                        }
-                        webView.loadDataWithBaseURL("file:///android_asset/", html, "text/html", "utf-8", null);
-                        webView.clearHistory();
-                        refreshAiCard();
-                        refreshTranslateButton();
-                        if (trOn) {
-                            if (trMap.size() >= trParas.size() && !trParas.isEmpty()) {
-                                // all paragraphs cached: onPageFinished restores them once the page is ready
-                            } else {
-                                startTranslate();
+                        final String full = RssService.fetchFullContent(appCtx, article);
+                        if (full == null || full.length() == 0) return;
+                        if (gen != loadGen || isFinishing() || isDestroyed()) return;
+                        // upgrade the page in place once the original article was extracted
+                        buildAndShow(article, full, gen);
+                    }
+                }, "rss-full-content").start();
+            }
+        }, "rss-article-load").start();
+    }
+
+    /** v5.6.12: builds the reader page for {@code content} off the UI thread and shows it. */
+    private void buildAndShow(final RssItem it, final String content, final int gen) {
+        final String curFontClass = RssPrefs.articleFontClass(RssArticleActivity.this);
+        // v6.0: only the rule-based plan is applied
+        final RssLayout.Plan parsed = RssLayout.parsePlan(it.feedLayoutPlan);
+        plan = parsed == null ? RssLayout.defaultPlan() : parsed;
+        String rawHtml = content;
+        try {
+            rawHtml = RssLayout.apply(plan, content, it.title, it.feedTitle, it.link);
+        } catch (Throwable ignored) {
+        }
+        // v5.4: stamp translatable blocks with data-tr="i" and collect their plain text
+        // v5.6.7: the article title is translated first (index 0) alongside the body blocks
+        RssTranslate.Prepared prep = RssTranslate.prepare(rawHtml, it.title);
+        rawHtml = prep.html;
+        final List<String> paras = new ArrayList<String>(prep.paragraphs);
+        final String html = buildHtml(it, rawHtml, curFontClass, prep.titleIndex);
+        final String plain = RssParser.plainText(rawHtml);
+        // v5.5.5: cached translations / AI summary persisted with the article row.
+        // Only reused while the AI settings signature still matches.
+        final String trSig = RssTranslate.cacheSig(
+                RssPrefs.aiTrUrl(RssArticleActivity.this),
+                RssPrefs.aiTrModel(RssArticleActivity.this),
+                RssPrefs.aiTrPrompt(RssArticleActivity.this))
+                + "|" + RssTranslate.paragraphsSig(paras);
+        final String aiSig = RssTranslate.cacheSig(
+                RssPrefs.aiUrl(RssArticleActivity.this),
+                RssPrefs.aiModel(RssArticleActivity.this),
+                RssPrefs.aiPrompt(RssArticleActivity.this));
+        final Map<Integer, String> cachedTr = (it.id > 0 && trSig.equals(it.trSig))
+                ? RssTranslate.decodeMap(it.trCache)
+                : new HashMap<Integer, String>();
+        final String cachedAi = (it.id > 0 && aiSig.equals(it.aiSig) && it.aiSummary != null)
+                ? it.aiSummary.trim() : "";
+        // v5.4: translation state is per article; reset when a different article is loaded
+        String key = articleKey(it);
+        if (!key.equals(trArticleKey)) {
+            cancelTranslate();
+            trMap.clear();
+            // v5.5.4: translation mode decides the initial state. "翻译常开" starts
+            // translating every article on open (when a key is configured); "手动启用"
+            // keeps the old behaviour and starts untranslated until the reader taps
+            // the title-bar button.
+            trOn = RssPrefs.aiTrAlwaysOn(RssArticleActivity.this)
+                    && RssAi.isTranslateConfigured(RssArticleActivity.this);
+            trBusy = false;
+            trArticleKey = key;
+        }
+        final String rawHtml0 = rawHtml;
+        final boolean sameArticle = trParas.size() == paras.size()
+                && trParas.equals(paras);
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (gen != loadGen || isFinishing() || isDestroyed()) return;
+                loaded = true;
+                fontClass = curFontClass;
+                aiPlain = plain;
+                renderedSig = RssPrefs.articleFontClass(RssArticleActivity.this) + "|"
+                        + RssPrefs.articleFontFamily(RssArticleActivity.this) + "|"
+                        + RssPrefs.articleFontWeight(RssArticleActivity.this) + "|"
+                        + RssColors.isNight(RssArticleActivity.this);
+                lastRawHtml = rawHtml0;
+                lastBodyClass = curFontClass;
+                trTitleIndex = prep.titleIndex;
+                trCacheSig = trSig;
+                aiCacheSig = aiSig;
+                if (!sameArticle) {
+                    // v5.6.12: an in-place upgrade changed the text; drop the old translation
+                    // request so stale paragraphs cannot be injected into the new document.
+                    if (trBusy || trReq != null) cancelTranslate();
+                    trParas.clear();
+                    trParas.addAll(paras);
+                    trMap.clear();
+                    // v5.5.5: restore cached translations (only indices still present)
+                    if (!cachedTr.isEmpty()) {
+                        for (Map.Entry<Integer, String> e : cachedTr.entrySet()) {
+                            if (e.getKey() != null && e.getKey() >= 0 && e.getKey() < paras.size()) {
+                                trMap.put(e.getKey(), e.getValue());
                             }
                         }
                     }
-                });
+                }
+                // v5.5.5: restore a cached AI summary — no repeat request on reopen
+                if (cachedAi.length() > 0 && !"done".equals(aiState)) {
+                    aiSummary = cachedAi;
+                    aiState = "done";
+                    aiError = "";
+                    aiRequested = false;
+                }
+                webView.loadDataWithBaseURL("file:///android_asset/", html, "text/html", "utf-8", null);
+                webView.clearHistory();
+                refreshAiCard();
+                refreshTranslateButton();
+                if (trOn) {
+                    if (trMap.size() >= trParas.size() && !trParas.isEmpty()) {
+                        // all paragraphs cached: onPageFinished restores them once the page is ready
+                    } else {
+                        startTranslate();
+                    }
+                }
             }
-        }).start();
+        });
     }
 
     /** Stable key of an article (id when stored, otherwise its link) used to keep translation state. */
@@ -637,7 +673,7 @@ public class RssArticleActivity extends BaseActivity {
         if (author.length() > 0) {
             sb.append("<p class=\"rss-author\" align=\"center\">").append(escape(author)).append("</p>");
         }
-        sb.append(content == null ? "" : content);
+        sb.append(RssLayout.lazyImages(content));
         sb.append("</div>");
         if (!TextUtils.isEmpty(it.link)) {
             sb.append("<div class=\"footer\"><h6>").append(escape(it.feedTitle == null ? "RSS" : it.feedTitle))
@@ -1388,6 +1424,21 @@ public class RssArticleActivity extends BaseActivity {
                 || lower.contains("imageMogr2");
     }
 
+    /** v5.6.12: uniform WebResourceResponse for cached / freshly downloaded article images. */
+    private static WebResourceResponse imageResponse(String contentType, byte[] data) {
+        String ct = contentType == null ? "image/jpeg" : contentType;
+        int semi = ct.indexOf(';');
+        if (semi >= 0) ct = ct.substring(0, semi).trim();
+        if (!ct.toLowerCase(Locale.US).startsWith("image/")) ct = "image/jpeg";
+        HashMap<String, String> headers = new HashMap<String, String>();
+        headers.put("Access-Control-Allow-Origin", "*");
+        headers.put("Cache-Control", "public, max-age=86400");
+        String subtype = ct.substring(6);
+        if (subtype.length() == 0) subtype = "jpeg";
+        return new WebResourceResponse(subtype, "utf-8", 200, "OK", headers,
+                new ByteArrayInputStream(data));
+    }
+
     /**
      * v4.7: images are fetched here so they carry a Referer of the article's site and a
      * browser-like User-Agent (several CDNs reject hotlink requests with 403).
@@ -1395,11 +1446,18 @@ public class RssArticleActivity extends BaseActivity {
     public WebResourceResponse intercept(String str, Map<String, String> map) throws Throwable {
         if (!isImageRequest(str, map)) return null;
         if (!str.startsWith("http://") && !str.startsWith("https://")) return null;
+        // v5.6.12: hit the article-image disk cache first (reopening an article or changing
+        // font / theme no longer downloads every picture again).
+        try {
+            ImgLoader.ArticleImage cached = ImgLoader.readArticleImage(getApplicationContext(), str);
+            if (cached != null) return imageResponse(cached.mime, cached.data);
+        } catch (Throwable ignored) {
+        }
         HttpURLConnection conn = null;
         try {
             conn = (HttpURLConnection) new URL(str).openConnection();
-            conn.setConnectTimeout(12000);
-            conn.setReadTimeout(20000);
+            conn.setConnectTimeout(8000);
+            conn.setReadTimeout(15000);
             conn.setInstanceFollowRedirects(true);
             conn.setRequestProperty("User-Agent", RssFetcher.UA);
             String referer = articleReferer();
@@ -1437,14 +1495,19 @@ public class RssArticleActivity extends BaseActivity {
                 } catch (Throwable ignored) {
                 }
                 String encoding = conn.getContentEncoding();
+                byte[] data = bos.toByteArray();
+                if (encoding == null || encoding.length() == 0) {
+                    ImgLoader.writeArticleImage(getApplicationContext(), str, contentType, data);
+                    return imageResponse(contentType, data);
+                }
                 HashMap<String, String> headers = new HashMap<String, String>();
                 headers.put("Access-Control-Allow-Origin", "*");
                 headers.put("Cache-Control", "public, max-age=86400");
-                if (encoding != null && encoding.length() > 0) headers.put("Content-Encoding", encoding);
+                headers.put("Content-Encoding", encoding);
                 String subtype = contentType.substring(6);
                 if (subtype.length() == 0) subtype = "jpeg";
                 return new WebResourceResponse(subtype, "utf-8", 200, "OK", headers,
-                        new ByteArrayInputStream(bos.toByteArray()));
+                        new ByteArrayInputStream(data));
             }
             return null;
         } catch (Throwable ignored) {
@@ -1530,12 +1593,9 @@ public class RssArticleActivity extends BaseActivity {
         new Thread(new Runnable() {
             @Override
             public void run() {
-                String content;
-                try {
-                    content = RssService.ensureFullContent(RssArticleActivity.this, it);
-                } catch (Throwable t) {
-                    content = it.content == null ? "" : it.content;
-                }
+                // v5.6.12: re-render only what is already stored — never refetch the original
+                // page just because the reader changed font size / theme / translation state.
+                String content = it.content == null ? "" : it.content;
                 String rawHtml = content;
                 try {
                     rawHtml = RssLayout.apply(plan, content, it.title, it.feedTitle, it.link);
@@ -1572,6 +1632,7 @@ public class RssArticleActivity extends BaseActivity {
 
     @Override
     protected void onDestroy() {
+        loadGen++;
         cancelTranslate();
         if (aiReq != null) {
             aiReq.cancel();

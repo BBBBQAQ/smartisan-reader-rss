@@ -325,14 +325,30 @@ public class RssService {
         return rule;
     }
 
-    /** Returns full content for an article, fetching the original page when the feed only gave a summary. */
-    public static String ensureFullContent(Context ctx, RssItem item) {
-        if (item == null) return "";
+    /**
+     * v5.6.12: true when the feed only supplied an excerpt and the original page should be
+     * fetched. The article page renders this excerpt immediately and upgrades in the background,
+     * so a slow or unreachable source never blocks the first screen.
+     */
+    public static boolean needsFullContent(RssItem item) {
+        if (item == null) return false;
+        if (item.link == null || item.link.trim().length() == 0) return false;
+        String content = item.content == null ? "" : item.content;
+        return RssParser.plainText(content).length() < 240;
+    }
+
+    /**
+     * v5.6.12: fetches and extracts the original article page with a bounded timeout. Returns
+     * the extracted HTML when it is meaningfully longer than the feed excerpt (updating the row
+     * and the in-memory item just like before), or null when nothing better was found.
+     */
+    public static String fetchFullContent(Context ctx, RssItem item) {
+        if (item == null || item.link == null || item.link.trim().length() == 0) return null;
         String content = item.content == null ? "" : item.content;
         String plain = RssParser.plainText(content);
-        if (plain.length() >= 240 || TextUtils.isEmpty(item.link)) return content;
+        if (plain.length() >= 240) return null;
         try {
-            RssFetcher.Response resp = RssFetcher.fetch(item.link);
+            RssFetcher.Response resp = RssFetcher.fetchQuick(item.link);
             String html = RssFetcher.decode(resp.data, resp.contentType);
             String extracted = RssFetcher.extractArticle(html, resp.finalUrl);
             String exPlain = RssParser.plainText(extracted);
@@ -346,7 +362,14 @@ public class RssService {
             }
         } catch (Exception ignored) {
         }
-        return content;
+        return null;
+    }
+
+    /** Returns full content for an article, fetching the original page when the feed only gave a summary. */
+    public static String ensureFullContent(Context ctx, RssItem item) {
+        if (item == null) return "";
+        String full = fetchFullContent(ctx, item);
+        return full != null ? full : (item.content == null ? "" : item.content);
     }
 
     /**
