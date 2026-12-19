@@ -1,0 +1,313 @@
+<p align="center">
+  <img src="assets/banner.png" alt="锤子阅读 · RSS 版 —— 优雅阅读永不过时" width="100%">
+</p>
+
+<p align="center">
+  <b>锤子阅读 · RSS 版</b> —— 优雅阅读永不过时
+  <br>
+  <sub>Smartisan Reader · RSS Edition</sub>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Android-5.0%2B%20(API%2017)-3ddc84?logo=android&logoColor=white" alt="Android 5.0+">
+  <img src="https://img.shields.io/badge/version-5.6.3%20(3032)-4c75da" alt="v5.6.3">
+  <img src="https://img.shields.io/badge/package-com.bbbbqaq.smartisan.reader-8a8072" alt="package">
+  <img src="https://img.shields.io/badge/license-MIT-b25b3c" alt="MIT">
+</p>
+
+---
+
+## 写在前面 · 优雅阅读永不过时
+
+> 好的阅读器不争夺你的注意力，它只是安静地把一篇文章排好，
+> 然后把剩下的时间，还给文字本身。
+
+很多年前，「锤子阅读」用克制的排版、舒服的字距和图片，让人重新相信手机上也可以认真地读完一篇文章。
+后来它停更了，订阅源失效、账号、推送与推荐越堆越多，那份「干净」被慢慢遮住了。
+
+**锤子阅读 · RSS 版** 想做的事很简单：把原版最打动人的部分完整地留下来 ——
+干净的标题、舒展的正文、恰好的留白、夜里也能安静读完的深色模式 ——
+然后拿掉登录、推送、推荐与商业模块，换上一套完整的、属于 RSS 的引擎：
+自己的订阅、自己的分类、自己的阅读节奏。
+
+互联网最初的样子是 RSS：没有算法，没有信息流，你订阅什么，就读到什么。
+**优雅阅读永不过时** —— 信息可以嘈杂，但阅读的姿态值得被认真对待。
+
+---
+
+## 这是什么
+
+**锤子阅读 · RSS 版**（包名 `com.bbbbqaq.smartisan.reader`）基于原版「锤子阅读」2.0.2 深度改造，
+是一个**纯 RSS 阅读器**：不登录、不推送、无广告、无统计，数据全部保存在本机 SQLite。
+
+新增功能全部以独立模块 `com.smartisan.reader.rss` 编写（约 1.5 万行 Java），
+编译为 `classes3.dex` 后注入原版 APK；原版仅保留界面骨架、WebView 与少量基础组件，
+其余登录、推送、统计、播放器等组件均已移除。
+
+### 与原版的差异与升级
+
+| 维度 | 原版 锤子阅读 2.0.2 | 锤子阅读 · RSS 版 5.6.3 |
+|---|---|---|
+| 定位 | 资讯聚合 + 账号 + 推送 + 商城 | **纯 RSS 阅读器** |
+| 账号 | 需要登录 | 无需登录，零账户、零云端 |
+| 内容来源 | 官方推荐频道 | 任意 RSS / Atom 订阅；粘贴网站地址可自动发现订阅源；支持关键词搜索订阅源 |
+| 订阅组织 | 单一列表 | 分类文件夹：新建 / 重命名 / 排序 / 删除；OPML 导入导出 |
+| 首页 | 原版信息流 | 分类标签 + 未读角标、只看未读、关键词搜索、下拉刷新、分页加载、返回保持位置 |
+| 文章排版 | 官方正文 | **规则排版引擎**：正文提取、图片保全与图注、广告 / 分享 / 导航噪音清理、代码块、表格、引用、小标题层级统一 |
+| 字体 | 系统默认 | 内置思源黑体 / 思源宋体，字号五档分别可调，文章页内可快捷切换 |
+| 外观 | 浅色 | 跟随系统 / 浅色 / 深色，夜间模式完整适配列表、文章与弹窗 |
+| 刷新 | 在线拉取 | 条件请求（ETag / Last-Modified）与 304 复用、最多 4 线程并发、单源保留 200 篇并只清理已读旧文 |
+| 后台 | 推送服务 | 后台定时刷新（关 / 30 分 / 1 时 / 6 时 / 24 时），开机自恢复，离线自动跳过 |
+| AI | 无 | 可选 AI 总结与 AI 翻译（自备 OpenAI 兼容接口，默认关闭，结果本地缓存） |
+| 存储 | 无管理入口 | 设置页「存储管理」：缩略图磁盘缓存（上限 24 MB）统计与清空、已读文章清理并收缩数据库 |
+| 依赖与体积 | 推送 / 统计 / 播放器等 SDK 与 18 MB 原生库 | 权限精简、移除原生库与推送组件，无第三方统计 |
+| 包名 | `com.smartisan.reader` | `com.bbbbqaq.smartisan.reader` |
+
+---
+
+## 功能特性
+
+### 订阅与更新
+
+- **添加订阅**：粘贴 RSS / Atom 链接，或直接粘贴网站地址自动发现 feed；支持在弹窗内切换「搜索订阅源」按关键词检索公开源，点选结果后进入编辑确认。
+- **分类文件夹**：订阅管理内按分类展示，文件夹默认收起；支持新建、重命名、排序、删除，首页标签顺序与之一致。
+- **订阅管理**：条目右滑菜单、分类文件夹菜单、按范围标为已读、编辑 / 删除 / 复制链接 / 浏览器打开。
+- **高效刷新**：ETag / Last-Modified 条件请求，304 不重复下载；最多 4 线程并发；单个订阅保留最近 200 篇，超出只清理已读旧文。
+- **后台定时刷新**：关闭 / 每 30 分钟 / 每 1 小时 / 每 6 小时 / 每 24 小时；系统重启后自动恢复调度；未联网时跳过且不记录失败。
+- **OPML**：导出保留分类结构；导入自动去重、逐条刷新。
+
+### 阅读体验
+
+- **首页**：分类标签带未读角标（`全部 (4)` / `文学 (3)` …），「只看未读」开关，文章搜索，下拉刷新，分页加载，从文章返回保持滚动位置。
+- **排版引擎**：规则驱动、无 AI 也能用。自动提取正文、保留全部图片与图注、清理广告与分享噪音、统一字号行高与段落间距，支持代码块、表格、引用、小标题。
+- **字体与字号**：主页列表字号、文章页字号各自五档（特小 → 特大）；文章字体可选跟随系统 / 思源黑体 / 思源宋体；文章字重可调；文章页右上「更多 → 字号」可原地切换。
+- **深色模式**：跟随系统 / 浅色 / 深色，全界面夜间配色。
+- **缩略图**：列表缩略图圆角显示，内存 + 磁盘两级缓存（磁盘上限 24 MB）。
+- **AI 能力（可选，默认关闭）**：AI 总结、AI 翻译（翻译模式：常开 / 手动启用）。接口地址、API Key、模型均由用户自备，支持任何 OpenAI 兼容接口；译文与总结本地持久化，再次打开无需重新请求。
+
+### 数据与设置
+
+- 本地 SQLite 单文件数据库，纯离线可用（除订阅刷新与 AI 请求外不联网）。
+- 设置页：主题、字体设置（含实时预览）、AI 总结、AI 翻译、订阅数据（OPML）、存储管理、后台刷新、关于。
+- 关于卡片：应用图标 + 「锤子阅读 · RSS 版 5.6.3」+ slogan「优雅阅读永不过时」。
+
+---
+
+## 界面预览
+
+<table>
+  <tr>
+    <td align="center"><img src="screenshots/home-light.png" width="220"></td>
+    <td align="center"><img src="screenshots/article-light.png" width="220"></td>
+    <td align="center"><img src="screenshots/manage-light.png" width="220"></td>
+    <td align="center"><img src="screenshots/settings-general.png" width="220"></td>
+  </tr>
+  <tr>
+    <td align="center">首页 · 分类未读角标与图文列表</td>
+    <td align="center">文章页 · 规则排版与图注</td>
+    <td align="center">订阅管理 · 分类文件夹</td>
+    <td align="center">设置 · 主题与字体</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="screenshots/home-dark.png" width="220"></td>
+    <td align="center"><img src="screenshots/article-dark.png" width="220"></td>
+    <td align="center"><img src="screenshots/settings-about.png" width="220"></td>
+    <td align="center"><img src="assets/icon.png" width="110"></td>
+  </tr>
+  <tr>
+    <td align="center">首页 · 深色模式</td>
+    <td align="center">文章页 · 深色模式</td>
+    <td align="center">设置 · 存储 / 后台刷新 / 关于</td>
+    <td align="center">应用图标</td>
+  </tr>
+</table>
+
+> 截图中的订阅与文章为演示用的虚构内容，用于展示排版效果。
+
+---
+
+## 构建指南
+
+### 构建原理
+
+本仓库**不包含**原版 APK 及其反编译产物，而是以「增量」形式组织：
+
+```
+原版 APK (自备)
+   │  apktool d
+   ▼
+反编译工程  ──▶  apply_patches.py：拷贝 overlay/ + 应用 patches/ + 删除 lib/
+   │
+   │  dex2jar（原版 classes.dex / classes2.dex → 引用 jar）
+   │  javac（rss_src/*.java → .class）→ d8（→ classes3.dex）
+   ▼
+apktool b → 注入 classes3.dex → zipalign → apksigner
+   ▼
+build/out/锤子阅读-RSS版-5.6.3.apk
+```
+
+- `rss_src/`：本项目编写的全部 Java 源码（`com.smartisan.reader.rss`，28 个文件，约 1.5 万行）。
+- `overlay/`：写入反编译工程的配置与资源 —— 精简后的 `AndroidManifest.xml`、`apktool.yml`、
+  新增的选择器与图标（含夜间版）、`layout-night` / `values-night`、思源字体、一个新增 smali 内部类，
+  以及 11 枚重新绘制的标题栏图标。
+- `patches/`：两枚 unified diff 补丁 —— 网页排版 CSS 与分类标签 selector、10 个 smali 挂钩点
+  （Application 精简、Activity 生命周期接入、标题栏适配等）。
+
+### 前置依赖
+
+| 依赖 | 说明 |
+|---|---|
+| 原版「锤子阅读」APK | 2.0.2 / versionCode 1514，包名 `com.smartisan.reader`。请自行合法获取，不随仓库提供 |
+| JDK | 8 及以上（`javac`、`keytool`） |
+| Android SDK | `platforms;android-35`（编译引用）、`platforms;android-28`（d8 `--lib`，缺失时可用 35 替代）、`build-tools`（`d8` / `zipalign` / `apksigner`） |
+| apktool | **3.0.3**（补丁基于该版本的反编译输出，建议保持版本一致） |
+| dex2jar | dex-tools v2.4，提供 `d2j-dex2jar.sh`：[下载地址](https://github.com/pxb1988/dex2jar/releases) |
+| Python | 3.x（运行 `scripts/apply_patches.py`） |
+
+### 一键构建（推荐）
+
+```bash
+export ANDROID_HOME="$HOME/android-sdk"      # Android SDK 根目录
+export JAVA_HOME=/path/to/jdk                # JDK 8+
+
+ORIG_APK=/path/to/原版锤子阅读.apk \
+DEX2JAR_BIN=/path/to/dex-tools-v2.4/d2j-dex2jar.sh \
+bash scripts/build.sh
+```
+
+脚本会依次完成：反编译原版 APK → 打补丁 → 生成引用 jar → 编译 `rss_src` → `d8` →
+`apktool b` → 注入 `classes3.dex` → `zipalign` → 签名，并输出
+`build/out/锤子阅读-RSS版-5.6.3.apk`。
+
+- 首次构建若 `keystore/rss.keystore` 不存在，会自动用 `keytool` 生成一个（不入库）；
+  也可用环境变量 `KEYSTORE` 指定已有密钥，`KEY_ALIAS` / `KEY_PASS` 默认 `rss` / `android`。
+- 中间产物都在 `build/` 下：`build/dec`（打补丁后的反编译工程）、`build/refjar`（引用 jar）、
+  `build/work`、`build/out`。删除 `build/dec` 后重新运行可从头反编译。
+
+### 手动步骤
+
+<details>
+<summary>展开查看逐步命令</summary>
+
+```bash
+# 0) 准备工作
+mkdir -p build/dec build/refjar build/work/dex build/work/classes build/work/d8 build/out
+
+# 1) 反编译原版 APK 并应用补丁（overlay + patches + 删除 lib/）
+apktool d -f -o build/dec /path/to/原版锤子阅读.apk
+python3 scripts/apply_patches.py build/dec
+
+# 2) 用 dex2jar 把原版 dex 转成编译引用 jar
+unzip -o /path/to/原版锤子阅读.apk 'classes*.dex' -d build/work/dex
+/path/to/dex-tools-v2.4/d2j-dex2jar.sh build/work/dex/classes.dex  -o build/refjar/classes.jar
+/path/to/dex-tools-v2.4/d2j-dex2jar.sh build/work/dex/classes2.dex -o build/refjar/classes2.jar
+
+# 3) 编译 rss_src 并转为 classes3.dex
+javac --release 8 -parameters -encoding UTF-8 \
+  -cp "$ANDROID_HOME/platforms/android-35/android.jar:build/refjar/classes.jar:build/refjar/classes2.jar" \
+  -d build/work/classes rss_src/com/smartisan/reader/rss/*.java
+d8 --min-api 17 --lib "$ANDROID_HOME/platforms/android-28/android.jar" \
+  --classpath build/refjar/classes.jar --classpath build/refjar/classes2.jar \
+  --output build/work/d8 $(find build/work/classes -name "*.class")
+
+# 4) 回编译 APK 并注入 classes3.dex
+apktool b build/dec -o build/out/unsigned.apk
+cp build/out/unsigned.apk build/out/with_dex.apk
+cp build/work/d8/classes.dex build/out/classes3.dex
+(cd build/out && zip -q -X with_dex.apk classes3.dex)
+
+# 5) 对齐并签名
+zipalign -f -p 4 build/out/with_dex.apk build/out/aligned.apk
+keytool -genkeypair -keystore keystore/rss.keystore -alias rss \
+  -keyalg RSA -keysize 2048 -validity 10000 \
+  -storepass android -keypass android \
+  -dname "CN=SmartisanReaderRSS, OU=Dev, O=Dev, L=CN, ST=CN, C=CN"
+apksigner sign --ks keystore/rss.keystore --ks-pass pass:android --key-pass pass:android \
+  --ks-key-alias rss --out build/out/signed.apk build/out/aligned.apk
+```
+
+</details>
+
+### 常见问题
+
+- **补丁应用失败**：请确认 apktool 为 3.0.3 且原版 APK 版本为 2.0.2（versionCode 1514），
+  不同 apktool 版本或不同原版 APK 的 smali 行号可能不一致。
+- **d8 报 `WindowInsets$Type was not found` 警告**：属于 Android 31+ 接口 desugaring 的提示，
+  不影响产物生成。
+- **`find: ...` 参数过多异常**：macOS 自带 bash 3.2 下通常不会触发，Linux 如遇到可改用 `-exec d8 ... {} +` 或直接使用一键脚本。
+- **安装到 Android 14+**：产物 targetSdk 为 35，组件已补齐 `exported` 声明；不同签名的安装包无法互相覆盖，
+  升级时请卸载旧版（会清空本地数据，可先导出 OPML）。
+
+---
+
+## 仓库结构
+
+```
+.
+├── README.md                 # 项目介绍
+├── CHANGELOG.md              # 逐版本更新日志
+├── LICENSE                   # MIT（原创代码与文档）
+├── NOTICE.md                 # 版权与免责声明
+├── assets/                   # README 横幅、应用图标
+├── screenshots/              # 界面截图
+├── rss_src/                  # 自研 Java 源码（com.smartisan.reader.rss）
+│   └── com/smartisan/reader/rss/
+│       ├── RssFragment.java          # 首页（分类标签、未读、搜索、分页）
+│       ├── RssAdapter.java           # 列表适配器
+│       ├── RssArticleActivity.java   # 文章页（WebView 排版、AI 面板）
+│       ├── RssManageActivity.java    # 订阅管理
+│       ├── RssSettingsActivity.java  # 设置页
+│       ├── RssLayout.java            # 规则排版引擎（正文提取 / 清理 / 样式）
+│       ├── RssParser.java            # RSS 2.0 / Atom 解析
+│       ├── RssFetcher.java           # HTTP 请求（条件请求 / 字符集处理）
+│       ├── RssService.java           # 刷新、抓取正文、并发调度
+│       ├── RssStore.java             # SQLite 存储与查询
+│       ├── RssPrefs.java             # 偏好设置
+│       ├── RssAi.java / RssTranslate.java  # AI 总结 / AI 翻译
+│       ├── RssOpml.java              # OPML 导入导出
+│       ├── RssAutoRefresh.java / RssRefreshReceiver.java / RssBootReceiver.java  # 后台定时刷新
+│       ├── RssDiskCache.java / ImgLoader.java  # 缩略图缓存
+│       ├── RssDialog.java / RssDialogs.java    # 弹窗与交互
+│       └── ...
+├── overlay/                  # 应用补丁时写入反编译工程的配置与资源
+├── patches/                  # unified diff 补丁（CSS / selector / smali）
+├── scripts/
+│   ├── apply_patches.py      # 应用 overlay 与 patches、移除 lib/
+│   └── build.sh              # 一键构建脚本
+├── docs/
+│   └── design-notes-v5.md    # v5.0 重排版引擎设计评审
+└── eval/
+    ├── README.md             # 验收说明
+    └── report.md             # 逐版本验收报告（v5.3 – v5.6.3）
+```
+
+---
+
+## 版本历史
+
+当前版本 **v5.6.3（3032）**。完整逐版本记录见 [`CHANGELOG.md`](CHANGELOG.md)，
+逐版本验收记录见 [`eval/report.md`](eval/report.md)。
+
+近期亮点：
+
+- **v5.6.x**：关于模块、空态按钮统一、包名更换、添加订阅提示完整显示
+- **v5.5.x**：OPML 导入导出、分类未读角标、后台定时刷新、文章页快捷字号、只看未读、存储管理、条件请求与并发刷新
+- **v5.4.x**：订阅分类文件夹、AI 翻译、预览图比例修正
+- **v5.3.x**：统一订阅源排版风格的规则排版引擎
+
+---
+
+## 许可与声明
+
+- **原创部分**：`rss_src/` 源码、`scripts/`、`patches/`、`overlay/` 中新增或替换的资源、文档与图片，
+  采用 [MIT License](LICENSE) 开源。
+- **原版应用**：「锤子阅读」的原始代码、资源、名称与图标等权利归原权利人所有。
+  本项目为**非官方社区修改版**，与原作者及原权利人无任何关联。
+- **使用限制**：仅供学习、研究和个人非商业用途，请于下载或构建后 24 小时内删除安装包。
+- 完整声明、字体授权（思源黑体 / 思源宋体，SIL OFL 1.1）与致谢见 [`NOTICE.md`](NOTICE.md)。
+
+---
+
+<p align="center">
+  <sub>优雅阅读永不过时 · Made with care for RSS</sub>
+</p>

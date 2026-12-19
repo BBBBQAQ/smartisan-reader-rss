@@ -1,0 +1,1979 @@
+package com.smartisan.reader.rss;
+
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.BitmapShader;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Shader;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Bundle;
+import android.text.InputType;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.RelativeLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import com.smartisan.reader.R;
+import com.smartisan.reader.activities.BaseActivity;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
+import smartisan.widget.TitleBar;
+
+/**
+ * Smartisan-style settings page (v4.2). Opened from the home gear button; it slides in
+ * from the right edge to the left, sharing the exact title bar style/height/shadow of the
+ * subscription management page. v4.3: theme modes (follow system / light / dark), list
+ * font size, and the AI summary configuration (visibility, endpoint, API key with
+ * automatic model discovery, model picker, system prompt).
+ *
+ * v5.4: the page is organised as grouped cards on a light gray canvas — section title
+ * (accent bar + bold) > setting label > control / value, with hairline dividers inside a
+ * card so every level reads clearly at a glance.
+ */
+public class RssSettingsActivity extends BaseActivity {
+
+    public static void open(Context ctx) {
+        if (ctx == null) return;
+        Intent i = new Intent(ctx, RssSettingsActivity.class);
+        if (!(ctx instanceof android.app.Activity)) {
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        } else {
+            // Reverse transition on return: settings slides out to the right, home slides in from the left.
+            i.putExtra("smartisanos.intent.extra.ANIM_RESOURCE_ID",
+                    new int[]{R.anim.slide_in_from_left, R.anim.slide_out_to_right});
+        }
+        ctx.startActivity(i);
+        if (ctx instanceof android.app.Activity) {
+            try {
+                // Enter from the right edge to the left: settings comes in from the right, home steps out to the left.
+                ((android.app.Activity) ctx).overridePendingTransition(
+                        R.anim.slide_in_from_right, R.anim.slide_out_to_left);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    // ---- v4.3: model list state survives activity recreation (config change / theme switch) ----
+    private static String sModelsKey = null;
+    private static List<String> sModels = null;
+    private static String sModelsError = null;
+    private static boolean sModelsLoading = false;
+
+    private TextView aiModelVal;
+    private TextView aiKeyVal;
+    private TextView aiUrlVal;
+    private String lastAiState = "";
+
+    // ---- v5.4: AI translation module state (separate model cache from AI summary) ----
+    private static String sTrModelsKey = null;
+    private static List<String> sTrModels = null;
+    private static String sTrModelsError = null;
+    private static boolean sTrModelsLoading = false;
+    private static String sTrLastState = "";
+    private TextView trModelVal;
+    private LinearLayout trHeaderRef;
+    private LinearLayout trCardRef;
+    private TextView trHintRef;
+    private TextView trKeyVal;
+    private TextView trUrlVal;
+
+    // v5.5.4: AI summary section refs + expanded state, toggled in place (no recreate).
+    private LinearLayout aiHeaderRef;
+    private LinearLayout aiCardRef;
+    private TextView aiHintRef;
+    private boolean aiSectionExpanded;
+    private boolean trSectionExpanded;
+
+    // v5.5.3: scroll offset kept across recreate() so toggling a collapsible section (or
+    // switching the theme) leaves the page at the same place instead of jumping to the top.
+    private ScrollView scrollRef;
+    private static int sRestoreScrollY = -1;
+
+    // v5.5.7: OPML file pickers (Storage Access Framework)
+    private static final int REQ_EXPORT_OPML = 0x5501;
+    private static final int REQ_IMPORT_OPML = 0x5502;
+    private static final int MAX_OPML_BYTES = 5 * 1024 * 1024;
+
+
+    private int dp(float v) {
+        return (int) (getResources().getDisplayMetrics().density * v + 0.5f);
+    }
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        RssPrefs.cleanupLegacy(this);
+        RssAutoRefresh.schedule(this);
+
+        RelativeLayout root = new RelativeLayout(this);
+        root.setBackgroundColor(RssColors.settingsBg(this));
+        root.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+
+        // Same title bar layout as the subscription management page (height, style, shadow).
+        View titleRoot = LayoutInflater.from(this).inflate(R.layout.titlebar, root, false);
+        titleRoot.setId(0x7e500103);
+        root.addView(titleRoot);
+        TitleBar tb = (TitleBar) titleRoot.findViewById(R.id.title_bar);
+        tb.setCenterText("设置");
+        tb.setShadowVisible(false);
+        ImageView back = tb.a(R.drawable.back);
+        back.setContentDescription("返回");
+        back.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                finish();
+            }
+        });
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setBackgroundColor(RssColors.settingsBg(this));
+        scrollRef = scroll;
+        RelativeLayout.LayoutParams lpScroll = new RelativeLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        lpScroll.addRule(RelativeLayout.BELOW, titleRoot.getId());
+        root.addView(scroll, lpScroll);
+
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setBackgroundColor(RssColors.settingsBg(this));
+        scroll.addView(content, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        int padH = dp(16);
+        int cardPad = dp(16);
+
+        // ---- theme (v4.3: follow system / light / dark) ----
+        content.addView(sectionHeader("主题", padH, dp(18), dp(10)));
+        LinearLayout themeCard = card(cardPad);
+        final LinearLayout themeSeg = segment();
+        themeCard.addView(themeSeg, matchWrap(0));
+        content.addView(themeCard, cardLp(padH, 0));
+
+        final String curMode = RssPrefs.themeMode(this);
+        final String selected = (curMode == null || RssPrefs.THEME_SYSTEM.equals(curMode))
+                ? RssPrefs.THEME_SYSTEM : curMode;
+        final String[] themeModes = {RssPrefs.THEME_SYSTEM, RssPrefs.THEME_LIGHT, RssPrefs.THEME_DARK};
+        final String[] themeLabels = {"跟随系统", "浅色", "深色"};
+        final TextView[] themeOpts = new TextView[3];
+        for (int i = 0; i < 3; i++) {
+            themeOpts[i] = segOption(themeLabels[i]);
+            styleOption(themeOpts[i], themeModes[i].equals(selected));
+            addSegmentOption(themeSeg, themeOpts[i]);
+            final int idx = i;
+            themeOpts[i].setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    String cur = RssPrefs.themeMode(RssSettingsActivity.this);
+                    String curSel = (cur == null || RssPrefs.THEME_SYSTEM.equals(cur))
+                            ? RssPrefs.THEME_SYSTEM : cur;
+                    if (themeModes[idx].equals(curSel)) return;
+                    RssPrefs.setThemeMode(RssSettingsActivity.this, themeModes[idx]);
+                    rememberScroll();
+                    RssPrefs.recreateForTheme(RssSettingsActivity.this);
+                }
+            });
+        }
+
+        // ---- v5.4: 字体设置 — 主页列表字号 / 文章页面字号 · 字体 · 字重 ----
+        content.addView(sectionHeader("字体设置", padH, dp(26), dp(10)));
+        LinearLayout fontCard = card(cardPad);
+        content.addView(fontCard, cardLp(padH, 0));
+
+        // 1) home list font size (5 levels, live preview in the real list-row style)
+        fontCard.addView(subLabel("主页列表字号"));
+        final LinearLayout listFontSeg = segment();
+        fontCard.addView(listFontSeg, matchWrap(dp(8)));
+        final String curListFont = RssPrefs.listFontClass(this);
+        final int curListIdx = RssPrefs.fontIndex(curListFont);
+        final TextView[] listFontOpts = new TextView[RssPrefs.FONT_LABELS.length];
+        for (int i = 0; i < listFontOpts.length; i++) {
+            listFontOpts[i] = segOption(RssPrefs.FONT_LABELS[i]);
+            styleOption(listFontOpts[i], i == curListIdx);
+            addSegmentOption(listFontSeg, listFontOpts[i]);
+        }
+        // live preview: a real home-list row (thumbnail on the right, title / summary / meta on the left)
+        final ListPreview listPreview = buildListPreview();
+        fontCard.addView(listPreview.row, matchWrap(dp(12)));
+        applyListPreview(listPreview, curListFont);
+        for (int i = 0; i < listFontOpts.length; i++) {
+            final int idx = i;
+            listFontOpts[i].setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    String cls = RssPrefs.fontClassAt(idx);
+                    RssPrefs.setListFontClass(RssSettingsActivity.this, cls);
+                    for (int j = 0; j < listFontOpts.length; j++) {
+                        styleOption(listFontOpts[j], j == idx);
+                    }
+                    applyListPreview(listPreview, cls);
+                    RssBus.notifyArticlesChanged();
+                }
+            });
+        }
+
+        fontCard.addView(divider(), dividerLp(dp(16)));
+
+        // 2) article page font size (same 5-level ladder, independent value, live preview)
+        fontCard.addView(subLabelTop("文章页面字号", dp(16)));
+        final LinearLayout artFontSeg = segment();
+        fontCard.addView(artFontSeg, matchWrap(dp(8)));
+        final String curArtFont = RssPrefs.articleFontClass(this);
+        final int curArtIdx = RssPrefs.fontIndex(curArtFont);
+        final TextView[] artFontOpts = new TextView[RssPrefs.FONT_LABELS.length];
+        for (int i = 0; i < artFontOpts.length; i++) {
+            artFontOpts[i] = segOption(RssPrefs.FONT_LABELS[i]);
+            styleOption(artFontOpts[i], i == curArtIdx);
+            addSegmentOption(artFontSeg, artFontOpts[i]);
+        }
+
+        // 3) font family / weight (article page only) — no divider above 文章字体
+        fontCard.addView(subLabelTop("文章字体", dp(18)));
+        final LinearLayout familySeg = segment();
+        fontCard.addView(familySeg, matchWrap(dp(8)));
+        final String curFamily = RssPrefs.articleFontFamily(this);
+        final int curFamilyIdx = RssPrefs.fontFamilyIndex(curFamily);
+        final TextView[] familyOpts = new TextView[RssPrefs.FONT_FAMILY_LABELS.length];
+        for (int i = 0; i < familyOpts.length; i++) {
+            familyOpts[i] = segOption(RssPrefs.FONT_FAMILY_LABELS[i]);
+            styleOption(familyOpts[i], i == curFamilyIdx);
+            addSegmentOption(familySeg, familyOpts[i]);
+        }
+
+        fontCard.addView(subLabelTop("文章字重", dp(14)));
+        final LinearLayout weightSeg = segment();
+        fontCard.addView(weightSeg, matchWrap(dp(8)));
+        final String curWeight = RssPrefs.articleFontWeight(this);
+        final int curWeightIdx = RssPrefs.fontWeightIndex(curWeight);
+        final TextView[] weightOpts = new TextView[RssPrefs.FONT_WEIGHT_LABELS.length];
+        for (int i = 0; i < weightOpts.length; i++) {
+            weightOpts[i] = segOption(RssPrefs.FONT_WEIGHT_LABELS[i]);
+            styleOption(weightOpts[i], i == curWeightIdx);
+            addSegmentOption(weightSeg, weightOpts[i]);
+        }
+
+        // article live preview (real bundled Source Han fonts via assets, sample = Smartisan T1 launch)
+        final ArticlePreview preview = buildArticlePreview();
+        fontCard.addView(preview.panel, matchWrap(dp(14)));
+
+        final String[] state = new String[]{curArtFont, curFamily, curWeight};
+        applyPreview(preview, state[0], state[1], state[2]);
+        preview.panel.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override
+            public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+                if (r - l != or - ol) applyPreview(preview, state[0], state[1], state[2]);
+            }
+        });
+
+        for (int i = 0; i < artFontOpts.length; i++) {
+            final int idx = i;
+            artFontOpts[i].setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    String cls = RssPrefs.fontClassAt(idx);
+                    RssPrefs.setArticleFontClass(RssSettingsActivity.this, cls);
+                    state[0] = cls;
+                    for (int j = 0; j < artFontOpts.length; j++) {
+                        styleOption(artFontOpts[j], j == idx);
+                    }
+                    applyPreview(preview, state[0], state[1], state[2]);
+                }
+            });
+        }
+        for (int i = 0; i < familyOpts.length; i++) {
+            final int idx = i;
+            familyOpts[i].setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    String family = RssPrefs.fontFamilyAt(idx);
+                    RssPrefs.setArticleFontFamily(RssSettingsActivity.this, family);
+                    state[1] = family;
+                    for (int j = 0; j < familyOpts.length; j++) {
+                        styleOption(familyOpts[j], j == idx);
+                    }
+                    applyPreview(preview, state[0], state[1], state[2]);
+                }
+            });
+        }
+        for (int i = 0; i < weightOpts.length; i++) {
+            final int idx = i;
+            weightOpts[i].setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    String weight = RssPrefs.fontWeightAt(idx);
+                    RssPrefs.setArticleFontWeight(RssSettingsActivity.this, weight);
+                    state[2] = weight;
+                    for (int j = 0; j < weightOpts.length; j++) {
+                        styleOption(weightOpts[j], j == idx);
+                    }
+                    applyPreview(preview, state[0], state[1], state[2]);
+                }
+            });
+        }
+
+        // ---- AI summary section (v4.7: collapsible, collapsed by default) ----
+        // v5.5.4: the body is always built and toggled with setVisibility; the page is no
+        // longer recreated on expand/collapse, which removes the visible flash.
+        aiSectionExpanded = RssPrefs.uiAiExpanded(this);
+        final LinearLayout aiHeader = collapsibleHeader("AI 总结", aiSummaryText(), aiSectionExpanded, padH, dp(26), dp(10),
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        aiSectionExpanded = !aiSectionExpanded;
+                        RssPrefs.setUiAiExpanded(RssSettingsActivity.this, aiSectionExpanded);
+                        applyCollapsible(aiHeaderRef, aiCardRef, aiHintRef, aiSectionExpanded);
+                    }
+                });
+        content.addView(aiHeader);
+        aiHeaderRef = aiHeader;
+        final boolean aiShow = aiSectionExpanded;
+
+        {
+            LinearLayout aiCard = card(cardPad);
+            content.addView(aiCard, cardLp(padH, 0));
+            aiCardRef = aiCard;
+            aiCard.setVisibility(aiShow ? View.VISIBLE : View.GONE);
+
+            // 1) show/hide switch
+            final LinearLayout aiSwitchRow = settingRow("在文章页显示 AI 总结卡片", null);
+            final TextView aiSwitchVal = (TextView) aiSwitchRow.getTag();
+            updateSwitchLabel(aiSwitchVal, RssPrefs.aiEnabled(this));
+            aiSwitchRow.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    boolean next = !RssPrefs.aiEnabled(RssSettingsActivity.this);
+                    RssPrefs.setAiEnabled(RssSettingsActivity.this, next);
+                    updateSwitchLabel(aiSwitchVal, next);
+                }
+            });
+            aiCard.addView(aiSwitchRow, matchWrap(0));
+
+            // 2) endpoint
+            aiCard.addView(divider(), dividerLp(dp(2)));
+            final LinearLayout aiUrlRow = settingRow("接口地址", RssPrefs.aiUrl(this));
+            aiUrlVal = (TextView) aiUrlRow.getTag();
+            aiUrlRow.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    RssDialog.showInput(RssSettingsActivity.this, "AI 接口地址",
+                            "例如 https://api.openai.com/v1", RssPrefs.aiUrl(RssSettingsActivity.this),
+                            InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI,
+                            "确定", null, new RssDialog.OnInput() {
+                                @Override
+                                public void onPositive(String text) {
+                                    RssPrefs.setAiUrl(RssSettingsActivity.this, text);
+                                    aiUrlVal.setText(RssPrefs.aiUrl(RssSettingsActivity.this));
+                                    invalidateModels();
+                                    if (RssPrefs.aiKey(RssSettingsActivity.this).length() > 0) {
+                                        fetchModels(false, false);
+                                    }
+                                }
+
+                                @Override
+                                public void onNeutral() {
+                                }
+                            });
+                }
+            });
+            aiCard.addView(aiUrlRow, matchWrap(0));
+
+            // 3) API key
+            aiCard.addView(divider(), dividerLp(dp(2)));
+            final LinearLayout aiKeyRow = settingRow("API Key", maskKey(RssPrefs.aiKey(this)));
+            aiKeyVal = (TextView) aiKeyRow.getTag();
+            aiKeyRow.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    RssDialog.showInput(RssSettingsActivity.this, "AI API Key",
+                            "输入 API Key（仅保存在本机）", "", InputType.TYPE_CLASS_TEXT,
+                            "确定", null, new RssDialog.OnInput() {
+                                @Override
+                                public void onPositive(String text) {
+                                    RssPrefs.setAiKey(RssSettingsActivity.this, text);
+                                    aiKeyVal.setText(maskKey(RssPrefs.aiKey(RssSettingsActivity.this)));
+                                    invalidateModels();
+                                    if (RssPrefs.aiKey(RssSettingsActivity.this).length() > 0) {
+                                        // v4.3: once the key is saved, refresh the model list automatically.
+                                        fetchModels(true, false);
+                                    } else {
+                                        refreshModelLabel();
+                                    }
+                                }
+
+                                @Override
+                                public void onNeutral() {
+                                }
+                            });
+                }
+            });
+            aiCard.addView(aiKeyRow, matchWrap(0));
+
+            // 4) model (v4.3: chosen from the model list fetched from the endpoint)
+            aiCard.addView(divider(), dividerLp(dp(2)));
+            final LinearLayout aiModelRow = settingRow("模型", RssPrefs.aiModel(this));
+            aiModelVal = (TextView) aiModelRow.getTag();
+            aiModelRow.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    onModelRowClicked();
+                }
+            });
+            aiCard.addView(aiModelRow, matchWrap(0));
+
+            // 5) system prompt (v4.3, user editable, defaults filled in)
+            aiCard.addView(divider(), dividerLp(dp(2)));
+            final LinearLayout aiPromptRow = settingRow("总结提示词", RssPrefs.aiPrompt(this));
+            aiPromptRow.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    RssDialog.showLongInput(RssSettingsActivity.this, "总结提示词",
+                            "输入给 AI 的总结要求（标题和正文会自动附在后面）",
+                            RssPrefs.aiPrompt(RssSettingsActivity.this), "确定", "恢复默认",
+                            new RssDialog.OnInput() {
+                                @Override
+                                public void onPositive(String text) {
+                                    RssPrefs.setAiPrompt(RssSettingsActivity.this, text);
+                                    rememberScrollAndRecreate();
+                                }
+
+                                @Override
+                                public void onNeutral() {
+                                    // restore the built-in default prompt
+                                    RssPrefs.setAiPrompt(RssSettingsActivity.this, RssPrefs.AI_DEFAULT_PROMPT);
+                                    rememberScrollAndRecreate();
+                                }
+                            });
+                }
+            });
+            aiCard.addView(aiPromptRow, matchWrap(0));
+        }
+
+        TextView aiHint = new TextView(this);
+        aiHint.setText("支持 OpenAI 兼容的 /chat/completions 接口。API Key 仅保存在本机偏好设置中。");
+        aiHint.setTextSize(12f);
+        aiHint.setTextColor(RssColors.meta(this));
+        aiHint.setLineSpacing(dp(3), 1f);
+        LinearLayout.LayoutParams lpAiHint = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpAiHint.leftMargin = padH + dp(4);
+        lpAiHint.rightMargin = padH + dp(4);
+        lpAiHint.topMargin = dp(10);
+        aiHintRef = aiHint;
+        content.addView(aiHint, lpAiHint);
+        aiHint.setVisibility(aiShow ? View.VISIBLE : View.GONE);
+
+        // ---- v5.4: AI translation section (collapsible, collapsed by default) ----
+        // v5.5.4: same in-place expand/collapse (no recreate, no flash).
+        trSectionExpanded = RssPrefs.uiAiTrExpanded(this);
+        final LinearLayout trHeader = collapsibleHeader("AI 翻译", aiTrSummaryText(), trSectionExpanded, padH, dp(26), dp(10),
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        trSectionExpanded = !trSectionExpanded;
+                        RssPrefs.setUiAiTrExpanded(RssSettingsActivity.this, trSectionExpanded);
+                        applyCollapsible(trHeaderRef, trCardRef, trHintRef, trSectionExpanded);
+                    }
+                });
+        content.addView(trHeader);
+        trHeaderRef = trHeader;
+        final boolean trShow = trSectionExpanded;
+
+        {
+            LinearLayout trCard = card(cardPad);
+            content.addView(trCard, cardLp(padH, 0));
+            trCardRef = trCard;
+            trCard.setVisibility(trShow ? View.VISIBLE : View.GONE);
+
+            // 1) v5.5.4: translation mode — "翻译常开" (auto translate every article on open)
+            //    or "手动启用" (default; the reader taps the title-bar button on the article page).
+            trCard.addView(subLabel("翻译模式"));
+            final LinearLayout trModeSeg = segment();
+            trCard.addView(trModeSeg, matchWrap(dp(8)));
+            final String[] trModes = {RssPrefs.TR_MODE_ALWAYS, RssPrefs.TR_MODE_MANUAL};
+            final String[] trModeLabels = {"翻译常开", "手动启用"};
+            final TextView[] trModeOpts = new TextView[2];
+            final String curTrMode = RssPrefs.aiTrMode(this);
+            for (int i = 0; i < 2; i++) {
+                trModeOpts[i] = segOption(trModeLabels[i]);
+                styleOption(trModeOpts[i], trModes[i].equals(curTrMode));
+                addSegmentOption(trModeSeg, trModeOpts[i]);
+                final int idx = i;
+                trModeOpts[i].setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        if (trModes[idx].equals(RssPrefs.aiTrMode(RssSettingsActivity.this))) return;
+                        RssPrefs.setAiTrMode(RssSettingsActivity.this, trModes[idx]);
+                        for (int j = 0; j < trModeOpts.length; j++) {
+                            styleOption(trModeOpts[j], j == idx);
+                        }
+                        setCollapsibleSummary(trHeaderRef, aiTrSummaryText());
+                    }
+                });
+            }
+            TextView trModeHint = new TextView(this);
+            trModeHint.setText("翻译常开：打开文章即自动翻译全文；手动启用：默认关闭，在文章页点击右上角翻译按钮启用。");
+            trModeHint.setTextSize(12f);
+            trModeHint.setTextColor(RssColors.meta(this));
+            trModeHint.setLineSpacing(dp(2), 1f);
+            trCard.addView(trModeHint, matchWrap(dp(8)));
+
+            // 2) endpoint (blank follows the AI summary endpoint)
+            trCard.addView(divider(), dividerLp(dp(12)));
+            final LinearLayout trUrlRow = settingRow("接口地址", trUrlLabel());
+            trUrlVal = (TextView) trUrlRow.getTag();
+            trUrlRow.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    RssDialog.showInput(RssSettingsActivity.this, "AI 翻译接口地址",
+                            "留空则沿用「AI 总结」的接口地址", RssPrefs.aiTrUrlOwn(RssSettingsActivity.this),
+                            InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI,
+                            "确定", null, new RssDialog.OnInput() {
+                                @Override
+                                public void onPositive(String text) {
+                                    RssPrefs.setAiTrUrl(RssSettingsActivity.this, text);
+                                    trUrlVal.setText(trUrlLabel());
+                                    invalidateTrModels();
+                                    if (RssPrefs.aiTrKey(RssSettingsActivity.this).length() > 0) {
+                                        fetchTrModels(false, false);
+                                    }
+                                }
+
+                                @Override
+                                public void onNeutral() {
+                                }
+                            });
+                }
+            });
+            trCard.addView(trUrlRow, matchWrap(0));
+
+            // 3) API key (blank follows the AI summary key)
+            trCard.addView(divider(), dividerLp(dp(2)));
+            final LinearLayout trKeyRow = settingRow("API Key", trKeyLabel());
+            trKeyVal = (TextView) trKeyRow.getTag();
+            trKeyRow.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    RssDialog.showInput(RssSettingsActivity.this, "AI 翻译 API Key",
+                            "留空则沿用「AI 总结」的 API Key（仅保存在本机）", RssPrefs.aiTrKeyOwn(RssSettingsActivity.this),
+                            InputType.TYPE_CLASS_TEXT, "确定", null, new RssDialog.OnInput() {
+                                @Override
+                                public void onPositive(String text) {
+                                    RssPrefs.setAiTrKey(RssSettingsActivity.this, text);
+                                    trKeyVal.setText(trKeyLabel());
+                                    invalidateTrModels();
+                                    if (RssPrefs.aiTrKey(RssSettingsActivity.this).length() > 0) {
+                                        fetchTrModels(true, false);
+                                    } else {
+                                        refreshTrModelLabel();
+                                    }
+                                }
+
+                                @Override
+                                public void onNeutral() {
+                                }
+                            });
+                }
+            });
+            trCard.addView(trKeyRow, matchWrap(0));
+
+            // 4) model
+            trCard.addView(divider(), dividerLp(dp(2)));
+            final LinearLayout trModelRow = settingRow("模型", trModelLabel());
+            trModelVal = (TextView) trModelRow.getTag();
+            trModelRow.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    onTrModelRowClicked();
+                }
+            });
+            trCard.addView(trModelRow, matchWrap(0));
+
+            // 5) translation prompt
+            trCard.addView(divider(), dividerLp(dp(2)));
+            final LinearLayout trPromptRow = settingRow("翻译提示词", RssPrefs.aiTrPrompt(this));
+            trPromptRow.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    RssDialog.showLongInput(RssSettingsActivity.this, "翻译提示词",
+                            "输入给 AI 的翻译要求（每段原文会自动附在后面）",
+                            RssPrefs.aiTrPrompt(RssSettingsActivity.this), "确定", "恢复默认",
+                            new RssDialog.OnInput() {
+                                @Override
+                                public void onPositive(String text) {
+                                    RssPrefs.setAiTrPrompt(RssSettingsActivity.this, text);
+                                    rememberScrollAndRecreate();
+                                }
+
+                                @Override
+                                public void onNeutral() {
+                                    RssPrefs.setAiTrPrompt(RssSettingsActivity.this, RssPrefs.AI_TR_DEFAULT_PROMPT);
+                                    rememberScrollAndRecreate();
+                                }
+                            });
+                }
+            });
+            trCard.addView(trPromptRow, matchWrap(0));
+        }
+
+        TextView trHint = new TextView(this);
+        trHint.setText("逐段翻译文章内容，在每段原文下方显示译文。翻译模式可选「翻译常开」或「手动启用」；"
+                + "接口、API Key、模型留空时自动使用「AI 总结」的配置；支持 OpenAI 兼容的 /chat/completions 接口，"
+                + "API Key 仅保存在本机偏好设置中。");
+        trHint.setTextSize(12f);
+        trHint.setTextColor(RssColors.meta(this));
+        trHint.setLineSpacing(dp(3), 1f);
+        LinearLayout.LayoutParams lpTrHint = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpTrHint.leftMargin = padH + dp(4);
+        lpTrHint.rightMargin = padH + dp(4);
+        lpTrHint.topMargin = dp(10);
+        trHintRef = trHint;
+        content.addView(trHint, lpTrHint);
+        trHint.setVisibility(trShow ? View.VISIBLE : View.GONE);
+
+        // ---- v5.5.7: 订阅数据（OPML 导出 / 导入） ----
+        content.addView(sectionHeader("订阅数据", padH, dp(26), dp(10)));
+        LinearLayout opmlCard = card(cardPad);
+        LinearLayout exportRow = settingRow("导出订阅", "全部订阅与分类 → OPML");
+        exportRow.setContentDescription("导出订阅");
+        exportRow.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                try {
+                    Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                    i.addCategory(Intent.CATEGORY_OPENABLE);
+                    i.setType("text/x-opml");
+                    String name = "rss-subscriptions-"
+                            + new SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(new Date()) + ".opml";
+                    i.putExtra(Intent.EXTRA_TITLE, name);
+                    startActivityForResult(i, REQ_EXPORT_OPML);
+                } catch (Throwable t) {
+                    Toast.makeText(RssSettingsActivity.this, "无法打开文件保存界面", Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
+        opmlCard.addView(exportRow, matchWrap(0));
+        opmlCard.addView(divider(), dividerLp(dp(4)));
+        LinearLayout importRow = settingRow("导入订阅", "从 .opml 文件恢复订阅");
+        importRow.setContentDescription("导入订阅");
+        importRow.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                try {
+                    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    i.addCategory(Intent.CATEGORY_OPENABLE);
+                    i.setType("*/*");
+                    startActivityForResult(i, REQ_IMPORT_OPML);
+                } catch (Throwable t) {
+                    Toast.makeText(RssSettingsActivity.this, "无法打开文件选择界面", Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
+        opmlCard.addView(importRow, matchWrap(0));
+        content.addView(opmlCard, cardLp(padH, 0));
+
+        TextView opmlHint = new TextView(this);
+        opmlHint.setText("导出文件包含全部订阅地址与分类；导入时已存在的订阅会自动跳过，新导入的订阅随后自动刷新。");
+        opmlHint.setTextSize(12f);
+        opmlHint.setTextColor(RssColors.meta(this));
+        opmlHint.setLineSpacing(dp(3), 1f);
+        LinearLayout.LayoutParams lpOpmlHint = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpOpmlHint.leftMargin = padH + dp(4);
+        lpOpmlHint.rightMargin = padH + dp(4);
+        lpOpmlHint.topMargin = dp(10);
+        content.addView(opmlHint, lpOpmlHint);
+
+        // ---- v5.5.8: 存储管理（图片缓存体积 / 已读文章清理） ----
+        content.addView(sectionHeader("存储管理", padH, dp(26), dp(10)));
+        LinearLayout storageCard = card(cardPad);
+        LinearLayout imgCacheRow = settingRow("图片缓存", "…");
+        final TextView imgCacheVal = (TextView) imgCacheRow.getTag();
+        imgCacheRow.setContentDescription("图片缓存");
+        imgCacheRow.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                final Context app = getApplicationContext();
+                long bytes = ImgLoader.diskCacheBytes(app);
+                if (bytes <= 0) {
+                    Toast.makeText(RssSettingsActivity.this, "暂无图片缓存", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                RssDialog.showConfirm(RssSettingsActivity.this, "清空图片缓存",
+                        "将删除 " + RssDiskCache.formatSize(bytes) + " 缩略图缓存，再次浏览时会重新下载。",
+                        getString(R.string.confirm), getString(R.string.cancel), true,
+                        new RssDialog.OnConfirm() {
+                            @Override
+                            public void onConfirm() {
+                                new Thread(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        final long freed = ImgLoader.clearCache(app);
+                                        runOnUiThread(new Runnable() {
+                                            @Override
+                                            public void run() {
+                                                if (isFinishing()) return;
+                                                imgCacheVal.setText(RssDiskCache.formatSize(ImgLoader.diskCacheBytes(app)));
+                                                Toast.makeText(RssSettingsActivity.this,
+                                                        "已清空图片缓存（" + RssDiskCache.formatSize(freed) + "）",
+                                                        Toast.LENGTH_SHORT).show();
+                                            }
+                                        });
+                                    }
+                                }).start();
+                            }
+                        });
+            }
+        });
+        storageCard.addView(imgCacheRow, matchWrap(0));
+        storageCard.addView(divider(), dividerLp(dp(4)));
+        LinearLayout readCleanRow = settingRow("清理已读文章", "…");
+        final TextView readCleanVal = (TextView) readCleanRow.getTag();
+        readCleanRow.setContentDescription("清理已读文章");
+        readCleanRow.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                final Context app = getApplicationContext();
+                int count = RssStore.get(app).countReadArticles();
+                if (count <= 0) {
+                    Toast.makeText(RssSettingsActivity.this, "没有已读文章", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                RssDialog.showConfirm(RssSettingsActivity.this, "清理已读文章",
+                        "将删除 " + count + " 篇已读文章（未读文章不受影响），此操作不可恢复。",
+                        getString(R.string.confirm), getString(R.string.cancel), true,
+                        new RssDialog.OnConfirm() {
+                            @Override
+                            public void onConfirm() {
+                                new Thread(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        final int deleted = RssStore.get(app).deleteReadArticles();
+                                        runOnUiThread(new Runnable() {
+                                            @Override
+                                            public void run() {
+                                                if (isFinishing()) return;
+                                                int left = RssStore.get(app).countReadArticles();
+                                                readCleanVal.setText(left > 0 ? left + " 篇" : "无");
+                                                Toast.makeText(RssSettingsActivity.this,
+                                                        deleted > 0 ? ("已清理 " + deleted + " 篇已读文章") : "没有可清理的已读文章",
+                                                        Toast.LENGTH_SHORT).show();
+                                                RssBus.notifyArticlesChanged();
+                                            }
+                                        });
+                                    }
+                                }).start();
+                            }
+                        });
+            }
+        });
+        storageCard.addView(readCleanRow, matchWrap(0));
+        content.addView(storageCard, cardLp(padH, 0));
+
+        // storage stats are read off the UI thread (disk walk + DB count)
+        final Context statsCtx = getApplicationContext();
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final long imgBytes = ImgLoader.diskCacheBytes(statsCtx);
+                final int readCount = RssStore.get(statsCtx).countReadArticles();
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (isFinishing()) return;
+                        imgCacheVal.setText(RssDiskCache.formatSize(imgBytes));
+                        readCleanVal.setText(readCount > 0 ? readCount + " 篇" : "无");
+                    }
+                });
+            }
+        }).start();
+
+        TextView storageHint = new TextView(this);
+        storageHint.setText("缩略图缓存上限 24 MB，清空后再次浏览会重新下载；清理已读文章只删除已读内容，未读文章不受影响，操作不可恢复。");
+        storageHint.setTextSize(12f);
+        storageHint.setTextColor(RssColors.meta(this));
+        storageHint.setLineSpacing(dp(3), 1f);
+        LinearLayout.LayoutParams lpStorageHint = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpStorageHint.leftMargin = padH + dp(4);
+        lpStorageHint.rightMargin = padH + dp(4);
+        lpStorageHint.topMargin = dp(10);
+        content.addView(storageHint, lpStorageHint);
+
+        // ---- v5.5.7: 后台刷新（定时自动检查更新） ----
+        content.addView(sectionHeader("后台刷新", padH, dp(26), dp(10)));
+        LinearLayout autoCard = card(cardPad);
+        LinearLayout autoRow = settingRow("后台定时刷新",
+                RssAutoRefresh.labelForMinutes(RssPrefs.autoRefreshMinutes(this)));
+        final TextView autoVal = (TextView) autoRow.getTag();
+        autoRow.setContentDescription("后台定时刷新");
+        autoRow.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                int cur = RssAutoRefresh.intervalIndex(RssPrefs.autoRefreshMinutes(RssSettingsActivity.this));
+                RssDialog.showMenuChecked(RssSettingsActivity.this, "后台定时刷新",
+                        RssAutoRefresh.LABELS, cur, new RssDialog.OnMenu() {
+                            @Override
+                            public void onItem(int which) {
+                                if (which < 0 || which >= RssAutoRefresh.INTERVALS_MIN.length) return;
+                                int minutes = RssAutoRefresh.INTERVALS_MIN[which];
+                                RssPrefs.setAutoRefreshMinutes(RssSettingsActivity.this, minutes);
+                                RssAutoRefresh.schedule(RssSettingsActivity.this);
+                                autoVal.setText(RssAutoRefresh.LABELS[which]);
+                                Toast.makeText(RssSettingsActivity.this,
+                                        minutes > 0 ? ("已开启后台定时刷新：" + RssAutoRefresh.LABELS[which])
+                                                : "已关闭后台定时刷新",
+                                        Toast.LENGTH_SHORT).show();
+                            }
+                        });
+            }
+        });
+        autoCard.addView(autoRow, matchWrap(0));
+        content.addView(autoCard, cardLp(padH, 0));
+
+        TextView autoHint = new TextView(this);
+        autoHint.setText(autoRefreshHint(this));
+        autoHint.setTextSize(12f);
+        autoHint.setTextColor(RssColors.meta(this));
+        autoHint.setLineSpacing(dp(3), 1f);
+        LinearLayout.LayoutParams lpAutoHint = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpAutoHint.leftMargin = padH + dp(4);
+        lpAutoHint.rightMargin = padH + dp(4);
+        lpAutoHint.topMargin = dp(10);
+        content.addView(autoHint, lpAutoHint);
+
+        // ---- v5.6.0: 关于（产品图标 / 产品名 / slogan） ----
+        content.addView(sectionHeader("关于", padH, dp(26), dp(10)));
+        LinearLayout aboutCard = card(cardPad);
+        LinearLayout aboutBox = new LinearLayout(this);
+        aboutBox.setOrientation(LinearLayout.VERTICAL);
+        aboutBox.setGravity(Gravity.CENTER_HORIZONTAL);
+        aboutBox.setPadding(dp(8), dp(16), dp(8), dp(18));
+
+        int iconSize = dp(64);
+        ImageView aboutIcon = new ImageView(this);
+        aboutIcon.setImageBitmap(roundedLauncherIcon(iconSize, dp(14)));
+        aboutIcon.setContentDescription("锤子阅读图标");
+        LinearLayout.LayoutParams lpIcon = new LinearLayout.LayoutParams(iconSize, iconSize);
+        aboutBox.addView(aboutIcon, lpIcon);
+
+        TextView aboutName = new TextView(this);
+        aboutName.setText("锤子阅读 · RSS 版 5.6.3");
+        aboutName.setTextSize(17f);
+        aboutName.setTextColor(RssColors.title(this));
+        aboutName.getPaint().setFakeBoldText(true);
+        aboutName.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams lpName = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpName.topMargin = dp(12);
+        aboutBox.addView(aboutName, lpName);
+
+        TextView aboutSlogan = new TextView(this);
+        aboutSlogan.setText("优雅阅读永不过时");
+        aboutSlogan.setTextSize(13f);
+        aboutSlogan.setTextColor(RssColors.meta(this));
+        aboutSlogan.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams lpSlogan = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpSlogan.topMargin = dp(6);
+        aboutBox.addView(aboutSlogan, lpSlogan);
+
+        aboutCard.addView(aboutBox, matchWrap(0));
+        LinearLayout.LayoutParams lpAboutCard = cardLp(padH, 0);
+        lpAboutCard.bottomMargin = dp(24);
+        content.addView(aboutCard, lpAboutCard);
+
+        setContentView(root);
+        RssSystemBars.apply(this);
+
+        // v5.5.3: restore the scroll offset saved before the last recreate() so toggling a
+        // collapsible section or switching the theme keeps the page where the user was.
+        if (sRestoreScrollY >= 0) {
+            final int restoreY = sRestoreScrollY;
+            sRestoreScrollY = -1;
+            restoreScroll(scroll, restoreY, 0);
+        }
+
+        // reflect a background model fetch that finished while we were away / before recreate
+        refreshModelLabel();
+        if (sModelsLoading) fetchModels(false, false);
+        refreshTrModelLabel();
+        if (sTrModelsLoading) fetchTrModels(false, false);
+    }
+
+    // ---- v5.5.3: keep scroll position across recreate() ----
+
+    /** Records the current scroll offset so the recreated page can return to it. */
+    private void rememberScroll() {
+        sRestoreScrollY = scrollRef != null ? scrollRef.getScrollY() : -1;
+    }
+
+    private void rememberScrollAndRecreate() {
+        rememberScroll();
+        recreate();
+    }
+
+    /**
+     * Applies the saved scroll offset once the content has been measured. Before the first
+     * layout pass the ScrollView clamps scrollTo() to 0, so retry on the next frame until the
+     * content height is known (a handful of frames at most).
+     */
+    private void restoreScroll(final ScrollView scroll, final int y, final int attempt) {
+        if (scroll == null || y <= 0) return;
+        scroll.post(new Runnable() {
+            @Override
+            public void run() {
+                int contentH = scroll.getChildCount() > 0 ? scroll.getChildAt(0).getHeight() : 0;
+                if (contentH <= 0 && attempt < 10) {
+                    restoreScroll(scroll, y, attempt + 1);
+                    return;
+                }
+                scroll.scrollTo(0, y);
+            }
+        });
+    }
+
+    // ---- v4.3: model list fetch ----
+
+    private static String modelsKey() {
+        return "";
+    }
+
+    private String credentialsKey() {
+        return RssPrefs.aiUrl(this) + "\n" + RssPrefs.aiKey(this);
+    }
+
+    private void invalidateModels() {
+        sModels = null;
+        sModelsError = null;
+        sModelsLoading = false;
+        sModelsKey = credentialsKey();
+    }
+
+    /**
+     * Fetches GET {base}/models for the saved endpoint + key. When {@code openPicker} is
+     * true the model menu opens automatically once the list arrives (used right after the
+     * API key or endpoint is saved).
+     */
+    private void fetchModels(final boolean openPicker, final boolean force) {
+        final String key = credentialsKey();
+        if (RssPrefs.aiKey(this).length() == 0) {
+            refreshModelLabel();
+            return;
+        }
+        if (!force && sModels != null && key.equals(sModelsKey)) {
+            refreshModelLabel();
+            if (openPicker) showModelMenu();
+            return;
+        }
+        if (!force && sModelsLoading && key.equals(sModelsKey)) {
+            lastAiState = openPicker ? "open" : "";
+            refreshModelLabel();
+            return;
+        }
+        sModelsKey = key;
+        sModels = null;
+        sModelsError = null;
+        sModelsLoading = true;
+        lastAiState = openPicker ? "open" : "";
+        refreshModelLabel();
+        RssAi.listModels(this, new RssAi.ModelsCallback() {
+            @Override
+            public void onResult(List<String> models, String error) {
+                if (isFinishing() || isDestroyed()) {
+                    // still store for the next settings visit
+                    sModelsLoading = false;
+                    if (error == null && models != null) {
+                        sModels = models;
+                        sModelsError = null;
+                    } else {
+                        sModelsError = error == null ? "获取失败" : error;
+                    }
+                    return;
+                }
+                if (!key.equals(credentialsKey())) return; // stale response
+                sModelsLoading = false;
+                if (error == null && models != null && !models.isEmpty()) {
+                    sModels = models;
+                    sModelsError = null;
+                    // keep the current model if it exists in the list; otherwise pick a sensible default
+                    if (!models.contains(RssPrefs.aiModel(RssSettingsActivity.this))) {
+                        String pick = pickDefaultModel(models);
+                        RssPrefs.setAiModel(RssSettingsActivity.this, pick);
+                    }
+                    refreshModelLabel();
+                    if (openPicker || "open".equals(lastAiState)) {
+                        lastAiState = "";
+                        showModelMenu();
+                    }
+                } else {
+                    sModels = null;
+                    sModelsError = error == null ? "未获取到模型" : error;
+                    refreshModelLabel();
+                    if (openPicker) {
+                        Toast.makeText(RssSettingsActivity.this, sModelsError, Toast.LENGTH_SHORT).show();
+                    }
+                }
+            }
+        });
+    }
+
+    private static String pickDefaultModel(List<String> models) {
+        for (String m : models) {
+            if ("gpt-4o-mini".equals(m)) return m;
+        }
+        for (String m : models) {
+            if (m.startsWith("gpt-4o") || m.startsWith("gpt-4.1") || m.startsWith("deepseek-chat")) return m;
+        }
+        return models.get(0);
+    }
+
+    private void onModelRowClicked() {
+        if (RssPrefs.aiKey(this).length() == 0) {
+            Toast.makeText(this, "请先填写 API Key", Toast.LENGTH_SHORT).show();
+            editModelManually();
+            return;
+        }
+        if (sModels != null && !sModels.isEmpty() && credentialsKey().equals(sModelsKey)) {
+            showModelMenu();
+        } else {
+            fetchModels(true, false);
+        }
+    }
+
+    private void showModelMenu() {
+        if (sModels == null || sModels.isEmpty()) {
+            editModelManually();
+            return;
+        }
+        final List<String> items = new ArrayList<String>(sModels);
+        // "手动输入" last so users can still type a model id that the endpoint hides
+        final String[] labels = new String[items.size() + 1];
+        for (int i = 0; i < items.size(); i++) labels[i] = items.get(i);
+        labels[items.size()] = "手动输入模型…";
+        RssDialog.showMenu(this, "选择模型", labels, -1, new RssDialog.OnMenu() {
+            @Override
+            public void onItem(int which) {
+                if (which == items.size()) {
+                    editModelManually();
+                    return;
+                }
+                RssPrefs.setAiModel(RssSettingsActivity.this, items.get(which));
+                refreshModelLabel();
+            }
+        });
+    }
+
+    private void editModelManually() {
+        RssDialog.showInput(this, "AI 模型", "例如 gpt-4o-mini / deepseek-chat",
+                RssPrefs.aiModel(this), InputType.TYPE_CLASS_TEXT, "确定", null, new RssDialog.OnInput() {
+                    @Override
+                    public void onPositive(String text) {
+                        if (text != null && text.trim().length() > 0) {
+                            RssPrefs.setAiModel(RssSettingsActivity.this, text);
+                        }
+                        refreshModelLabel();
+                    }
+
+                    @Override
+                    public void onNeutral() {
+                    }
+                });
+    }
+
+    private void refreshModelLabel() {
+        if (aiModelVal == null) return;
+        if (sModelsLoading) {
+            aiModelVal.setText("正在获取…");
+        } else {
+            aiModelVal.setText(RssPrefs.aiModel(this));
+        }
+    }
+
+    // ---- v5.4: AI translation model list (independent cache from AI summary) ----
+
+    private String trCredentialsKey() {
+        return RssPrefs.aiTrUrl(this) + "\n" + RssPrefs.aiTrKey(this);
+    }
+
+    private void invalidateTrModels() {
+        sTrModels = null;
+        sTrModelsError = null;
+        sTrModelsLoading = false;
+        sTrModelsKey = trCredentialsKey();
+    }
+
+    /** Endpoint row label: own value, or the inherited AI summary endpoint (shown as-is). */
+    private String trUrlLabel() {
+        String own = RssPrefs.aiTrUrlOwn(this);
+        return own.length() > 0 ? own : RssPrefs.aiUrl(this);
+    }
+
+    /** API key row label: own value (masked), or the inherited AI summary key (shown as-is). */
+    private String trKeyLabel() {
+        String own = RssPrefs.aiTrKeyOwn(this);
+        return own.length() > 0 ? maskKey(own) : maskKey(RssPrefs.aiKey(this));
+    }
+
+    /** Model row label: own value, or the inherited AI summary model (shown as-is). */
+    private String trModelLabel() {
+        String own = RssPrefs.aiTrModelOwn(this);
+        return own.length() > 0 ? own : RssPrefs.aiModel(this);
+    }
+
+    /** v5.5.4: flips a collapsible section in place — toggles the body/hint visibility and the chevron. */
+    private void applyCollapsible(LinearLayout header, View body, View hint, boolean expanded) {
+        if (body != null) body.setVisibility(expanded ? View.VISIBLE : View.GONE);
+        if (hint != null) hint.setVisibility(expanded ? View.VISIBLE : View.GONE);
+        if (header != null) {
+            View line = header.getChildAt(0);
+            if (line instanceof LinearLayout) {
+                LinearLayout row = (LinearLayout) line;
+                for (int i = 0; i < row.getChildCount(); i++) {
+                    View c = row.getChildAt(i);
+                    if (c instanceof TextView && "rss_header_arrow".equals(c.getTag())) {
+                        ((TextView) c).setText(expanded ? "\u25BE" : "\u25B8");
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
+    private String aiTrSummaryText() {
+        String model = RssPrefs.aiTrModel(this);
+        if (model == null || model.length() == 0) model = "未选择模型";
+        String mode = RssPrefs.aiTrAlwaysOn(this) ? "翻译常开" : "手动启用";
+        return mode + " · " + model;
+    }
+
+    private void fetchTrModels(final boolean openPicker, final boolean force) {
+        final String key = trCredentialsKey();
+        if (RssPrefs.aiTrKey(this).length() == 0) {
+            refreshTrModelLabel();
+            return;
+        }
+        if (!force && sTrModels != null && key.equals(sTrModelsKey)) {
+            refreshTrModelLabel();
+            if (openPicker) showTrModelMenu();
+            return;
+        }
+        if (!force && sTrModelsLoading && key.equals(sTrModelsKey)) {
+            sTrLastState = openPicker ? "open" : "";
+            refreshTrModelLabel();
+            return;
+        }
+        sTrModelsKey = key;
+        sTrModels = null;
+        sTrModelsError = null;
+        sTrModelsLoading = true;
+        sTrLastState = openPicker ? "open" : "";
+        refreshTrModelLabel();
+        RssAi.listModels(this, RssPrefs.aiTrUrl(this), RssPrefs.aiTrKey(this), new RssAi.ModelsCallback() {
+            @Override
+            public void onResult(List<String> models, String error) {
+                if (isFinishing() || isDestroyed()) {
+                    sTrModelsLoading = false;
+                    if (error == null && models != null) {
+                        sTrModels = models;
+                        sTrModelsError = null;
+                    } else {
+                        sTrModelsError = error == null ? "获取失败" : error;
+                    }
+                    return;
+                }
+                if (!key.equals(trCredentialsKey())) return;
+                sTrModelsLoading = false;
+                if (error == null && models != null && !models.isEmpty()) {
+                    sTrModels = models;
+                    sTrModelsError = null;
+                    if (RssPrefs.aiTrModelOwn(RssSettingsActivity.this).length() > 0
+                            && !models.contains(RssPrefs.aiTrModelOwn(RssSettingsActivity.this))) {
+                        RssPrefs.setAiTrModel(RssSettingsActivity.this, pickDefaultModel(models));
+                    }
+                    refreshTrModelLabel();
+                    if (openPicker || "open".equals(sTrLastState)) {
+                        sTrLastState = "";
+                        showTrModelMenu();
+                    }
+                } else {
+                    sTrModels = null;
+                    sTrModelsError = error == null ? "未获取到模型" : error;
+                    refreshTrModelLabel();
+                    if (openPicker) {
+                        Toast.makeText(RssSettingsActivity.this, sTrModelsError, Toast.LENGTH_SHORT).show();
+                    }
+                }
+            }
+        });
+    }
+
+    private void onTrModelRowClicked() {
+        if (RssPrefs.aiTrKey(this).length() == 0) {
+            Toast.makeText(this, "请先填写 API Key（或配置「AI 总结」）", Toast.LENGTH_SHORT).show();
+            editTrModelManually();
+            return;
+        }
+        if (sTrModels != null && !sTrModels.isEmpty() && trCredentialsKey().equals(sTrModelsKey)) {
+            showTrModelMenu();
+        } else {
+            fetchTrModels(true, false);
+        }
+    }
+
+    private void showTrModelMenu() {
+        if (sTrModels == null || sTrModels.isEmpty()) {
+            editTrModelManually();
+            return;
+        }
+        final List<String> items = new ArrayList<String>(sTrModels);
+        final String[] labels = new String[items.size() + 2];
+        labels[0] = "沿用 AI 总结（" + RssPrefs.aiModel(this) + "）";
+        for (int i = 0; i < items.size(); i++) labels[i + 1] = items.get(i);
+        labels[items.size() + 1] = "手动输入模型…";
+        RssDialog.showMenu(this, "选择翻译模型", labels, -1, new RssDialog.OnMenu() {
+            @Override
+            public void onItem(int which) {
+                if (which == 0) {
+                    RssPrefs.setAiTrModel(RssSettingsActivity.this, "");
+                    refreshTrModelLabel();
+                    return;
+                }
+                if (which == items.size() + 1) {
+                    editTrModelManually();
+                    return;
+                }
+                RssPrefs.setAiTrModel(RssSettingsActivity.this, items.get(which - 1));
+                refreshTrModelLabel();
+            }
+        });
+    }
+
+    private void editTrModelManually() {
+        RssDialog.showInput(this, "翻译模型", "留空则沿用「AI 总结」的模型",
+                RssPrefs.aiTrModelOwn(this), InputType.TYPE_CLASS_TEXT, "确定", null, new RssDialog.OnInput() {
+                    @Override
+                    public void onPositive(String text) {
+                        RssPrefs.setAiTrModel(RssSettingsActivity.this, text);
+                        refreshTrModelLabel();
+                    }
+
+                    @Override
+                    public void onNeutral() {
+                    }
+                });
+    }
+
+    private void refreshTrModelLabel() {
+        if (trModelVal == null) return;
+        if (sTrModelsLoading) {
+            trModelVal.setText("正在获取…");
+        } else {
+            trModelVal.setText(trModelLabel());
+        }
+        setCollapsibleSummary(trHeaderRef, aiTrSummaryText());
+    }
+
+    // ---- helpers ----
+
+    private static void updateSwitchLabel(TextView tv, boolean enabled) {
+        if (tv == null) return;
+        tv.setText(enabled ? "已开启" : "已关闭");
+    }
+
+    private static String maskKey(String key) {
+        if (key == null || key.length() == 0) return "未设置";
+        if (key.length() <= 8) return "已设置";
+        return key.substring(0, 3) + "…" + key.substring(key.length() - 4);
+    }
+
+    private LinearLayout.LayoutParams wrapWrap() {
+        return new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+
+    /** Vertical params: match width, wrap height, optional top margin. */
+    private LinearLayout.LayoutParams matchWrap(int topMargin) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = topMargin;
+        return lp;
+    }
+
+    private LinearLayout.LayoutParams cardLp(int padH, int topMargin) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.leftMargin = padH;
+        lp.rightMargin = padH;
+        lp.topMargin = topMargin;
+        return lp;
+    }
+
+    /** v5.4: white rounded card that groups the controls of one section. */
+    private LinearLayout card(int pad) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(RssColors.cardBg(this));
+        bg.setCornerRadius(dp(12));
+        box.setBackgroundDrawable(bg);
+        box.setPadding(pad, pad, pad, pad);
+        return box;
+    }
+
+    /** v5.6.0: launcher icon scaled to sizePx with rounded corners for the About card. */
+    private Bitmap roundedLauncherIcon(int sizePx, float radiusPx) {
+        Bitmap out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888);
+        try {
+            Bitmap src = BitmapFactory.decodeResource(getResources(), R.mipmap.ic_reader_launcher);
+            if (src == null) return out;
+            Bitmap scaled = Bitmap.createScaledBitmap(src, sizePx, sizePx, true);
+            if (scaled != src) src.recycle();
+            Canvas c = new Canvas(out);
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            p.setShader(new BitmapShader(scaled, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+            c.drawRoundRect(new RectF(0, 0, sizePx, sizePx), radiusPx, radiusPx, p);
+            scaled.recycle();
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
+    /** v5.4: inset panel used for the live font previews inside a card. */
+    private LinearLayout previewPanel() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(RssColors.dialogInputBg(this));
+        bg.setCornerRadius(dp(8));
+        box.setBackgroundDrawable(bg);
+        int p = dp(14);
+        box.setPadding(p, p, p, p);
+        return box;
+    }
+
+
+    /** v5.4: hairline divider between blocks inside a card. */
+    private View divider() {
+        View v = new View(this);
+        v.setBackgroundColor(RssColors.divider(this));
+        return v;
+    }
+
+    private LinearLayout.LayoutParams dividerLp(int topMargin) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(0.7f)));
+        lp.topMargin = topMargin;
+        return lp;
+    }
+
+    /** v5.4: level-1 section header — accent bar + bold title, outside the card. */
+    private LinearLayout sectionHeader(String text, int padH, int top, int bottom) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(padH + dp(4), top, padH, bottom);
+
+        View bar = new View(this);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(RssColors.accent(this));
+        bg.setCornerRadius(dp(2));
+        bar.setBackgroundDrawable(bg);
+        LinearLayout.LayoutParams lpBar = new LinearLayout.LayoutParams(dp(3), dp(13));
+        lpBar.rightMargin = dp(8);
+        row.addView(bar, lpBar);
+
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextSize(14.5f);
+        tv.setTextColor(RssColors.title(this));
+        tv.getPaint().setFakeBoldText(true);
+        row.addView(tv, wrapWrap());
+        return row;
+    }
+
+    /** Single-line setting row: title on the left, value on the right. Tag holds the value TextView. */
+    private LinearLayout settingRow(String title, String value) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(50));
+        row.setClickable(true);
+        row.setFocusable(true);
+
+        TextView t = new TextView(this);
+        t.setText(title);
+        t.setTextSize(15f);
+        t.setTextColor(RssColors.dialogTitle(this));
+        row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        // long values (e.g. the default prompt) wrap to two lines instead of being cut off
+        TextView v = new TextView(this);
+        v.setText(value == null ? "" : value);
+        v.setTextSize(13.5f);
+        v.setTextColor(RssColors.meta(this));
+        if (title != null && title.contains("提示词")) {
+            v.setSingleLine(false);
+            v.setMaxLines(2);
+            v.setEllipsize(TextUtils.TruncateAt.END);
+        } else {
+            v.setSingleLine(true);
+            v.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        }
+        v.setGravity(Gravity.END);
+        LinearLayout.LayoutParams lpv = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpv.leftMargin = dp(12);
+        if (title != null && title.contains("提示词")) {
+            lpv.width = 0;
+            lpv.weight = 1.4f;
+        }
+        row.addView(v, lpv);
+        row.setTag(v);
+        return row;
+    }
+
+    /** v5.4: updates the summary text shown on the right side of a collapsible section header. */
+    private static void setCollapsibleSummary(LinearLayout header, String summary) {
+        if (header == null) return;
+        View line = header.getChildAt(0);
+        if (!(line instanceof LinearLayout)) return;
+        LinearLayout row = (LinearLayout) line;
+        for (int i = 0; i < row.getChildCount(); i++) {
+            View c = row.getChildAt(i);
+            if (c instanceof TextView && "rss_header_summary".equals(c.getTag())) {
+                ((TextView) c).setText(summary == null ? "" : summary);
+                return;
+            }
+        }
+    }
+
+    /** Collapsible section header: same level-1 style as {@link #sectionHeader} plus summary + chevron. */
+    private LinearLayout collapsibleHeader(String title, String summary, boolean expanded,
+                                           int padH, int top, int bottom, View.OnClickListener click) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(padH + dp(4), top, padH, bottom);
+        box.setClickable(true);
+        box.setFocusable(true);
+        box.setOnClickListener(click);
+
+        LinearLayout line = new LinearLayout(this);
+        line.setOrientation(LinearLayout.HORIZONTAL);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.setMinimumHeight(dp(30));
+        box.addView(line, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        View bar = new View(this);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(RssColors.accent(this));
+        bg.setCornerRadius(dp(2));
+        bar.setBackgroundDrawable(bg);
+        LinearLayout.LayoutParams lpBar = new LinearLayout.LayoutParams(dp(3), dp(13));
+        lpBar.rightMargin = dp(8);
+        line.addView(bar, lpBar);
+
+        TextView t = new TextView(this);
+        t.setText(title);
+        t.setTextSize(14.5f);
+        t.setTextColor(RssColors.title(this));
+        t.getPaint().setFakeBoldText(true);
+        line.addView(t, wrapWrap());
+
+        TextView sum = new TextView(this);
+        sum.setText(summary == null ? "" : summary);
+        sum.setTextSize(12.5f);
+        sum.setTextColor(RssColors.meta(this));
+        sum.setSingleLine(true);
+        sum.setEllipsize(TextUtils.TruncateAt.END);
+        sum.setGravity(Gravity.END);
+        sum.setTag("rss_header_summary");
+        LinearLayout.LayoutParams lpSum = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lpSum.leftMargin = dp(10);
+        line.addView(sum, lpSum);
+
+        TextView arrow = new TextView(this);
+        arrow.setText(expanded ? "\u25BE" : "\u25B8");
+        arrow.setTag("rss_header_arrow");
+        arrow.setTextSize(14f);
+        arrow.setTextColor(RssColors.meta(this));
+        arrow.setGravity(Gravity.CENTER);
+        arrow.setMinWidth(dp(26));
+        LinearLayout.LayoutParams lpArrow = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpArrow.leftMargin = dp(6);
+        line.addView(arrow, lpArrow);
+        return box;
+    }
+
+    private String aiSummaryText() {
+        String model = RssPrefs.aiModel(this);
+        if (model == null || model.length() == 0) model = "未选择模型";
+        return (RssPrefs.aiEnabled(this) ? "已开启" : "已关闭") + " · " + model;
+    }
+
+    private LinearLayout segment() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(RssColors.segmentBg(this));
+        bg.setCornerRadius(dp(9));
+        row.setBackgroundDrawable(bg);
+        int p = dp(3);
+        row.setPadding(p, p, p, p);
+        return row;
+    }
+
+    private TextView segOption(String text) {
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextSize(14f);
+        tv.setGravity(Gravity.CENTER);
+        tv.setSingleLine(true);
+        tv.setMinHeight(dp(34));
+        tv.setClickable(true);
+        tv.setFocusable(true);
+        tv.setPadding(dp(4), 0, dp(4), 0);
+        return tv;
+    }
+
+    private void addSegmentOption(LinearLayout seg, TextView opt) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        seg.addView(opt, lp);
+    }
+
+    private void styleOption(TextView tv, boolean selected) {
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(dp(7));
+        if (selected) {
+            g.setColor(RssColors.accent(this));
+            tv.setTextColor(RssColors.onAccent(this));
+            tv.getPaint().setFakeBoldText(true);
+        } else {
+            g.setColor(0x00000000);
+            tv.setTextColor(RssColors.dialogMessage(this));
+            tv.getPaint().setFakeBoldText(false);
+        }
+        tv.setBackgroundDrawable(g);
+    }
+
+    /** v5.4: level-2 setting label inside a card. */
+    private TextView subLabel(String text) {
+        return subLabelTop(text, 0);
+    }
+
+    private TextView subLabelTop(String text, int top) {
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextSize(14f);
+        tv.setTextColor(RssColors.dialogTitle(this));
+        tv.setPadding(0, top, 0, 0);
+        return tv;
+    }
+
+    /** v5.3.4: holder for the home-list style preview row. */
+    private static final class ListPreview {
+        RelativeLayout row;
+        ImageView thumb;
+        TextView title;
+        TextView sum;
+        TextView meta;
+    }
+
+    /** v5.3.4: holder for the article style preview block. */
+    private static final class ArticlePreview {
+        LinearLayout panel;
+        TextView title;
+        TextView author;
+        TextView lead;
+        TextView body1;
+        TextView body2;
+        View leadRule;
+    }
+
+    /** v5.3.4: builds a single home-list row (same layout as RssAdapter) for the font-size preview. */
+    private ListPreview buildListPreview() {
+        ListPreview p = new ListPreview();
+        RelativeLayout row = new RelativeLayout(this);
+        // v5.5.4: use the same inset preview panel style as the article preview so both
+        // font-size previews look identical (background, corner radius, padding).
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(RssColors.dialogInputBg(this));
+        bg.setCornerRadius(dp(8));
+        row.setBackgroundDrawable(bg);
+        row.setPadding(dp(16), dp(16), dp(16), dp(16));
+
+        ImageView thumb = new ImageView(this);
+        thumb.setId(R.id.big_thumbnail);
+        thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        ImgLoader.round(thumb, dp(10));
+        ImgLoader.roundPlaceholder(thumb, dp(10), RssColors.thumbPlaceholder(this));
+        RelativeLayout.LayoutParams lpThumb = new RelativeLayout.LayoutParams(dp(104), dp(72));
+        lpThumb.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
+        lpThumb.addRule(RelativeLayout.ALIGN_PARENT_TOP);
+        row.addView(thumb, lpThumb);
+        loadAssetPreview(thumb, "img/preview_t1.png");
+
+        TextView title = new TextView(this);
+        title.setId(R.id.title);
+        title.setText("锤子手机 T1 正式发布");
+        title.setTextColor(RssColors.title(this));
+        title.setMaxLines(2);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        title.setIncludeFontPadding(false);
+        RelativeLayout.LayoutParams lpTitle = new RelativeLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpTitle.addRule(RelativeLayout.ALIGN_PARENT_LEFT);
+        lpTitle.addRule(RelativeLayout.ALIGN_PARENT_TOP);
+        lpTitle.rightMargin = dp(15 + 104 + 15);
+        row.addView(title, lpTitle);
+
+        TextView sum = new TextView(this);
+        sum.setId(R.id.content);
+        sum.setText("5 月 20 日，锤子科技在北京国家会议中心发布 Smartisan T1，搭载 4.95 英寸屏幕与 Smartisan OS。");
+        sum.setTextColor(RssColors.summary(this));
+        sum.setMaxLines(2);
+        sum.setEllipsize(TextUtils.TruncateAt.END);
+        sum.setIncludeFontPadding(false);
+        RelativeLayout.LayoutParams lpSum = new RelativeLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpSum.addRule(RelativeLayout.ALIGN_PARENT_LEFT);
+        lpSum.addRule(RelativeLayout.BELOW, title.getId());
+        lpSum.rightMargin = dp(15 + 104 + 15);
+        lpSum.topMargin = dp(6);
+        row.addView(sum, lpSum);
+
+        TextView meta = new TextView(this);
+        meta.setId(R.id.author);
+        meta.setText("锤子科技 · 刚刚");
+        meta.setTextColor(RssColors.meta(this));
+        meta.setSingleLine(true);
+        meta.setEllipsize(TextUtils.TruncateAt.END);
+        RelativeLayout.LayoutParams lpMeta = new RelativeLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpMeta.addRule(RelativeLayout.ALIGN_PARENT_LEFT);
+        lpMeta.addRule(RelativeLayout.BELOW, sum.getId());
+        lpMeta.rightMargin = dp(15 + 104 + 15);
+        lpMeta.topMargin = dp(8);
+        row.addView(meta, lpMeta);
+
+        p.row = row;
+        p.thumb = thumb;
+        p.title = title;
+        p.sum = sum;
+        p.meta = meta;
+        return p;
+    }
+
+    /** v5.3.4: builds the article style preview (title, author, lead, body copy) from a T1 sample article. */
+    private ArticlePreview buildArticlePreview() {
+        boolean night = RssColors.isNight(this);
+        ArticlePreview p = new ArticlePreview();
+        LinearLayout panel = previewPanel();
+        panel.setPadding(dp(16), dp(16), dp(16), dp(16));
+        p.panel = panel;
+
+        TextView title = new TextView(this);
+        title.setText("锤子手机 T1 正式发布");
+        title.setGravity(Gravity.CENTER);
+        title.setTextColor(night ? 0xffededed : 0xff343434);
+        title.setIncludeFontPadding(false);
+        panel.addView(title, matchWrap(0));
+        p.title = title;
+
+        TextView author = new TextView(this);
+        author.setText("锤子科技 · 2014-05-20");
+        author.setGravity(Gravity.CENTER);
+        author.setTextColor(night ? 0xff808080 : 0xff999999);
+        author.setIncludeFontPadding(false);
+        LinearLayout.LayoutParams lpAuthor = matchWrap(dp(14));
+        lpAuthor.bottomMargin = dp(24);
+        panel.addView(author, lpAuthor);
+        p.author = author;
+
+        TextView lead = new TextView(this);
+        lead.setText("Smartisan OS 与硬件工艺的全面亮相");
+        lead.setGravity(Gravity.CENTER);
+        lead.setTextColor(night ? 0xffc4c4c4 : 0xff5c5c5c);
+        lead.setIncludeFontPadding(false);
+        panel.addView(lead, matchWrap(0));
+        p.lead = lead;
+
+        View rule = new View(this);
+        rule.setBackgroundColor(night ? 0xff3a3a3a : 0xffe4e4e4);
+        LinearLayout.LayoutParams lpRule = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(0.7f)));
+        lpRule.topMargin = dp(14);
+        lpRule.bottomMargin = dp(18);
+        panel.addView(rule, lpRule);
+        p.leadRule = rule;
+
+        TextView body1 = new TextView(this);
+        body1.setText("5 月 20 日晚，锤子科技在北京国家会议中心举行发布会，正式推出旗下首款智能手机 Smartisan T1。");
+        body1.setTextColor(night ? 0xffb8b8b8 : 0xff525252);
+        body1.setIncludeFontPadding(false);
+        panel.addView(body1, matchWrap(0));
+        p.body1 = body1;
+
+        TextView body2 = new TextView(this);
+        body2.setText("Smartisan T1 采用 4.95 英寸 1080p 屏幕，搭载高通骁龙 801 处理器，运行基于 Android 定制的 Smartisan OS，16GB 版售价 3000 元。");
+        body2.setTextColor(night ? 0xffb8b8b8 : 0xff525252);
+        body2.setIncludeFontPadding(false);
+        panel.addView(body2, matchWrap(dp(14)));
+        p.body2 = body2;
+        return p;
+    }
+
+    private void loadAssetPreview(ImageView view, String assetPath) {
+        try {
+            java.io.InputStream in = getAssets().open(assetPath);
+            android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeStream(in);
+            in.close();
+            if (bmp != null) {
+                ImgLoader.setBitmap(view, bmp);
+                // v5.3.4: make sure the rounded bitmap really replaces the placeholder background
+                view.setBackgroundDrawable(null);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Home list preview: title / summary / meta scaled by the list font size (no family/weight change). */
+    private void applyListPreview(ListPreview p, String fontClass) {
+        float scale = RssPrefs.listFontScale(fontClass);
+        p.title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 18f * scale);
+        p.title.setLineSpacing(dp(5) * scale, 1f);
+        p.sum.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13.5f * scale);
+        p.sum.setLineSpacing(dp(4) * scale, 1f);
+        p.meta.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f * scale);
+    }
+
+    /** v5.3.4: article preview — mirrors the reader CSS (21/30 title, 13/19 author, 17/34 lead, 16/26 body). */
+    private void applyPreview(ArticlePreview p, String fontClass, String family, String weight) {
+        float scale = RssPrefs.listFontScale(fontClass);
+        float body = 16f * scale;
+        float lead = Math.max(body + 1f, body * 1.08f);
+        float title = 21f * scale;
+        float author = 13f * scale;
+
+        p.title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, title);
+        p.title.setLineSpacing(dp((30f - 21f) * scale), 1f);
+        applyArticleTypeface(p.title, family, "bold");
+
+        p.author.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, author);
+        p.author.setLineSpacing(dp((19f - 13f) * scale), 1f);
+        applyArticleTypeface(p.author, family, weight);
+
+        p.lead.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, lead);
+        p.lead.setLineSpacing(dp((26f * 1.3f - 17.3f) * scale), 1f);
+        applyArticleTypeface(p.lead, family, "medium");
+
+        p.body1.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, body);
+        p.body1.setLineSpacing(dp((26f - 16f) * scale), 1f);
+        applyArticleTypeface(p.body1, family, weight);
+        p.body2.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, body);
+        p.body2.setLineSpacing(dp((26f - 16f) * scale), 1f);
+        applyArticleTypeface(p.body2, family, weight);
+
+        LinearLayout.LayoutParams lp2 = (LinearLayout.LayoutParams) p.body2.getLayoutParams();
+        lp2.topMargin = dp(14f * scale);
+        p.body2.setLayoutParams(lp2);
+
+        // keep the preview proportional to the card width: the reader shows the article at
+        // ~360dp viewport, so scale the type sizes with the actual panel width.
+        if (p.panel.getWidth() > 0) {
+            float factor = p.panel.getWidth() / getResources().getDisplayMetrics().density / 360f;
+            if (factor > 0.4f && factor < 1.6f) {
+                p.title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, title * factor);
+                p.author.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, author * factor);
+                p.lead.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, lead * factor);
+                p.body1.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, body * factor);
+                p.body2.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, body * factor);
+            }
+        }
+    }
+
+    /** Applies the bundled (or system) typeface for family + weight to a preview TextView. */
+    private void applyArticleTypeface(TextView tv, String family, String weight) {
+        android.graphics.Typeface bundled = bundledTypeface(family, weight);
+        if (bundled != null) {
+            tv.setTypeface(bundled);
+        } else {
+            tv.setTypeface(typefaceFor(family, weight));
+        }
+        tv.getPaint().setFakeBoldText(false);
+    }
+
+    private static android.graphics.Typeface typefaceFor(String family, String weight) {
+        int style;
+        if ("bold".equals(weight)) style = android.graphics.Typeface.BOLD;
+        else if ("medium".equals(weight)) style = android.graphics.Typeface.BOLD;
+        else style = android.graphics.Typeface.NORMAL;
+        String fam;
+        if (RssPrefs.FONT_FAMILY_SERIF.equals(family)) fam = "serif";
+        else if (RssPrefs.FONT_FAMILY_SANS.equals(family)) fam = "sans-serif";
+        else fam = null;
+        if (fam == null) return android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, style);
+        return android.graphics.Typeface.create(fam, style);
+    }
+
+    /** v5.4: loads the bundled Source Han typeface from assets (falls back to system). */
+    private android.graphics.Typeface bundledTypeface(String family, String weight) {
+        String asset = RssPrefs.articleFontAsset(family, weight);
+        if (asset == null) return null;
+        try {
+            return android.graphics.Typeface.createFromAsset(getAssets(), asset);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    // ---- v5.5.7: OPML import / export + background refresh ----
+
+    private static String autoRefreshHint(Context ctx) {
+        String base = "开启后由系统按所选间隔在后台检查订阅更新；关闭时不产生后台任务。";
+        long last = RssPrefs.lastAutoRefresh(ctx);
+        if (last <= 0) return base + "\n上次自动刷新：尚未执行";
+        String t;
+        try {
+            t = new SimpleDateFormat("MM-dd HH:mm", Locale.US).format(new Date(last));
+        } catch (Throwable e) {
+            t = "";
+        }
+        String sum = RssPrefs.lastAutoRefreshSummary(ctx);
+        return base + "\n上次自动刷新：" + t + (sum == null || sum.length() == 0 ? "" : "（" + sum + "）");
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (resultCode != RESULT_OK || data == null) return;
+        final Uri uri = data.getData();
+        if (uri == null) return;
+        final Context app = getApplicationContext();
+        if (requestCode == REQ_EXPORT_OPML) {
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    String msg;
+                    try {
+                        List<RssFeed> ordered = RssOpml.orderedFeeds(app);
+                        String xml = RssOpml.buildXml(ordered, System.currentTimeMillis());
+                        OutputStream os = app.getContentResolver().openOutputStream(uri, "wt");
+                        if (os == null) throw new java.io.IOException("无法写入文件");
+                        try {
+                            os.write(xml.getBytes("UTF-8"));
+                            os.flush();
+                        } finally {
+                            os.close();
+                        }
+                        msg = "已导出 " + ordered.size() + " 个订阅";
+                    } catch (Throwable t) {
+                        String m = t.getMessage();
+                        msg = "导出失败：" + (m == null || m.length() == 0 ? t.getClass().getSimpleName() : m);
+                    }
+                    final String out = msg;
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (!isFinishing()) Toast.makeText(RssSettingsActivity.this, out, Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                }
+            }).start();
+        } else if (requestCode == REQ_IMPORT_OPML) {
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    String msg;
+                    int added = 0;
+                    try {
+                        String xml = readText(app, uri, MAX_OPML_BYTES);
+                        List<RssOpml.Entry> entries = RssOpml.parseXml(xml);
+                        if (entries.isEmpty()) {
+                            msg = "文件中没有可导入的订阅";
+                        } else {
+                            RssOpml.ImportResult res = RssOpml.importInto(app, entries);
+                            added = res.added;
+                            msg = "已导入 " + res.added + " 个订阅";
+                            if (res.skipped > 0) msg += "，跳过 " + res.skipped + " 个已存在";
+                            if (res.failed > 0) msg += "，失败 " + res.failed + " 个";
+                        }
+                    } catch (Throwable t) {
+                        String m = t.getMessage();
+                        msg = "导入失败：" + (m == null || m.length() == 0 ? t.getClass().getSimpleName() : m);
+                    }
+                    final String out = msg;
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (!isFinishing()) Toast.makeText(RssSettingsActivity.this, out, Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                    if (added > 0) {
+                        try {
+                            RssService.refreshAll(app, 0);
+                        } catch (Throwable ignored) {
+                        }
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                try {
+                                    RssBus.notifyFeedsChanged();
+                                } catch (Throwable ignored) {
+                                }
+                            }
+                        });
+                    }
+                }
+            }).start();
+        }
+    }
+
+    private static String readText(Context ctx, Uri uri, int maxBytes) throws java.io.IOException {
+        InputStream in = ctx.getContentResolver().openInputStream(uri);
+        if (in == null) throw new java.io.IOException("无法读取文件");
+        try {
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int total = 0;
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                total += n;
+                if (total > maxBytes) throw new java.io.IOException("文件过大");
+                bo.write(buf, 0, n);
+            }
+            return new String(bo.toByteArray(), "UTF-8");
+        } finally {
+            try {
+                in.close();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+}

@@ -1,0 +1,619 @@
+--- a/smali/com/bytedance/a/a/a.smali
++++ b/smali/com/bytedance/a/a/a.smali
+@@ -8,7 +8,7 @@
+ 
+ .field public static b:I = 0x767
+ 
+-.field public static c:Ljava/lang/String; = "com.smartisan.reader"
++.field public static c:Ljava/lang/String; = "com.bbbbqaq.smartisan.reader"
+ 
+ 
+ # direct methods
+--- a/smali/com/smartisan/reader/ReaderApplication.smali
++++ b/smali/com/smartisan/reader/ReaderApplication.smali
+@@ -513,341 +513,12 @@
+ .end method
+ 
+ .method public onCreate()V
+-    .locals 4
++    .locals 2
+ 
+-    .line 108
+     invoke-super {p0}, Landroid/support/multidex/MultiDexApplication;->onCreate()V
+ 
+-    .line 109
+     sput-object p0, Lcom/smartisan/reader/ReaderApplication;->a:Lcom/smartisan/reader/ReaderApplication;
+-
+-    .line 110
+-    new-instance v0, Lcom/bytedance/article/common/c/b;
+-
+-    invoke-direct {v0}, Lcom/bytedance/article/common/c/b;-><init>()V
+-
+-    invoke-static {v0}, Lcom/bytedance/common/utility/j;->setDefault(Lcom/bytedance/common/utility/j;)V
+-
+-    .line 112
+-    new-instance v0, Lcom/smartisan/reader/c/a;
+-
+-    invoke-direct {v0}, Lcom/smartisan/reader/c/a;-><init>()V
+-
+-    invoke-static {v0}, Lcom/ss/android/account/f;->a(Lcom/ss/android/g;)V
+-
+-    .line 113
+-    new-instance v0, Lcom/smartisan/reader/ReaderApplication$1;
+-
+-    invoke-direct {v0, p0}, Lcom/smartisan/reader/ReaderApplication$1;-><init>(Lcom/smartisan/reader/ReaderApplication;)V
+-
+-    invoke-static {v0}, Lcom/ss/android/account/f;->a(Lcom/bytedance/sdk/account/m/c;)V
+-
+-    .line 119
+-    new-instance v0, Lcom/ss/android/h;
+-
+-    invoke-direct {v0}, Lcom/ss/android/h;-><init>()V
+-
+-    const-wide/32 v1, 0x927c0
+-
+-    .line 120
+-    invoke-virtual {v0, v1, v2}, Lcom/ss/android/h;->a(J)Lcom/ss/android/h;
+-
+-    .line 121
+-    invoke-static {v0}, Lcom/ss/android/account/f;->setExtraConfig(Lcom/ss/android/h;)V
+-
+-    .line 123
+-    new-instance v0, Ljava/util/ArrayList;
+-
+-    invoke-direct {v0}, Ljava/util/ArrayList;-><init>()V
+ 
+-    const-string v3, "gateway.byted.org"
+-
+-    .line 124
+-    invoke-interface {v0, v3}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+-
+-    const-string v3, "i.snssdk.com"
+-
+-    .line 125
+-    invoke-interface {v0, v3}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+-
+-    const-string v3, "bytedance.net"
+-
+-    .line 126
+-    invoke-interface {v0, v3}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+-
+-    const-string v3, "verify.snssdk.com"
+-
+-    .line 127
+-    invoke-interface {v0, v3}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+-
+-    const-string v3, "reader.smartisan.com"
+-
+-    .line 128
+-    invoke-interface {v0, v3}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+-
+-    .line 130
+-    invoke-static {v0}, Lcom/ss/android/token/d;->a(Ljava/util/Collection;)V
+-
+-    .line 131
+-    new-instance v3, Lcom/ss/android/token/b;
+-
+-    invoke-direct {v3}, Lcom/ss/android/token/b;-><init>()V
+-
+-    .line 132
+-    invoke-virtual {v3, v1, v2}, Lcom/ss/android/token/b;->a(J)Lcom/ss/android/token/b;
+-
+-    move-result-object v1
+-
+-    .line 133
+-    invoke-virtual {v1, v0}, Lcom/ss/android/token/b;->a(Ljava/util/Collection;)Lcom/ss/android/token/b;
+-
+-    move-result-object v0
+-
+-    .line 135
+-    invoke-static {p0, v0}, Lcom/ss/android/token/d;->a(Landroid/content/Context;Lcom/ss/android/token/b;)V
+-
+-    .line 137
+-    new-instance v0, Lcom/ss/android/account/token/a;
+-
+-    invoke-direct {v0}, Lcom/ss/android/account/token/a;-><init>()V
+-
+-    invoke-static {v0}, Lcom/bytedance/ttnet/d/d;->a(Lcom/bytedance/retrofit2/c/a;)V
+-
+-    .line 138
+-    new-instance v0, Lcom/smartisan/reader/b/d;
+-
+-    invoke-direct {v0}, Lcom/smartisan/reader/b/d;-><init>()V
+-
+-    invoke-static {v0}, Lcom/bytedance/ttnet/d/d;->a(Lcom/bytedance/retrofit2/c/a;)V
+-
+-    .line 140
+-    invoke-virtual {p0}, Lcom/smartisan/reader/ReaderApplication;->getFilesDir()Ljava/io/File;
+-
+-    move-result-object v0
+-
+-    invoke-virtual {v0}, Ljava/io/File;->getAbsolutePath()Ljava/lang/String;
+-
+-    move-result-object v0
+-
+-    .line 141
+-    invoke-static {v0}, Landroid/text/TextUtils;->isEmpty(Ljava/lang/CharSequence;)Z
+-
+-    move-result v1
+-
+-    if-nez v1, :cond_0
+-
+-    .line 142
+-    new-instance v1, Ljava/io/File;
+-
+-    new-instance v2, Ljava/lang/StringBuilder;
+-
+-    invoke-direct {v2}, Ljava/lang/StringBuilder;-><init>()V
+-
+-    invoke-virtual {v2, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+-
+-    const-string v0, "/"
+-
+-    invoke-virtual {v2, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+-
+-    const-string v0, "ttnet_boe.flag"
+-
+-    invoke-virtual {v2, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+-
+-    invoke-virtual {v2}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+-
+-    move-result-object v0
+-
+-    invoke-direct {v1, v0}, Ljava/io/File;-><init>(Ljava/lang/String;)V
+-
+-    .line 143
+-    invoke-virtual {v1}, Ljava/io/File;->exists()Z
+-
+-    move-result v0
+-
+-    if-nez v0, :cond_0
+-
+-    .line 145
+-    :try_start_0
+-    invoke-virtual {v1}, Ljava/io/File;->createNewFile()Z
+-    :try_end_0
+-    .catch Ljava/io/IOException; {:try_start_0 .. :try_end_0} :catch_0
+-
+-    goto :goto_0
+-
+-    :catch_0
+-    move-exception v0
+-
+-    .line 147
+-    invoke-virtual {v0}, Ljava/io/IOException;->printStackTrace()V
+-
+-    .line 152
+-    :cond_0
+-    :goto_0
+-    invoke-static {p0}, Lcom/smartisan/reader/c/a/k;->a(Landroid/content/Context;)V
+-
+-    const-string v0, "1"
+-
+-    .line 153
+-    invoke-static {p0, v0}, Lcom/ss/android/common/applog/AppLog;->clearDidAndIid(Landroid/content/Context;Ljava/lang/String;)V
+-
+-    .line 154
+-    invoke-static {p0}, Lcom/bytedance/article/baseapp/app/slideback/a;->a(Landroid/app/Application;)V
+-
+-    .line 155
+-    invoke-static {p0}, Lcom/ss/android/videoshop/a/l;->setAppContext(Landroid/content/Context;)V
+-
+-    .line 157
+-    invoke-static {}, Lcom/smartisanos/pushcommon/a;->getInstance()Lcom/smartisanos/pushcommon/a;
+-
+-    move-result-object v0
+-
+-    invoke-virtual {p0}, Lcom/smartisan/reader/ReaderApplication;->getApplicationContext()Landroid/content/Context;
+-
+-    move-result-object v1
+-
+-    const-string v2, "ezt2iui2o00"
+-
+-    const/4 v3, 0x0
+-
+-    invoke-virtual {v0, v1, v2, v3}, Lcom/smartisanos/pushcommon/a;->a(Landroid/content/Context;Ljava/lang/String;Lcom/smartisanos/pushcommon/b;)V
+-
+-    .line 159
+-    new-instance v0, Lcom/bytedance/push/a;
+-
+-    invoke-direct {v0}, Lcom/bytedance/push/a;-><init>()V
+-
+-    const-string v1, "1895"
+-
+-    .line 160
+-    invoke-static {v1}, Ljava/lang/Integer;->valueOf(Ljava/lang/String;)Ljava/lang/Integer;
+-
+-    move-result-object v1
+-
+-    invoke-virtual {v1}, Ljava/lang/Integer;->intValue()I
+-
+-    move-result v1
+-
+-    invoke-virtual {v0, v1}, Lcom/bytedance/push/a;->setAid(I)V
+-
+-    const-string v1, "readerstone"
+-
+-    .line 161
+-    invoke-virtual {v0, v1}, Lcom/bytedance/push/a;->setAppName(Ljava/lang/String;)V
+-
+-    .line 162
+-    invoke-static {}, Lcom/smartisan/reader/utils/g;->getChannelId()Ljava/lang/String;
+-
+-    move-result-object v1
+-
+-    invoke-virtual {v0, v1}, Lcom/bytedance/push/a;->setChannel(Ljava/lang/String;)V
+-
+-    const/16 v1, 0x5ea
+-
+-    .line 163
+-    invoke-virtual {v0, v1}, Lcom/bytedance/push/a;->setUpdateVersionCode(I)V
+-
+-    .line 164
+-    invoke-virtual {v0, v1}, Lcom/bytedance/push/a;->setVersionCode(I)V
+-
+-    const-string v1, "2.0.2"
+-
+-    .line 165
+-    invoke-virtual {v0, v1}, Lcom/bytedance/push/a;->setVersionName(Ljava/lang/String;)V
+-
+-    .line 167
+-    new-instance v1, Lcom/bytedance/push/c$a;
+-
+-    invoke-direct {v1, p0, v0}, Lcom/bytedance/push/c$a;-><init>(Landroid/app/Application;Lcom/bytedance/push/a;)V
+-
+-    const/4 v0, 0x0
+-
+-    .line 168
+-    invoke-virtual {v1, v0}, Lcom/bytedance/push/c$a;->a(Z)Lcom/bytedance/push/c$a;
+-
+-    move-result-object v1
+-
+-    .line 169
+-    invoke-virtual {v1, v0}, Lcom/bytedance/push/c$a;->b(Z)Lcom/bytedance/push/c$a;
+-
+-    move-result-object v0
+-
+-    .line 171
+-    invoke-static {p0}, Lcom/ss/android/message/a/a;->a(Landroid/content/Context;)Ljava/lang/String;
+-
+-    move-result-object v1
+-
+-    .line 170
+-    invoke-virtual {v0, v1}, Lcom/bytedance/push/c$a;->a(Ljava/lang/String;)Lcom/bytedance/push/c$a;
+-
+-    move-result-object v0
+-
+-    new-instance v1, Lcom/smartisan/reader/ReaderApplication$3;
+-
+-    invoke-direct {v1, p0}, Lcom/smartisan/reader/ReaderApplication$3;-><init>(Lcom/smartisan/reader/ReaderApplication;)V
+-
+-    .line 172
+-    invoke-virtual {v0, v1}, Lcom/bytedance/push/c$a;->a(Lcom/bytedance/push/d/l;)Lcom/bytedance/push/c$a;
+-
+-    move-result-object v0
+-
+-    new-instance v1, Lcom/smartisan/reader/ReaderApplication$2;
+-
+-    invoke-direct {v1, p0}, Lcom/smartisan/reader/ReaderApplication$2;-><init>(Lcom/smartisan/reader/ReaderApplication;)V
+-
+-    .line 200
+-    invoke-virtual {v0, v1}, Lcom/bytedance/push/c$a;->a(Lcom/bytedance/push/d/d;)Lcom/bytedance/push/c$a;
+-
+-    move-result-object v0
+-
+-    .line 212
+-    invoke-virtual {v0}, Lcom/bytedance/push/c$a;->a()Lcom/bytedance/push/c;
+-
+-    move-result-object v0
+-
+-    .line 214
+-    invoke-static {}, Lcom/bytedance/push/b;->getPushService()Lcom/bytedance/push/d/h;
+-
+-    move-result-object v1
+-
+-    invoke-interface {v1, v0}, Lcom/bytedance/push/d/h;->a(Lcom/bytedance/push/c;)V
+-
+-    .line 216
+-    new-instance v0, Lcom/smartisan/reader/ReaderApplication$4;
+-
+-    invoke-direct {v0, p0}, Lcom/smartisan/reader/ReaderApplication$4;-><init>(Lcom/smartisan/reader/ReaderApplication;)V
+-
+-    iput-object v0, p0, Lcom/smartisan/reader/ReaderApplication;->d:Lcom/bytedance/news/common/settings/e;
+-
+-    .line 238
+-    iget-object v0, p0, Lcom/smartisan/reader/ReaderApplication;->d:Lcom/bytedance/news/common/settings/e;
+-
+-    const/4 v1, 0x1
+-
+-    invoke-static {v0, v1}, Lcom/bytedance/news/common/settings/d;->a(Lcom/bytedance/news/common/settings/e;Z)V
+-
+-    .line 240
+-    invoke-static {p0}, Lcom/smartisan/reader/utils/ah;->a(Landroid/content/Context;)V
+-
+-    .line 241
+-    invoke-virtual {p0}, Lcom/smartisan/reader/ReaderApplication;->a()V
+-
+-    .line 242
+-    invoke-virtual {p0}, Lcom/smartisan/reader/ReaderApplication;->b()V
+-
+-    .line 244
+-    invoke-static {p0}, Lcom/smartisan/reader/utils/v;->a(Landroid/content/Context;)Lcom/smartisan/reader/b/a;
+-
+-    .line 245
+-    sget v0, Landroid/os/Build$VERSION;->SDK_INT:I
+-
+-    const/16 v1, 0x1b
+-
+-    if-le v0, v1, :cond_1
+-
+-    .line 246
+-    invoke-direct {p0}, Lcom/smartisan/reader/ReaderApplication;->g()V
+-
+-    :cond_1
+     return-void
+ .end method
+ 
+--- a/smali/com/smartisan/reader/activities/BaseActivity.smali
++++ b/smali/com/smartisan/reader/activities/BaseActivity.smali
+@@ -8,6 +8,18 @@
+ 
+ 
+ # direct methods
++.method protected attachBaseContext(Landroid/content/Context;)V
++    .locals 1
++
++    invoke-static {p1}, Lcom/smartisan/reader/rss/RssPrefs;->wrapContext(Landroid/content/Context;)Landroid/content/Context;
++
++    move-result-object p1
++
++    invoke-super {p0, p1}, Lcom/smartisan/reader/activities/AbsSlideBackActivity;->attachBaseContext(Landroid/content/Context;)V
++
++    return-void
++.end method
++
+ .method public constructor <init>()V
+     .locals 0
+ 
+@@ -361,6 +373,8 @@
+     .line 132
+     invoke-super {p0}, Lcom/smartisan/reader/activities/AbsSlideBackActivity;->onResume()V
+ 
++    invoke-static {p0}, Lcom/smartisan/reader/rss/RssPrefs;->syncTheme(Landroid/app/Activity;)V
++
+     .line 133
+     invoke-static {}, Lorg/greenrobot/eventbus/EventBus;->getDefault()Lorg/greenrobot/eventbus/EventBus;
+ 
+@@ -408,6 +422,8 @@
+     .line 64
+     invoke-super {p0, p1}, Lcom/smartisan/reader/activities/AbsSlideBackActivity;->setContentView(I)V
+ 
++    invoke-static {p0}, Lcom/smartisan/reader/rss/RssSystemBars;->apply(Landroid/app/Activity;)V
++
+     return-void
+ .end method
+ 
+--- a/smali/com/smartisan/reader/activities/ComponentActivity.smali
++++ b/smali/com/smartisan/reader/activities/ComponentActivity.smali
+@@ -90,6 +90,15 @@
+     return-void
+ 
+     :cond_0
++    invoke-static {p0, p1, p2}, Lcom/smartisan/reader/rss/RssTitleBar;->handle(Landroid/app/Activity;II)Z
++
++    move-result v0
++
++    if-eqz v0, :cond_rss_orig
++
++    return-void
++
++    :cond_rss_orig
+     const/4 v0, 0x0
+ 
+     const/4 v1, 0x1
+@@ -666,27 +675,26 @@
+ 
+     invoke-virtual {p1, v0}, Landroid/view/View;->setOnClickListener(Landroid/view/View$OnClickListener;)V
+ 
+-    .line 184
++    .line 183
++    # v5.5.5: article search button (home_search) left of the settings gear
+     iget-object p1, p0, Lcom/smartisan/reader/activities/ComponentActivity;->c:Lsmartisan/widget/TitleBar;
+ 
+-    const v0, 0x7f0701b0
++    const v1, 0x7f0701b0
+ 
+-    const/4 v1, 0x1
++    const/4 v2, 0x1
+ 
+-    invoke-virtual {p1, v0, v1}, Lsmartisan/widget/TitleBar;->b(II)Landroid/widget/ImageView;
++    invoke-virtual {p1, v1, v2}, Lsmartisan/widget/TitleBar;->b(II)Landroid/widget/ImageView;
+ 
+     move-result-object p1
+ 
+-    iput-object p1, p0, Lcom/smartisan/reader/activities/ComponentActivity;->h:Landroid/view/View;
+-
+-    .line 185
+-    iget-object p1, p0, Lcom/smartisan/reader/activities/ComponentActivity;->h:Landroid/view/View;
++    new-instance v1, Lcom/smartisan/reader/activities/ComponentActivity$16;
+ 
+-    new-instance v0, Lcom/smartisan/reader/activities/ComponentActivity$10;
++    invoke-direct {v1, p0}, Lcom/smartisan/reader/activities/ComponentActivity$16;-><init>(Lcom/smartisan/reader/activities/ComponentActivity;)V
+ 
+-    invoke-direct {v0, p0}, Lcom/smartisan/reader/activities/ComponentActivity$10;-><init>(Lcom/smartisan/reader/activities/ComponentActivity;)V
++    invoke-virtual {p1, v1}, Landroid/view/View;->setOnClickListener(Landroid/view/View$OnClickListener;)V
+ 
+-    invoke-virtual {p1, v0}, Landroid/view/View;->setOnClickListener(Landroid/view/View$OnClickListener;)V
++    .line 184
++    # v4.1: second right icon (home_search / plus) removed; only settings gear remains on the right
+ 
+     .line 192
+     iget-object p1, p0, Lcom/smartisan/reader/activities/ComponentActivity;->c:Lsmartisan/widget/TitleBar;
+@@ -849,14 +857,10 @@
+ 
+     .line 393
+     :sswitch_a
+-    invoke-static {}, Lcom/smartisan/reader/fragments/ExplorerFragment_;->f()Lcom/smartisan/reader/fragments/ExplorerFragment_$a;
++    new-instance p1, Lcom/smartisan/reader/rss/RssFragment;
+ 
+-    move-result-object p1
++    invoke-direct {p1}, Lcom/smartisan/reader/rss/RssFragment;-><init>()V
+ 
+-    invoke-virtual {p1}, Lcom/smartisan/reader/fragments/ExplorerFragment_$a;->a()Lcom/smartisan/reader/fragments/ExplorerFragment;
+-
+-    move-result-object p1
+-
+     goto :goto_1
+ 
+     :goto_0
+--- a/smali/com/smartisan/reader/activities/MainActivity_.smali
++++ b/smali/com/smartisan/reader/activities/MainActivity_.smali
+@@ -377,72 +377,10 @@
+ .end method
+ 
+ .method protected b()V
+-    .locals 2
+-
+-    .line 96
+-    invoke-static {}, Lcom/smartisan/reader/utils/ah;->getNetworkPromotFirst()Z
+-
+-    move-result v0
+-
+-    if-nez v0, :cond_2
+-
+-    .line 97
+-    invoke-direct {p0}, Lcom/smartisan/reader/activities/MainActivity_;->c()V
+-
+-    const/16 v0, 0x7e3
+-
+-    .line 98
+-    invoke-static {p0, v0}, Lcom/smartisan/reader/utils/g;->a(Landroid/app/Activity;I)Z
+-
+-    move-result v0
+-
+-    if-nez v0, :cond_0
+-
+-    const-wide/16 v0, 0xc8
+-
+-    .line 99
+-    invoke-virtual {p0, v0, v1}, Lcom/smartisan/reader/activities/MainActivity_;->a(J)V
+-
+-    .line 101
+-    :cond_0
+-    sget-boolean v0, Lcom/smartisan/reader/activities/MainActivity_;->g:Z
+-
+-    if-nez v0, :cond_1
+-
+-    .line 103
+-    invoke-static {}, Lcom/smartisan/reader/c/b;->getInstance()Lcom/smartisan/reader/c/b;
++    .locals 0
+ 
+-    move-result-object v0
+-
+-    invoke-static {}, Lcom/smartisan/reader/ReaderApplication;->getContext()Lcom/smartisan/reader/ReaderApplication;
+-
+-    move-result-object v1
+-
+-    invoke-virtual {v0, v1}, Lcom/smartisan/reader/c/b;->a(Landroid/content/Context;)V
+-
+-    const/4 v0, 0x1
+-
+-    .line 104
+-    sput-boolean v0, Lcom/smartisan/reader/activities/MainActivity_;->g:Z
+-
+-    .line 106
+-    :cond_1
+     invoke-super {p0}, Lcom/smartisan/reader/activities/ComponentActivity;->b()V
+ 
+-    .line 107
+-    invoke-static {}, Lcom/smartisan/reader/utils/ac;->getInstance()Lcom/smartisan/reader/utils/ac;
+-
+-    move-result-object v0
+-
+-    invoke-virtual {v0}, Lcom/smartisan/reader/utils/ac;->b()V
+-
+-    goto :goto_0
+-
+-    .line 109
+-    :cond_2
+-    invoke-direct {p0}, Lcom/smartisan/reader/activities/MainActivity_;->e()V
+-
+-    :goto_0
+     return-void
+ .end method
+ 
+--- a/smali/com/smartisan/reader/fragments/AccountSettingFragment.smali
++++ b/smali/com/smartisan/reader/fragments/AccountSettingFragment.smali
+@@ -110,7 +110,7 @@
+ 
+     move-result-object v1
+ 
+-    const-string v2, "com.smartisan.reader.take.pick"
++    const-string v2, "com.bbbbqaq.smartisan.reader.fileprovider"
+ 
+     invoke-static {v1, v2, p1}, Landroid/support/v4/content/FileProvider;->getUriForFile(Landroid/content/Context;Ljava/lang/String;Ljava/io/File;)Landroid/net/Uri;
+ 
+@@ -1354,7 +1354,7 @@
+ 
+     move-result-object p1
+ 
+-    const-string p2, "com.smartisan.reader.take.pick"
++    const-string p2, "com.bbbbqaq.smartisan.reader.fileprovider"
+ 
+     iget-object p3, p0, Lcom/smartisan/reader/fragments/AccountSettingFragment;->j:Ljava/io/File;
+ 
+--- a/smali/com/smartisan/reader/fragments/a.smali
++++ b/smali/com/smartisan/reader/fragments/a.smali
+@@ -257,16 +257,10 @@
+ 
+     .line 162
+     invoke-virtual {p0}, Lcom/smartisan/reader/fragments/a;->getActivity()Landroid/support/v4/app/FragmentActivity;
+-
+-    move-result-object p1
+-
+-    invoke-virtual {p1}, Landroid/support/v4/app/FragmentActivity;->getWindow()Landroid/view/Window;
+ 
+     move-result-object p1
+ 
+-    const v0, 0x7f05003a
+-
+-    invoke-virtual {p1, v0}, Landroid/view/Window;->setBackgroundDrawableResource(I)V
++    invoke-static {p1}, Lcom/smartisan/reader/rss/RssSystemBars;->applyWindowBackground(Landroid/app/Activity;)V
+ 
+     return-void
+ .end method
+--- a/smali/com/smartisan/reader/utils/u.smali
++++ b/smali/com/smartisan/reader/utils/u.smali
+@@ -4,7 +4,7 @@
+ 
+ 
+ # static fields
+-.field private static a:Ljava/lang/String; = "com.smartisan.reader.notification.channel"
++.field private static a:Ljava/lang/String; = "com.bbbbqaq.smartisan.reader.notification.channel"
+ 
+ .field private static b:Lcom/smartisan/reader/utils/u;
+ 
+--- a/smali/com/smartisan/updater/c.smali
++++ b/smali/com/smartisan/updater/c.smali
+@@ -484,7 +484,7 @@
+ 
+     move-result-object p1
+ 
+-    const-string v0, "com.smartisan.reader"
++    const-string v0, "com.bbbbqaq.smartisan.reader"
+ 
+     .line 129
+     invoke-virtual {v0, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+--- a/smali_classes2/smartisan/widget/TitleBar.smali
++++ b/smali_classes2/smartisan/widget/TitleBar.smali
+@@ -702,7 +702,9 @@
+ 
+     if-eqz v0, :cond_0
+ 
+-    const/4 v0, -0x1
++    invoke-static {p0}, Lcom/smartisan/reader/rss/RssColors;->titleBarBg(Landroid/view/View;)I
++
++    move-result v0
+ 
+     .line 85
+     invoke-virtual {p0, v0}, Lsmartisan/widget/TitleBar;->setBackgroundColor(I)V

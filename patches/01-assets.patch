@@ -1,0 +1,324 @@
+--- a/assets/css/app.css
++++ b/assets/css/app.css
+@@ -144,7 +144,9 @@
+ }
+ .rss-wrapper .content img {
+     margin: 0 0 10px 0;
+-    max-width: 100%;
++    max-width: 100% !important;
++    height: auto !important;
++    object-fit: contain;
+ }
+ .rss-wrapper .content div {
+    line-height: 26px;
+@@ -356,4 +358,301 @@
+         width: 740px;
+         margin: 0 auto;
+     }
++}
++
++/*************************************************************************
++ * v4.3: 正文排版规范化
++ * 清理订阅源自带的混乱样式（Word/微信/编辑器导出的空段落、内联字号与颜色、
++ * 居中与两端对齐、嵌套容器重复外边距、超大图片、超宽表格、长链接溢出等），
++ * 统一为锤子阅读风格：统一字号/行高/颜色，段落间距一致，图片与表格不溢出。
++ *************************************************************************/
++.rss-wrapper .content,
++.rss-wrapper .content * {
++    box-sizing: border-box;
++}
++.rss-wrapper .content {
++    font-size: 16px;
++    line-height: 26px;
++    color: #525252;
++    word-wrap: break-word;
++    overflow-wrap: break-word;
++    -webkit-text-size-adjust: 100%;
++}
++.rss-wrapper .content * {
++    max-width: 100% !important;
++    word-wrap: break-word !important;
++    overflow-wrap: break-word !important;
++    -webkit-text-size-adjust: none;
++}
++/* 未语义化的容器：div/section/article 等做透明化处理，不产生额外块级间距 */
++.rss-wrapper .content div,
++.rss-wrapper .content section,
++.rss-wrapper .content article,
++.rss-wrapper .content main,
++.rss-wrapper .content header,
++.rss-wrapper .content footer {
++    margin: 0 !important;
++    padding: 0 !important;
++    background: transparent !important;
++    border: 0 !important;
++    color: inherit !important;
++    font-size: inherit !important;
++    line-height: inherit !important;
++    text-align: inherit !important;
++}
++.rss-wrapper .content section,
++.rss-wrapper .content article,
++.rss-wrapper .content main {
++    margin-top: 12px !important;
++}
++/* 段落：统一间距与对齐，清除内联颜色/字号/背景/缩进 */
++.rss-wrapper .content p {
++    margin: 14px 0 !important;
++    padding: 0 !important;
++    color: #525252 !important;
++    font-size: 16px !important;
++    font-weight: normal !important;
++    line-height: 26px !important;
++    letter-spacing: normal !important;
++    text-align: left !important;
++    text-indent: 0 !important;
++    background: transparent !important;
++    border: 0 !important;
++}
++.rss-wrapper .content p:first-child,
++.rss-wrapper .content div:first-child {
++    margin-top: 0 !important;
++}
++.rss-wrapper .content p:empty {
++    display: none !important;
++}
++/* 标题 */
++.rss-wrapper .content h2,
++.rss-wrapper .content h3,
++.rss-wrapper .content h4,
++.rss-wrapper .content h5,
++.rss-wrapper .content h6 {
++    margin: 22px 0 10px !important;
++    padding: 0 !important;
++    color: #343434 !important;
++    font-weight: bold !important;
++    line-height: 1.45 !important;
++    text-align: left !important;
+ }
++.rss-wrapper .content h2 { font-size: 19px !important; }
++.rss-wrapper .content h3 { font-size: 17px !important; }
++.rss-wrapper .content h4,
++.rss-wrapper .content h5,
++.rss-wrapper .content h6 { font-size: 16px !important; }
++.rss-wrapper .content h2 + p,
++.rss-wrapper .content h3 + p,
++.rss-wrapper .content h4 + p {
++    margin-top: 6px !important;
++}
++/* 强调 */
++.rss-wrapper .content strong,
++.rss-wrapper .content b {
++    color: #222222 !important;
++    font-weight: bold !important;
++}
++.rss-wrapper .content em,
++.rss-wrapper .content i {
++    font-style: italic !important;
++}
++.rss-wrapper .content u {
++    text-decoration: underline !important;
++}
++.rss-wrapper .content s,
++.rss-wrapper .content del {
++    text-decoration: line-through !important;
++    color: #8c8c8c !important;
++}
++/* 列表：恢复项目符号、统一缩进 */
++.rss-wrapper .content ul,
++.rss-wrapper .content ol {
++    margin: 12px 0 !important;
++    padding-left: 1.4em !important;
++    color: #525252 !important;
++    font-size: 16px !important;
++    line-height: 26px !important;
++}
++.rss-wrapper .content ul { list-style: disc outside !important; }
++.rss-wrapper .content ol { list-style: decimal outside !important; }
++.rss-wrapper .content li {
++    margin: 6px 0 !important;
++    padding: 0 !important;
++    color: #525252 !important;
++    font-size: 16px !important;
++    line-height: 26px !important;
++    text-align: left !important;
++    background: transparent !important;
++}
++.rss-wrapper .content li p {
++    margin: 6px 0 !important;
++}
++.rss-wrapper .content li > ul,
++.rss-wrapper .content li > ol {
++    margin: 6px 0 !important;
++}
++/* 引用 */
++.rss-wrapper .content blockquote {
++    margin: 14px 0 !important;
++    padding: 10px 14px !important;
++    border-left: 3px solid #d8d8d8 !important;
++    background: #f7f7f7 !important;
++    color: #6b6b6b !important;
++    font-size: 15px !important;
++    line-height: 24px !important;
++    text-align: left !important;
++}
++.rss-wrapper .content blockquote p {
++    margin: 6px 0 !important;
++    color: #6b6b6b !important;
++    font-size: 15px !important;
++    line-height: 24px !important;
++}
++/* 代码 */
++.rss-wrapper .content pre,
++.rss-wrapper .content code,
++.rss-wrapper .content kbd,
++.rss-wrapper .content samp {
++    font-family: "Menlo", "Consolas", monospace !important;
++    font-size: 13.5px !important;
++    line-height: 22px !important;
++    background: #f5f5f5 !important;
++    color: #3a3a3a !important;
++    border-radius: 4px !important;
++}
++.rss-wrapper .content pre {
++    display: block !important;
++    margin: 14px 0 !important;
++    padding: 10px 12px !important;
++    white-space: pre-wrap !important;
++    word-wrap: break-word !important;
++    overflow-x: auto !important;
++}
++.rss-wrapper .content code {
++    padding: 1px 4px !important;
++}
++.rss-wrapper .content pre code {
++    padding: 0 !important;
++    background: transparent !important;
++}
++/* 分隔线 */
++.rss-wrapper .content hr {
++    height: 1px !important;
++    margin: 20px 0 !important;
++    padding: 0 !important;
++    border: 0 !important;
++    background: #e5e5e5 !important;
++}
++/* 图片：居中、等比、不溢出，占位色柔和 */
++.rss-wrapper .content img {
++    display: block !important;
++    margin: 14px auto !important;
++    padding: 0 !important;
++    max-width: 100% !important;
++    height: auto !important;
++    border: 0 !important;
++    border-radius: 3px !important;
++    object-fit: contain !important;
++    background: transparent !important;
++    box-shadow: none !important;
++}
++.rss-wrapper .content a img {
++    display: inline-block !important;
++    margin: 0 !important;
++}
++/* 表格：自适应宽度、列均分、可换行、去掉杂乱边框与内联宽度 */
++.rss-wrapper .content table {
++    display: block !important;
++    width: 100% !important;
++    max-width: 100% !important;
++    margin: 14px 0 !important;
++    padding: 0 !important;
++    border: 0 !important;
++    border-collapse: collapse !important;
++    border-spacing: 0 !important;
++    overflow-x: auto !important;
++    font-size: 14px !important;
++    line-height: 22px !important;
++    word-break: break-word !important;
++    overflow-wrap: anywhere !important;
++}
++.rss-wrapper .content thead,
++.rss-wrapper .content tbody,
++.rss-wrapper .content tr {
++    display: table !important;
++    width: 100% !important;
++    table-layout: fixed !important;
++    border: 0 !important;
++    background: transparent !important;
++}
++.rss-wrapper .content th,
++.rss-wrapper .content td {
++    padding: 7px 9px !important;
++    border: 1px solid #e2e2e2 !important;
++    background: transparent !important;
++    color: #525252 !important;
++    font-size: 14px !important;
++    line-height: 22px !important;
++    text-align: left !important;
++    vertical-align: top !important;
++    word-break: break-word !important;
++    overflow-wrap: anywhere !important;
++    height: auto !important;
++}
++.rss-wrapper .content th {
++    background: #f7f7f7 !important;
++    color: #343434 !important;
++    font-weight: bold !important;
++}
++/* 链接：可换行，去掉下划线以贴近锤子阅读风格 */
++.rss-wrapper .content a {
++    color: #4c75da !important;
++    text-decoration: none !important;
++    /* v5.1: never split an English word mid-word; only break as a last resort for long URLs */
++    word-break: normal !important;
++    overflow-wrap: break-word !important;
++    word-wrap: break-word !important;
++}
++.rss-wrapper .content a:active {
++    opacity: 0.7;
++}
++/* 内联 span/font 等：清除颜色、背景、字号 */
++.rss-wrapper .content span,
++.rss-wrapper .content font,
++.rss-wrapper .content label,
++.rss-wrapper .content small,
++.rss-wrapper .content big {
++    color: inherit !important;
++    background: transparent !important;
++    font-size: inherit !important;
++    font-family: inherit !important;
++}
++.rss-wrapper .content figure {
++    margin: 14px 0 !important;
++    padding: 0 !important;
++    text-align: center !important;
++}
++.rss-wrapper .content figcaption {
++    margin: 6px 0 0 !important;
++    color: #999999 !important;
++    font-size: 12.5px !important;
++    line-height: 20px !important;
++    text-align: center !important;
++}
++.rss-wrapper .content iframe,
++.rss-wrapper .content video,
++.rss-wrapper .content embed,
++.rss-wrapper .content object {
++    display: block !important;
++    margin: 14px auto !important;
++    max-width: 100% !important;
++    height: auto !important;
++}
++/* 夜间模式：同步覆盖上面新增的规范化规则 */
++html body.night-rss .rss-wrapper .content,
++body.night-rss .rss-wrapper .content {
++    color: #b8b8b8 !important;
++}
+--- a/res/drawable/selector_category_btn.xml
++++ b/res/drawable/selector_category_btn.xml
+@@ -2,4 +2,6 @@
+ <selector
+   xmlns:android="http://schemas.android.com/apk/res/android">
+     <item android:state_checked="true" android:state_pressed="false" android:drawable="@drawable/explore_category_btn_selected" />
++    <item android:state_pressed="true" android:drawable="@drawable/explore_category_btn_press" />
++    <item android:drawable="@android:color/transparent" />
+ </selector>

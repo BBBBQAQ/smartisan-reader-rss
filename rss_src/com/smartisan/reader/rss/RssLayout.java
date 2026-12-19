@@ -1,0 +1,2444 @@
+package com.smartisan.reader.rss;
+
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Attribute;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+import org.jsoup.nodes.Node;
+import org.jsoup.nodes.TextNode;
+import org.jsoup.select.Elements;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+/**
+ * v4.7: article layout engine (minimal edition).
+ *
+ * The reader only keeps three things from the original feed HTML:
+ * 1) the title (centered, rendered by RssArticleActivity),
+ * 2) the author (centered, rendered by RssArticleActivity),
+ * 3) the body text and its images (cleaned of noise and placeholders).
+ *
+ * The per-feed plan is produced only by the deterministic rule analysis
+ * ({@link #analyzeRule}): it describes which cleanup masks apply plus a few typography
+ * hints. Old stored plans stay readable: unknown fields are ignored, and legacy plans
+ * written by the removed AI layer (source != "rule") fall back to the default plan.
+ */
+public final class RssLayout {
+
+    public static final int VER = 2;
+
+    /** v5.0: 10 recognised content types. They only steer typography and protection, never rewrite text. */
+    public static final String[] CONTENT_TYPES = {
+            "news", "article", "review", "tutorial", "interview", "gallery", "video", "podcast", "mixed", "unknown"
+    };
+    public static final String[] CONTENT_TYPE_LABELS = {
+            "新闻资讯", "普通文章", "产品评测", "教程指南", "访谈", "图集", "视频", "播客/音频", "混合内容", "未知"
+    };
+
+    // Legacy style names are still parsed/serialised by Plan for compatibility with stored
+    // plans and the regression tests, but v5.3 only renders the unified rule typography.
+    public static final String[] HEADING_STYLES = {"standard", "accent", "serif"};
+    public static final String[] QUOTE_STYLES = {"bar", "soft", "plain"};
+    public static final String[] IMAGE_STYLES = {"full", "rounded", "border"};
+    public static final String[] TABLE_STYLES = {"line", "striped", "minimal"};
+    public static final String[] DIVIDER_STYLES = {"line", "dots", "space"};
+
+    // cleanup mask bits
+    public static final int M_NONE = 0;
+    public static final int M_DUPLICATE_TITLE = 1;
+    public static final int M_FIRST_PARAGRAPH = 1 << 1;
+    public static final int M_FIRST_IMAGE = 1 << 2;
+    public static final int M_LAST_IMAGE = 1 << 3;
+    public static final int M_RELATED = 1 << 4;
+    public static final int M_PROMO = 1 << 5;
+    public static final int M_AUTHOR_CARD = 1 << 6;
+    public static final int M_NAV = 1 << 7;
+    public static final int M_TAGS = 1 << 8;
+    public static final int M_EMPTY = 1 << 9;
+    public static final int M_HR = 1 << 10;
+    public static final int M_LINKS = 1 << 11;
+    /** v4.7: drop embedded-media placeholders such as "&lt;内嵌内容，请前往机核查看&gt;". */
+    public static final int M_PLACEHOLDER = 1 << 12;
+    /** v4.7: unwrap trailing "<a>查看全文</a>" / "阅读原文" links left in feed excerpts. */
+    public static final int M_READMORE = 1 << 13;
+
+    /** Always-on cleanup: obviously non-content blocks (byline lines are only dropped when they match the strict meta pattern). */
+    public static final int M_DEFAULT = M_DUPLICATE_TITLE | M_FIRST_PARAGRAPH | M_RELATED | M_PROMO
+            | M_AUTHOR_CARD | M_NAV | M_TAGS | M_EMPTY | M_PLACEHOLDER | M_READMORE;
+    /** A per-feed (or default) layout plan. */
+    public static final class Plan {
+        public int ver = VER;
+        public int fontSize = 1;
+        public int density = 1;
+        public String headingStyle = "standard";
+        public String quoteStyle = "bar";
+        public String imageStyle = "rounded";
+        public String tableStyle = "line";
+        public String dividerStyle = "line";
+        /** -1 means "use the built-in default mask". */
+        public int mask = -1;
+        public String intro = "";
+        /** always "rule"; only rule-based plans are produced since v5.1. */
+        public String source = "rule";
+        public long created;
+        public long analyzedAt;
+        public String contentType = "unknown";
+    }
+
+    private RssLayout() {
+    }
+
+    public static Plan defaultPlan() {
+        Plan p = new Plan();
+        p.mask = -1;
+        p.source = "rule";
+        p.contentType = "unknown";
+        p.analyzedAt = System.currentTimeMillis();
+        return p;
+    }
+
+    public static String contentTypeLabel(String type) {
+        String t = type == null ? "unknown" : type;
+        for (int i = 0; i < CONTENT_TYPES.length; i++) {
+            if (CONTENT_TYPES[i].equals(t)) return CONTENT_TYPE_LABELS[i];
+        }
+        return CONTENT_TYPE_LABELS[CONTENT_TYPE_LABELS.length - 1];
+    }
+
+    public static int clamp(int v, int lo, int hi) {
+        return v < lo ? lo : (v > hi ? hi : v);
+    }
+
+    private static String clip(String s, int max) {
+        if (s == null) return "";
+        s = s.trim();
+        return s.length() > max ? s.substring(0, max) : s;
+    }
+
+    private static String pick(String v, String[] allowed, String def) {
+        if (v != null) {
+            String s = v.trim().toLowerCase(Locale.US);
+            for (String a : allowed) {
+                if (a.equals(s)) return a;
+            }
+        }
+        return def;
+    }
+
+    // ------------------------------------------------------------------ plan JSON
+
+    /**
+     * v6.0: true when the stored JSON is a rule-based plan. Legacy AI-era plans (no source or
+     * source other than "rule") return false so callers can drop them from storage / UI.
+     */
+    public static boolean isRulePlan(String json) {
+        if (json == null) return false;
+        String s = json.trim();
+        int a = s.indexOf('{');
+        int b = s.lastIndexOf('}');
+        if (a < 0 || b <= a) return false;
+        try {
+            JSONObject o = new JSONObject(s.substring(a, b + 1));
+            return "rule".equalsIgnoreCase(o.optString("source", ""));
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    public static Plan parsePlan(String json) {
+        if (json == null) return null;
+        String s = json.trim();
+        if (s.length() == 0) return null;
+        int a = s.indexOf('{');
+        int b = s.lastIndexOf('}');
+        if (a < 0 || b <= a) return null;
+        s = s.substring(a, b + 1);
+        try {
+            JSONObject o = new JSONObject(s);
+            // v5.1: plans written by the removed AI layer (or raw AI output without a source)
+            // are ignored as a whole; only rule plans ("source":"rule") are honoured.
+            if (!"rule".equalsIgnoreCase(o.optString("source", ""))) {
+                return defaultPlan();
+            }
+            Plan p = new Plan();
+            p.ver = VER;
+            p.fontSize = clamp(o.optInt("fontSize", 1), 0, 3);
+            p.density = clamp(o.optInt("density", 1), 0, 2);
+            p.headingStyle = pick(o.optString("headingStyle", "standard"), HEADING_STYLES, "standard");
+            p.quoteStyle = pick(o.optString("quoteStyle", "bar"), QUOTE_STYLES, "bar");
+            p.imageStyle = pick(o.optString("imageStyle", "rounded"), IMAGE_STYLES, "rounded");
+            p.tableStyle = pick(o.optString("tableStyle", "line"), TABLE_STYLES, "line");
+            p.dividerStyle = pick(o.optString("dividerStyle", "line"), DIVIDER_STYLES, "line");
+            p.mask = -1;
+            // v5.0 fields (rules / keep / remove / confidence / model ...) are ignored on read
+            JSONObject c = o.optJSONObject("cleanup");
+            if (c != null) {
+                int m = 0;
+                if (c.optBoolean("duplicateTitle", true)) m |= M_DUPLICATE_TITLE;
+                if (c.optBoolean("firstParagraph", false)) m |= M_FIRST_PARAGRAPH;
+                if (c.optBoolean("firstImage", false)) m |= M_FIRST_IMAGE;
+                if (c.optBoolean("lastImage", false)) m |= M_LAST_IMAGE;
+                if (c.optBoolean("related", true)) m |= M_RELATED;
+                if (c.optBoolean("promo", true)) m |= M_PROMO;
+                if (c.optBoolean("authorCard", true)) m |= M_AUTHOR_CARD;
+                if (c.optBoolean("nav", true)) m |= M_NAV;
+                if (c.optBoolean("tags", true)) m |= M_TAGS;
+                if (c.optBoolean("empty", true)) m |= M_EMPTY;
+                if (c.optBoolean("hr", false)) m |= M_HR;
+                if (c.optBoolean("links", false)) m |= M_LINKS;
+                if (c.optBoolean("placeholder", true)) m |= M_PLACEHOLDER;
+                if (c.optBoolean("readMore", true)) m |= M_READMORE;
+                p.mask = m;
+            }
+            p.intro = clip(o.optString("intro", ""), 80);
+            p.source = "rule";
+            p.created = System.currentTimeMillis();
+            p.analyzedAt = o.optLong("analyzedAt", 0L);
+            p.contentType = pick(o.optString("contentType", "unknown"), CONTENT_TYPES, "unknown");
+            if (p.analyzedAt <= 0) p.analyzedAt = p.created;
+            return p;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    public static String toJson(Plan p) {
+        if (p == null) return "";
+        try {
+            JSONObject o = new JSONObject();
+            o.put("ver", VER);
+            o.put("fontSize", clamp(p.fontSize, 0, 3));
+            o.put("density", clamp(p.density, 0, 2));
+            o.put("headingStyle", pick(p.headingStyle, HEADING_STYLES, "standard"));
+            o.put("quoteStyle", pick(p.quoteStyle, QUOTE_STYLES, "bar"));
+            o.put("imageStyle", pick(p.imageStyle, IMAGE_STYLES, "rounded"));
+            o.put("tableStyle", pick(p.tableStyle, TABLE_STYLES, "line"));
+            o.put("dividerStyle", pick(p.dividerStyle, DIVIDER_STYLES, "line"));
+            int m = p.mask < 0 ? M_DEFAULT : p.mask;
+            JSONObject c = new JSONObject();
+            c.put("duplicateTitle", (m & M_DUPLICATE_TITLE) != 0);
+            c.put("firstParagraph", (m & M_FIRST_PARAGRAPH) != 0);
+            c.put("firstImage", (m & M_FIRST_IMAGE) != 0);
+            c.put("lastImage", (m & M_LAST_IMAGE) != 0);
+            c.put("related", (m & M_RELATED) != 0);
+            c.put("promo", (m & M_PROMO) != 0);
+            c.put("authorCard", (m & M_AUTHOR_CARD) != 0);
+            c.put("nav", (m & M_NAV) != 0);
+            c.put("tags", (m & M_TAGS) != 0);
+            c.put("empty", (m & M_EMPTY) != 0);
+            c.put("hr", (m & M_HR) != 0);
+            c.put("links", (m & M_LINKS) != 0);
+            c.put("placeholder", (m & M_PLACEHOLDER) != 0);
+            c.put("readMore", (m & M_READMORE) != 0);
+            o.put("cleanup", c);
+            o.put("intro", p.intro == null ? "" : p.intro);
+            o.put("source", "rule");
+            o.put("analyzedAt", p.analyzedAt > 0 ? p.analyzedAt : p.created);
+            o.put("contentType", pick(p.contentType, CONTENT_TYPES, "unknown"));
+            return o.toString();
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    private static String join(List<String> list, String sep) {
+        StringBuilder sb = new StringBuilder();
+        for (String s : list) {
+            if (sb.length() > 0) sb.append(sep);
+            sb.append(s);
+        }
+        return sb.toString();
+    }
+
+    // ------------------------------------------------------------------ cleanup
+
+    private static final Set<String> CANDIDATE_TAGS = new HashSet<String>(Arrays.asList(
+            "div", "section", "p", "ul", "ol", "dl", "aside", "nav", "header", "footer", "figure",
+            "form", "h1", "h2", "h3", "h4", "h5", "h6"));
+
+    private static final Set<String> NAV_TOKENS = new HashSet<String>(Arrays.asList(
+            "nav", "navbar", "navigation", "nav-links", "menu", "menubar", "breadcrumb", "breadcrumbs",
+            "pagination", "pager", "paging", "page-nav", "post-nav", "share", "share-box", "sharebar",
+            "share-buttons", "social", "social-share", "toolbar", "sidebar", "comment", "comments",
+            "comment-list", "disqus", "subscribe", "follow", "site-header", "site-footer", "topbar",
+            "bottombar", "footer-nav", "site-nav", "top-nav", "entry-nav", "post-navigation"));
+
+    private static final Set<String> RELATED_TOKENS = new HashSet<String>(Arrays.asList(
+            "related", "related-posts", "related-articles", "related-posts-list", "recommend",
+            "recommendations", "recommend-list", "more-articles", "read-more", "yarpp-related",
+            "crp_related", "related-content", "you-may-also-like"));
+
+    private static final Set<String> PROMO_TOKENS = new HashSet<String>(Arrays.asList(
+            "promo", "promotion", "advert", "advertisement", "ads", "ad", "sponsor", "sponsored",
+            "share", "share-box", "sharebar", "qrcode", "qr-code", "qr_code", "reward", "donate",
+            "follow", "subscribe", "newsletter", "copyright", "statement", "disclaimer", "banner"));
+
+    private static final Set<String> AUTHOR_TOKENS = new HashSet<String>(Arrays.asList(
+            "author", "author-box", "author-card", "author-info", "author-bio", "bio", "profile",
+            "vcard", "about-author", "writer", "byline", "post-author"));
+
+    private static final Set<String> TAG_TOKENS = new HashSet<String>(Arrays.asList(
+            "tags", "tag-list", "post-tags", "entry-tags", "article-tags", "tagcloud", "keywords",
+            "categories", "cat-links", "post-categories", "tag-links"));
+
+    private static final Pattern RELATED_RE = Pattern.compile(
+            "(相关阅读|相关文章|相关推荐|延伸阅读|推荐阅读|猜你喜欢|热门文章|热门推荐|往期回顾|往期精选|更多精彩"
+                    + "|你可能还喜欢|精彩推荐|阅读推荐|好文推荐|related\\s*(posts?|articles?|reading|stories)"
+                    + "|you\\s+may\\s+also\\s+like|recommended|more\\s+from|see\\s+also)",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    private static final Pattern PROMO_RE = Pattern.compile(
+            "(扫码|扫一扫|长按识别|长按二维码|识别二维码|关注我们|关注公众号|微信公众号|微信搜索|微信扫一扫"
+                    + "|点击上方|点击下方|点击蓝字|点击关注|点个?赞|点赞|在看|分享到|转发到|转发给|朋友圈"
+                    + "|版权声明|版权归|本文为.{0,12}原创|转载请联系|未经授权|侵删|免责声明|广告合作|商务合作"
+                    + "|投稿邮箱|加入我们|关注作者|订阅我们|星标|置顶公众号|subscribe|follow\\s+us|newsletter"
+                    + "|sponsored|advertisement)",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    /** v4.7: trailing promo lines used by several Chinese sites ("关注少数派小红书…", "简单、好用…为你呈现"). */
+    private static final Pattern PROMO_TAIL_RE = Pattern.compile(
+            "^(>|&gt;)?\\s*(关注.{0,12}(小红书|公众号|微博|视频号|抖音|B站|Twitter|X|Telegram|YouTube)"
+                    + "|.{0,20}为你呈现|.{0,12}专注的写作软件|本文责编|责编\\s*[:：]|本文作者|本文首发于|首发于|版权归.{0,12}所有)",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    private static final Pattern PROMO_HEAD_RE = Pattern.compile(
+            "^(版权声明|免责声明|声明|转载|本文为|本文首发|本文来自|本文系|原创声明|特别声明|投稿|商务合作|广告|赞助|题图|封面图)",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    /** v4.7: editorial boilerplate placed before the body by platforms such as Matrix (少数派). */
+    private static final Pattern PROMO_LEAD_RE = Pattern.compile(
+            "^(Matrix\\s*首页推荐|Matrix\\s*是少数派的写作社区|Matrix\\s*周报|文章代表作者个人观点|本文代表作者个人观点|仅对标题和排版略作修改)",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    /** v5.0: platform intro boilerplate that starts mid-sentence in excerpt feeds (e.g. "除了首页时间流…Matrix周报…"). */
+    private static final Pattern PROMO_LEAD_ANY_RE = Pattern.compile(
+            "(Matrix\\s*首页推荐|Matrix\\s*是少数派的写作社区|Matrix\\s*社区|Matrix\\s*周报|仅对标题和排版略作修改)",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    private static final Pattern AUTHOR_CARD_RE = Pattern.compile(
+            "(作者简介|关于作者|作者介绍|本文作者|作者系|作者现居|作者是.{0,10}(独立|资深|自由|专栏|记者|编辑))",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    private static final Pattern TAG_RE = Pattern.compile(
+            "^(标签|tags?|分类|归档|keywords|关键词)\\s*[:：]",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    private static final Pattern META_RE = Pattern.compile(
+            "^(文|作者|撰文|来源|编辑|责编|编译|校对|审核|排版|制图|图片|题图|封面|记者|实习生|通讯员|原文|原标题"
+                    + "|首发|发表于|本文|版权|声明|出品|监制|策划|统筹|撰文|采访|口述|整理)\\s*[|｜:：/／\\s]",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    private static final Pattern JUNK_IMG_RE = Pattern.compile(
+            "(qrcode|qr[_-]?code|erweima|二维码|扫码|smiley|emoji|emoticon|avatar|headimg|logo|banner|advert"
+                    + "|sponsor|promo|/ads?/|_ad[._-]|/share[_-]|share[_-]|follow|weixin|wechat|wx[_-]"
+                    + "|blank\\.gif|spacer\\.gif|pixel\\.gif|1x1\\.|img-placeholder|placeholder\\.(png|gif|jpg|svg)"
+                    + "|/ui/logo/|icon-?\\d{1,3}\\.(png|gif)|author_profile|author-avatar|profile_image)",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    /** v5.1: alt text is a content description — only unambiguous decoration words are junk there. */
+    private static final Pattern ALT_JUNK_RE = Pattern.compile(
+            "(qrcode|qr\\s*code|erweima|二维码|扫码|avatar|头像|emoji|表情|spacer|tracking\\s*pixel)",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    /** v4.7: tiny thumbnail crops served by image CDNs (avatars, icons). */
+    private static final Pattern TINY_IMG_RE = Pattern.compile(
+            "(/!\\d{1,2}x\\d{1,2}r?/|/w/\\d{1,2}/|/h_\\d{1,2},|[,/]w_\\d{1,2}(,|/)|[,/]h_\\d{1,2}(,|/)|[?&]w=\\d{1,2}([&,]|$))",
+            Pattern.CASE_INSENSITIVE);
+
+    /** v5.1: English byline ("By Lawrence Bonk", "by Emma Roth"). Name words start with a capital letter. */
+    private static final Pattern EN_BYLINE_RE = Pattern.compile(
+            "^\\s*(?:[Bb]y|[Ww]ritten\\s+[Bb]y|[Pp]osted\\s+[Bb]y|[Ww]ords\\s+[Bb]y)\\s+[A-Z][\\p{L}.'\\-]+(?:\\s+[A-Z][\\p{L}.'\\-]+){1,3}\\b");
+
+    /** v5.1: English date stamps ("Dec. 16, 2026", "Nov 24, 2026", "16 December 2026"). */
+    private static final Pattern EN_DATE_RE = Pattern.compile(
+            "\\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\\.?\\s+\\d{1,2}(?:,)?\\s+\\d{4}\\b"
+                    + "|\\b\\d{1,2}\\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\\.?,?\\s+\\d{4}\\b");
+
+    /** v5.1: English clock stamps ("12:10 pm EST", "4:09 PM UTC"). */
+    private static final Pattern EN_TIME_RE = Pattern.compile(
+            "\\b\\d{1,2}:\\d{2}(?:\\s*[aApP]\\.?[mM]\\.?)?(?:\\s*(?:EST|EDT|PST|PDT|CST|CDT|MST|MDT|UTC|GMT|BST|CET|CEST))?\\b");
+
+    /** v5.1: English author bio ("is a news writer who covers ..."). */
+    private static final Pattern EN_BIO_RE = Pattern.compile(
+            "\\b(?:is|was)\\s+(?:a|an|the)?\\s*(?:(?:senior|staff|news|tech|features?|opinion|freelance|contributing|associate|deputy|chief|award-winning)\\s+)?"
+                    + "(?:writer|reporter|editor|journalist|correspondent|columnist|contributor|producer)\\b",
+            Pattern.CASE_INSENSITIVE);
+
+    /** v5.1: anchored bio card: "Emma Roth is a news writer who covers ..." (name first, so prose is not hit). */
+    private static final Pattern EN_BIO_CARD_RE = Pattern.compile(
+            "^[A-Z][\\p{L}.'\\-]+(?:\\s+[A-Z][\\p{L}.'\\-]+){1,2}\\s+(?:is|was)\\s+(?:a|an|the)?\\s*"
+                    + "(?:(?:senior|staff|news|tech|features?|opinion|freelance|contributing|associate|deputy|chief|award-winning)\\s+)?"
+                    + "(?:writer|reporter|editor|journalist|correspondent|columnist|contributor|producer)\\b");
+
+    /** v5.1: class/id tokens of standalone byline / timestamp / meta elements. */
+    private static final Set<String> META_TOKENS = new HashSet<String>(Arrays.asList(
+            "byline", "byline-timestamp", "byline-author", "byline-by", "timestamp", "dateline",
+            "publish-time", "publish-date", "pub-date", "post-date", "post-meta", "entry-meta",
+            "article-meta", "article-date", "post-timestamp", "article-timestamp", "meta-date", "meta-time"));
+
+    private static final Pattern SYMBOL_ONLY_RE = Pattern.compile("^[\\s·•\\-—_|｜~～*※#◆◇■□▲△▼▽★☆·]+$");
+
+    private static final Pattern NAV_LINE_RE = Pattern.compile(
+            "^(上一篇|下一篇|返回首页|返回列表|返回顶部|回到顶部|返回文章列表|上一篇\\s*[:：]|下一篇\\s*[:：])");
+
+    /** v4.7: embedded-media / "view on site" placeholders left in feed bodies. */
+    private static final Pattern PLACEHOLDER_RE = Pattern.compile(
+            "^(<|&lt;|＜)?\\s*(内嵌内容|嵌入内容|此处.{0,8}(内容|视频|音频)|视频加载中|无法显示.{0,8}|请前往.{0,12}查看|请点击.{0,8}查看|点击查看原图|查看大图)",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    private static String norm(String s) {
+        if (s == null) return "";
+        StringBuilder sb = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '\u00a0' || c == '\u3000' || c == '\ufeff' || c == '\u200b') continue;
+            if (Character.isWhitespace(c)) continue;
+            sb.append(Character.toLowerCase(c));
+        }
+        return sb.toString();
+    }
+
+    private static boolean attached(Element el, Element body) {
+        Element p = el;
+        int guard = 0;
+        while (p != null && guard++ < 200) {
+            if (p == body) return true;
+            p = p.parent();
+        }
+        return false;
+    }
+
+    private static Set<String> tokens(Element el) {
+        Set<String> out = new HashSet<String>();
+        String cls = el.attr("class");
+        if (cls != null && cls.length() > 0) {
+            for (String t : cls.trim().split("\\s+")) {
+                if (t.length() > 0) out.add(t.toLowerCase(Locale.US));
+            }
+        }
+        String id = el.attr("id");
+        if (id != null && id.trim().length() > 0) out.add(id.trim().toLowerCase(Locale.US));
+        return out;
+    }
+
+    private static boolean hasToken(Set<String> toks, Set<String> set) {
+        for (String t : toks) {
+            if (set.contains(t)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * v5.1: compound class tokens ("byline-text-wrap", "duet--article--article-byline",
+     * "byline-timestamp") match a known keyword only as a whole dash/underscore segment.
+     * Tokens naming layout containers (content/body/entry/main/...) are never split so an
+     * article wrapper such as "author-content" cannot be mistaken for an author card.
+     */
+    private static boolean hasSegmentToken(Set<String> toks, Set<String> set) {
+        for (String t : toks) {
+            if (set.contains(t)) return true;
+            if (t.indexOf('-') < 0 && t.indexOf('_') < 0) continue;
+            String[] parts = t.split("[-_]+");
+            boolean blocked = false;
+            for (String part : parts) {
+                if (part.equals("content") || part.equals("body") || part.equals("entry")
+                        || part.equals("main") || part.equals("page") || part.equals("layout")
+                        || part.equals("grid") || part.equals("list")) {
+                    blocked = true;
+                    break;
+                }
+            }
+            if (blocked) continue;
+            for (String part : parts) {
+                if (part.length() >= 3 && set.contains(part)) return true;
+            }
+        }
+        return false;
+    }
+
+
+    private static double linkRatio(Element el) {
+        int total = el.text().replace('\u00a0', ' ').trim().length();
+        if (total <= 0) return 0;
+        int link = 0;
+        for (Element a : el.select("a")) {
+            link += a.text().replace('\u00a0', ' ').trim().length();
+        }
+        return Math.min(1.0, (double) link / total);
+    }
+
+    private static boolean isHeadingLike(Element el) {
+        String tag = el.tagName().toLowerCase(Locale.US);
+        if (tag.length() == 2 && tag.charAt(0) == 'h' && tag.charAt(1) >= '1' && tag.charAt(1) <= '6') return true;
+        if (tag.equals("strong") || tag.equals("b") || tag.equals("p") || tag.equals("div")) {
+            // no block children
+            for (Element c : el.children()) {
+                if (isBlockTag(c.tagName().toLowerCase(Locale.US))) return false;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private static boolean isBlockTag(String tag) {
+        return tag.equals("div") || tag.equals("p") || tag.equals("table") || tag.equals("ul") || tag.equals("ol")
+                || tag.equals("blockquote") || tag.equals("pre") || tag.equals("h1") || tag.equals("h2")
+                || tag.equals("h3") || tag.equals("h4") || tag.equals("h5") || tag.equals("h6")
+                || tag.equals("section") || tag.equals("article") || tag.equals("figure") || tag.equals("hr")
+                || tag.equals("video") || tag.equals("iframe");
+    }
+
+    private static boolean isJunkImage(Element img) {
+        String src = img.attr("src");
+        // v5.1: strong signals live in the URL / class / id; alt text is a content description
+        // ("A blue Photoshop app logo.") and must never be enough on its own to drop a photo.
+        String strong = src + " " + img.attr("class") + " " + img.attr("id");
+        if (JUNK_IMG_RE.matcher(strong).find()) return true;
+        if (ALT_JUNK_RE.matcher(img.attr("alt")).find()) return true;
+        if (TINY_IMG_RE.matcher(src).find()) return true;
+        String w = img.attr("width").trim();
+        String h = img.attr("height").trim();
+        try {
+            if (w.length() > 0 && h.length() > 0) {
+                int iw = Integer.parseInt(w.replaceAll("[^0-9]", ""));
+                int ih = Integer.parseInt(h.replaceAll("[^0-9]", ""));
+                if (iw <= 36 && ih <= 36) return true;
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    /**
+     * v5.0: true when an image is a cover/lead image (banner-like position but still a real
+     * article image). Cover images are protected; only clear ad/QR/avatar junk is removed.
+     * v5.1: the sanitizer strips img class/id, so the wrapper container (lead-image-holder,
+     * gallery-image-holder, entry-image, ...) is checked too.
+     */
+    private static boolean isCoverImage(Element img) {
+        if (img == null) return false;
+        if (hasImageToken(img.attr("class") + " " + img.attr("id"))) return true;
+        Element p = img.parent();
+        int up = 0;
+        while (p != null && up++ < 3) {
+            String tag = p.tagName().toLowerCase(Locale.US);
+            if (tag.equals("body")) break;
+            // only small wrappers count: a whole article container must not turn every image into a cover
+            if (p.select("img").size() <= 2 && p.text().replace('\u00a0', ' ').trim().length() <= 120) {
+                if (hasImageToken(p.attr("class") + " " + p.attr("id"))) return true;
+            }
+            p = p.parent();
+        }
+        return false;
+    }
+
+    private static boolean hasImageToken(String raw) {
+        if (raw == null || raw.length() == 0) return false;
+        String meta = raw.toLowerCase(Locale.US);
+        return meta.contains("cover") || meta.contains("hero") || meta.contains("lead-image")
+                || meta.contains("leadimage") || meta.contains("gallery-image") || meta.contains("entry-image")
+                || meta.contains("feature") || meta.contains("headline") || meta.contains("main-image")
+                || meta.contains("hero-image") || meta.contains("thumb");
+    }
+
+    /** v5.0: a figure/figcaption or a text caption directly below an image is protected. */
+    private static boolean hasCaption(Element el) {
+        if (el == null) return false;
+        if (el.select("figcaption").size() > 0) return true;
+        if (el.hasClass("rss-cap") || el.select(".rss-cap").size() > 0) return true;
+        Element parent = el.parent();
+        if (parent != null && "figure".equals(parent.tagName().toLowerCase(Locale.US))
+                && parent.select("figcaption").size() > 0) return true;
+        // v5.1: credit / caption wrappers next to the image (Engadget credit-image-wrap, Verge caption)
+        Element p = el;
+        int up = 0;
+        while (p != null && up++ < 2) {
+            Element nx = p.nextElementSibling();
+            if (nx != null) {
+                String cls = (nx.attr("class") + " " + nx.attr("id")).toLowerCase(Locale.US);
+                String nt = nx.text().replace('\u00a0', ' ').trim();
+                if (nx.hasClass("rss-cap")) return true;
+                if (nt.length() > 0 && nt.length() <= 200
+                        && (cls.contains("caption") || cls.contains("credit") || cls.contains("figcaption"))) {
+                    return true;
+                }
+            }
+            p = p.parent();
+        }
+        return false;
+    }
+
+    /** v5.0: protected structures that a medium/low-confidence cleanup must never remove. */
+    private static boolean isProtectedContent(Element el) {
+        if (el == null) return true;
+        if (el.hasClass("rss-cap")) return true;
+        if (el.select("table,pre,code,blockquote,video,audio,iframe,figcaption").size() > 0) return true;
+        String t = el.text().replace('\u00a0', ' ').trim();
+        if (t.length() >= 200) return true;
+        int longParas = 0;
+        for (Element p : el.select("p")) {
+            if (p.text().replace('\u00a0', ' ').trim().length() >= 60) longParas++;
+        }
+        return longParas >= 2;
+    }
+
+    /** v5.0: a container looks like a noise block (short text, high link density, no protected child). */
+    private static boolean isNoiseContainer(Element el) {
+        if (el == null) return false;
+        if (isProtectedContent(el)) return false;
+        String t = el.text().replace('\u00a0', ' ').trim();
+        if (t.length() == 0) return true;
+        if (t.length() > 600) return false;
+        int links = el.select("a").size();
+        if (links >= 2 && linkRatio(el) >= 0.5) return true;
+        if (el.select("img").size() > 0 && t.length() <= 120) return true;
+        return t.length() <= 160;
+    }
+
+    private static boolean isNavLike(Element el, String tag, String t, Set<String> toks) {
+        if (tag.equals("nav") || tag.equals("aside")) return !isProtectedContent(el);
+        if (hasToken(toks, NAV_TOKENS)) {
+            return (t.length() <= 400 || el.select("a").size() >= 2) && !isProtectedContent(el);
+        }
+        if (t.length() > 140) return false;
+        int links = el.select("a").size();
+        if (links >= 3 && linkRatio(el) >= 0.55 && t.length() <= 80) return true;
+        if (links >= 2 && linkRatio(el) >= 0.72 && t.length() <= 120) return true;
+        if (links >= 1 && t.length() <= 40 && NAV_LINE_RE.matcher(t).find()) return true;
+        return false;
+    }
+
+    private static boolean isRelated(Element el, String tag, String t, Set<String> toks) {
+        if (hasToken(toks, RELATED_TOKENS)) return t.length() <= 500 && !isProtectedContent(el);
+        if (t.length() > 500) return false;
+        if (RELATED_RE.matcher(t).find()) {
+            int links = el.select("a").size();
+            if (links >= 1) return true;
+            if (t.length() <= 30 && isHeadingLike(el)) return true;
+        }
+        return false;
+    }
+
+    private static boolean isPromo(Element el, String tag, String t, Set<String> toks) {
+        if (hasToken(toks, PROMO_TOKENS)) {
+            // v5.0: copyright/statement/disclaimer containers are low-confidence, not auto-deleted
+            String cls = (el.attr("class") + " " + el.attr("id")).toLowerCase(Locale.US);
+            if (cls.contains("copyright") || cls.contains("statement") || cls.contains("disclaimer")) {
+                return false;
+            }
+            return t.length() <= 400 && !isProtectedContent(el);
+        }
+        if (t.length() == 0) return false;
+        // follow / scan blocks are usually short standalone lines; keep long prose intact
+        if (t.length() <= 100 && PROMO_RE.matcher(t).find() && !isProtectedContent(el)) return true;
+        if (t.length() <= 200 && PROMO_HEAD_RE.matcher(t).find() && !isProtectedContent(el)) return true;
+        if (t.length() <= 120 && PROMO_TAIL_RE.matcher(t).find() && !isProtectedContent(el)) return true;
+        if (t.length() <= 60 && el.select("img").size() > 0 && PROMO_RE.matcher(t).find()
+                && !isProtectedContent(el)) return true;
+        return false;
+    }
+
+    private static boolean isAuthorCard(Element el, String t, Set<String> toks) {
+        if (hasSegmentToken(toks, AUTHOR_TOKENS)) {
+            if (t.length() <= 80) return true;
+            if (t.length() <= 320 && el.select("img").size() >= 1) return true;
+            if (t.length() <= 320 && AUTHOR_CARD_RE.matcher(t).find()) return true;
+            if (t.length() <= 400 && EN_BIO_RE.matcher(t).find()) return true;
+        }
+        if (t.length() <= 300 && AUTHOR_CARD_RE.matcher(t).find()
+                && (el.select("img").size() >= 1 || t.contains("简介") || t.contains("介绍"))) {
+            return true;
+        }
+        // short "作者简介：..." / "关于作者：..." paragraph without a container class
+        if (t.length() <= 160 && t.contains("简介") && AUTHOR_CARD_RE.matcher(t).find()) return true;
+        // v5.1: English bio card: "Emma Roth is a news writer who covers ..." (avatar optional)
+        if (t.length() <= 320 && EN_BIO_CARD_RE.matcher(t).find()) return true;
+        return false;
+    }
+
+    /** v5.1: an author card that does not need the DOM noise second check. */
+    private static boolean isStrongAuthorCard(Element el, String t, Set<String> toks) {
+        if (hasSegmentToken(toks, AUTHOR_TOKENS) && t.length() <= 320) return true;
+        if (t.length() <= 320 && EN_BIO_CARD_RE.matcher(t).find()) return true;
+        if (t.length() <= 300 && AUTHOR_CARD_RE.matcher(t).find()) return true;
+        return false;
+    }
+
+    /** v5.1: photo credit lines ("Unsplash/Rubaitul Azad", "Photo: ... via Getty Images"). */
+    private static final Pattern CREDIT_RE = Pattern.compile(
+            "^(?:photo|image|picture|illustration|graphic|credit|source|via)\\s*[:：]\\s*\\S",
+            Pattern.CASE_INSENSITIVE);
+
+    /** v5.1: credit wrapper class / id tokens (Engadget credit-image-wrap, gallery-image-credit). */
+    private static final Set<String> CREDIT_TOKENS = new HashSet<String>(Arrays.asList(
+            "credit", "image-credit", "photo-credit", "gallery-image-credit", "image-caption", "caption",
+            "media-caption", "photo-caption", "image-source", "photo-source"));
+
+    private static boolean isCreditLine(Element el, String t) {
+        if (t.length() == 0 || t.length() > 120) return false;
+        if (el.select("img,table,video,pre,ul,ol,blockquote").size() > 0) return false;
+        // a caption block that wraps <cite> is the photo caption and stays with the image
+        if (el.select("cite").size() > 0) return false;
+        String tag = el.tagName().toLowerCase(Locale.US);
+        if (tag.equals("figcaption") || tag.equals("cite")) return false;
+        // a block sitting directly under a photo inside the same wrapper is the caption
+        Element parent = el.parent();
+        if (parent != null && parent.select("img").size() > 0) return false;
+        if (CREDIT_RE.matcher(t).find()) return true;
+        Set<String> toks = tokens(el);
+        if (hasSegmentToken(toks, CREDIT_TOKENS)) return true;
+        return false;
+    }
+
+    private static boolean isTags(Element el, String t, Set<String> toks) {
+        if (hasToken(toks, TAG_TOKENS)) return t.length() <= 200;
+        if (t.length() > 160) return false;
+        String head = t.length() > 24 ? t.substring(0, 24) : t;
+        return TAG_RE.matcher(head).find();
+    }
+
+    private static boolean isReadMoreLine(Element el, String tag, String t) {
+        if (t.length() == 0 || t.length() > 20) return false;
+        String s = t.replaceAll("[\\s»«›‹→>＞…·.。!！]+", "");
+        if (s.length() == 0 || s.length() > 14) return false;
+        String low = s.toLowerCase(Locale.US);
+        boolean name = low.equals("阅读原文") || low.equals("查看原文") || low.equals("点击查看")
+                || low.equals("点击阅读原文") || low.equals("阅读全文") || low.equals("继续阅读")
+                || low.equals("阅读更多") || low.equals("原文链接") || low.equals("查看全文")
+                || low.equals("readmore") || low.equals("continuereading");
+        if (!name) return false;
+        if ("a".equals(tag)) return true;
+        if (!"p".equals(tag) && !"div".equals(tag) && !"span".equals(tag)) return false;
+        Elements kids = el.children();
+        return kids.size() == 1 && "a".equals(kids.first().tagName().toLowerCase(Locale.US));
+    }
+
+    private static boolean isPlaceholder(Element el, String t) {
+        if (t.length() == 0 || t.length() > 60) return false;
+        if (el.select("img,video,iframe,table,pre").size() > 0) return false;
+        String s = t.replace('\u00a0', ' ').trim();
+        if (!PLACEHOLDER_RE.matcher(s).find()) return false;
+        // a whole block that only holds the placeholder (typically wrapped in <p> inside <figure>)
+        return true;
+    }
+
+    private static boolean isEmptyFiller(Element el, String tag, String t) {
+        if (t.length() == 0) {
+            return el.select("img,table,video,iframe,hr,pre,svg,canvas,audio").size() == 0;
+        }
+        String tight = t.replaceAll("[\\s\u00a0\u3000]+", "");
+        if (tight.length() > 0 && tight.length() <= 3 && SYMBOL_ONLY_RE.matcher(tight).matches()
+                && el.select("img,table,video,iframe,pre,svg,canvas,audio").size() == 0) {
+            return true;
+        }
+        return false;
+    }
+
+    private static boolean isLinkList(Element el, String tag, String t) {
+        if (!tag.equals("ul") && !tag.equals("ol") && !tag.equals("div") && !tag.equals("p")) return false;
+        int links = el.select("a").size();
+        if (links < 2) return false;
+        return t.length() <= 160 && linkRatio(el) >= 0.85;
+    }
+
+    /** v5.3.2: category / tag / breadcrumb style hrefs ("/category/big-tech/", "?cat=5"). */
+    private static final Pattern CRUMB_HREF_RE = Pattern.compile(
+            "/(?:categor(?:y|ies)|tag|tags|topic|topics|section|sections|channel|channels|rubric|archive)(?:/|$|\\?|#)"
+                    + "|(?:^|[?&])(?:cat|category|tag|topic|section)=", Pattern.CASE_INSENSITIVE);
+
+    /**
+     * v5.3.2: a one-link category list left in the body by article extractors
+     * (Engadget: &lt;ul class="breadcrumbs"&gt;&lt;li&gt;&lt;a href="/category/big-tech/"&gt;Big Tech&lt;/a&gt;).
+     * Only a short, link-only ul/ol/dl pointing at a category/tag URL qualifies, so ordinary
+     * single-item lists in the prose are never touched.
+     */
+    private static boolean isCategoryCrumb(Element el, String tag, String t) {
+        if (!tag.equals("ul") && !tag.equals("ol") && !tag.equals("dl")) return false;
+        if (t.length() == 0 || t.length() > 40) return false;
+        if (el.select("img,table,video,iframe,pre,blockquote").size() > 0) return false;
+        Elements links = el.select("a");
+        if (links.size() != 1) return false;
+        if (linkRatio(el) < 0.85) return false;
+        String href = links.first().attr("href");
+        if (href.length() == 0) return false;
+        return CRUMB_HREF_RE.matcher(href).find();
+    }
+
+    private static boolean isDuplicateTitle(Element el, String t, String nt) {
+        if (t.length() < 4 || nt.length() < 4) return false;
+        if (t.equals(nt)) return true;
+        if (nt.length() >= 6 && (t.startsWith(nt) || nt.startsWith(t))) {
+            return Math.abs(t.length() - nt.length()) <= 8;
+        }
+        return false;
+    }
+
+    /**
+     * v5.1: duplicate-title detection that also works for titles nested in a wrapper
+     * (&lt;div class="news-article"&gt;&lt;h1&gt;Title&lt;/h1&gt;&lt;p&gt;subtitle&lt;/p&gt;&lt;/div&gt;).
+     * Returns true when the block itself is the title, or when its leading heading element
+     * is the article title. Only the leading part is examined so a real section heading
+     * further down is never touched.
+     */
+    private static boolean isDuplicateTitleBlock(Element el, String nt) {
+        if (el == null || nt.length() < 4) return false;
+        String t = el.text().replace('\u00a0', ' ').trim();
+        if (isDuplicateTitle(el, norm(t), nt)) return true;
+        // the duplicate title may be nested a few wrappers deep (Verge "standard-lede > div > h1")
+        Element h = findNestedTitleHeading(el, nt);
+        if (h != null) return true;
+        // look at the leading heading-like children (h1..h6, strong, b) of this block
+        Elements heads = el.children();
+        for (int i = 0; i < heads.size() && i < 3; i++) {
+            Element c = heads.get(i);
+            String tag = c.tagName().toLowerCase(Locale.US);
+            if (!isHeadingTag(tag) && !tag.equals("strong") && !tag.equals("b") && !tag.equals("p")) continue;
+            if (c.select("img,table,video,pre,blockquote").size() > 0) continue;
+            String nht = norm(c.text());
+            if (nht.length() < 4 || Math.abs(nht.length() - nt.length()) > 12) continue;
+            if (isDuplicateTitle(c, nht, nt)) return true;
+            // a paragraph that only wraps a <strong>/<b> run equal to the title
+            if (c.select("strong,b").size() > 0) {
+                String nst = norm(c.select("strong,b").first().text());
+                if (nst.length() >= 4 && isDuplicateTitle(c, nst, nt)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isHeadingTag(String tag) {
+        return tag.length() == 2 && tag.charAt(0) == 'h' && tag.charAt(1) >= '1' && tag.charAt(1) <= '6';
+    }
+
+    /** v5.1: first descendant heading (h1..h6) whose text equals the article title. */
+    private static Element findNestedTitleHeading(Element el, String nt) {
+        if (el == null || nt.length() < 4) return null;
+        for (Element h : el.select("h1,h2,h3")) {
+            if (h == el) continue;
+            if (h.select("img,table,video,pre,blockquote").size() > 0) continue;
+            String nht = norm(h.text());
+            if (nht.length() < 4 || Math.abs(nht.length() - nt.length()) > 12) continue;
+            if (isDuplicateTitle(h, nht, nt)) return h;
+        }
+        return null;
+    }
+
+    /**
+     * v5.1: removes the duplicate title heading found inside a top-of-body container and
+     * keeps the rest of the container (subtitle, byline, body). Returns true when something
+     * was removed. If the container is nothing but the duplicate title, the caller removes
+     * the whole block.
+     */
+    private static boolean stripNestedDuplicateTitle(Element el, String nt) {
+        if (el == null || nt.length() < 4) return false;
+        // 1) a nested heading (any depth) that equals the title
+        Element nh = findNestedTitleHeading(el, nt);
+        if (nh != null) {
+            nh.remove();
+            return true;
+        }
+        // 2) a direct heading child that equals the title
+        for (Element h : new ArrayList<Element>(el.children())) {
+            if (!isHeadingTag(h.tagName().toLowerCase(Locale.US))) continue;
+            if (h.select("img,table,video,pre,blockquote").size() > 0) continue;
+            String nht = norm(h.text());
+            if (nht.length() < 4 || Math.abs(nht.length() - nt.length()) > 12) continue;
+            if (isDuplicateTitle(h, nht, nt)) {
+                h.remove();
+                return true;
+            }
+        }
+        // 3) a leading <p>/<div> whose whole text is the title
+        for (Element h : new ArrayList<Element>(el.children())) {
+            String tag = h.tagName().toLowerCase(Locale.US);
+            if (!tag.equals("p") && !tag.equals("div")) continue;
+            if (h.select("img,table,video,pre,blockquote").size() > 0) continue;
+            String nht = norm(h.text());
+            if (nht.length() < 4 || Math.abs(nht.length() - nt.length()) > 12) continue;
+            if (isDuplicateTitle(h, nht, nt)) {
+                h.remove();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isMetaLine(Element el, String t) {
+        if (t.length() == 0 || t.length() > 60) return false;
+        if (el.select("img,table,video,pre,ul,ol,blockquote").size() > 0) return false;
+        // a byline is a short line with at most one link (author name)
+        if (el.select("a").size() > 1) return false;
+        if (META_RE.matcher(t).find()) return true;
+        if (t.contains("点击蓝字") || t.contains("点击上方") || t.startsWith("↑") || t.startsWith("▲")) return true;
+        // v5.1: English byline / dateline ("By Lawrence Bonk", "by Emma Roth")
+        if (EN_BYLINE_RE.matcher(t).find()) return true;
+        // v5.1: English date + clock stamp ("Dec. 16, 2026 12:10 pm EST", "Nov 24, 2026, 4:09 PM UTC")
+        boolean date = EN_DATE_RE.matcher(t).find();
+        if (date && EN_TIME_RE.matcher(t).find()) return true;
+        if (date && t.length() <= 24) return true;
+        // v5.1: explicit byline / timestamp class or id
+        if (hasSegmentToken(tokens(el), META_TOKENS)) return true;
+        return false;
+    }
+
+    private static boolean isImageOnly(Element el) {
+        if (el == null) return false;
+        String tag = el.tagName().toLowerCase(Locale.US);
+        if (tag.equals("img")) return true;
+        if (!el.text().replace('\u00a0', ' ').trim().isEmpty()) return false;
+        if (el.select("table,video,pre,blockquote,iframe,hr").size() > 0) return false;
+        return el.select("img").size() > 0;
+    }
+
+    /**
+     * v5.0: wraps loose text nodes (direct children of body or of block containers) in <p> so
+     * every downstream rule (promo / meta / duplicate title) can see them as blocks.
+     */
+    private static void wrapLooseText(Element body) {
+        if (body == null) return;
+        for (Element el : new ArrayList<Element>(body.getAllElements())) {
+            if (!attached(el, body)) continue;
+            String tag = el.tagName().toLowerCase(Locale.US);
+            if (!tag.equals("div") && !tag.equals("section") && !tag.equals("article")
+                    && !tag.equals("blockquote") && !tag.equals("td") && !tag.equals("th")
+                    && !tag.equals("li") && !tag.equals("figure") && !tag.equals("body")) {
+                continue;
+            }
+            // v5.0: loose text nodes directly under any block container are wrapped in <p>,
+            // even when the container also holds other block elements (text is never dropped)
+            boolean hasText = false;
+            for (Node n : new ArrayList<Node>(el.childNodes())) {
+                if (n instanceof TextNode && !((TextNode) n).isBlank()) {
+                    hasText = true;
+                    break;
+                }
+            }
+            if (!hasText) continue;
+            for (Node n : new ArrayList<Node>(el.childNodes())) {
+                if (!(n instanceof TextNode)) continue;
+                TextNode tn = (TextNode) n;
+                if (tn.isBlank()) continue;
+                Element p = new Element(org.jsoup.parser.Tag.valueOf("p"), el.baseUri());
+                tn.replaceWith(p);
+                p.appendChild(tn);
+            }
+        }
+    }
+
+    /** v5.0: fills lazy-loaded image attributes into src, resolves srcset and relative URLs. */
+    private static void normalizeImages(Element body, String baseUrl) {
+        if (body == null) return;
+        for (Element img : new ArrayList<Element>(body.getElementsByTag("img"))) {
+            String src = img.attr("src").trim();
+            if (src.length() == 0 || src.startsWith("data:") || src.startsWith("about:")) {
+                String[] lazy = {"data-src", "data-original", "data-actualsrc", "data-lazy-src",
+                        "data-original-src", "data-echo", "data-url"};
+                for (String attr : lazy) {
+                    String v = img.attr(attr).trim();
+                    if (v.length() > 0) {
+                        src = v;
+                        img.attr("src", v);
+                        break;
+                    }
+                }
+            }
+            if (src.length() == 0) {
+                String srcset = img.attr("srcset").trim();
+                if (srcset.length() > 0) {
+                    String best = null;
+                    int bestW = -1;
+                    for (String part : srcset.split(",")) {
+                        String s = part.trim();
+                        if (s.length() == 0) continue;
+                        String[] bits = s.split("\\s+");
+                        String url = bits[0];
+                        int w = 1;
+                        if (bits.length > 1) {
+                            String d = bits[1].toLowerCase(Locale.US);
+                            if (d.endsWith("w") || d.endsWith("x")) {
+                                try {
+                                    w = (int) Float.parseFloat(d.substring(0, d.length() - 1)) * (d.endsWith("x") ? 100 : 1);
+                                } catch (Throwable ignored) {
+                                }
+                            }
+                        }
+                        if (w > bestW) {
+                            bestW = w;
+                            best = url;
+                        }
+                    }
+                    if (best != null) {
+                        src = best;
+                        img.attr("src", best);
+                    }
+                }
+            }
+            if (src.length() == 0) continue;
+            if (src.startsWith("//")) {
+                img.attr("src", "https:" + src);
+            } else if (src.startsWith("data:")) {
+                // keep data URIs as-is
+            } else if (baseUrl != null && baseUrl.length() > 0 && !src.startsWith("http://") && !src.startsWith("https://")) {
+                try {
+                    img.attr("src", RssFetcher.resolve(baseUrl, src));
+                } catch (Throwable ignored) {
+                }
+            }
+            // strip srcset once src is decided (avoids the WebView picking a stale candidate)
+            img.removeAttr("srcset");
+            img.removeAttr("data-src");
+            img.removeAttr("data-original");
+            img.removeAttr("data-actualsrc");
+            img.removeAttr("data-lazy-src");
+            img.removeAttr("data-original-src");
+            img.removeAttr("data-echo");
+        }
+        // links: resolve relative hrefs too so external links still work
+        for (Element a : new ArrayList<Element>(body.getElementsByTag("a"))) {
+            String href = a.attr("href").trim();
+            if (href.length() == 0) continue;
+            String low = href.toLowerCase(Locale.US);
+            if (low.startsWith("javascript:") || low.startsWith("vbscript:")) {
+                a.removeAttr("href");
+                continue;
+            }
+            if (baseUrl != null && baseUrl.length() > 0 && !low.startsWith("http://") && !low.startsWith("https://")
+                    && !low.startsWith("mailto:") && !low.startsWith("#")) {
+                try {
+                    a.attr("href", RssFetcher.resolve(baseUrl, href));
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
+    /** v5.0: strips dangerous markup/attributes/URLs right before rendering. */
+    private static void sanitizeHtml(Element body) {
+        if (body == null) return;
+        // dangerous elements
+        for (Element el : new ArrayList<Element>(body.select("script,style,noscript,object,embed,form,input,button,textarea,select,link,meta,base,svg"))) {
+            if (attached(el, body)) el.remove();
+        }
+        for (Element el : new ArrayList<Element>(body.getAllElements())) {
+            if (el == body || !attached(el, body)) continue;
+            for (Attribute at : new ArrayList<Attribute>(el.attributes().asList())) {
+                String key = at.getKey().toLowerCase(Locale.US);
+                String val = at.getValue() == null ? "" : at.getValue().trim();
+                String lowVal = val.toLowerCase(Locale.US);
+                if (key.startsWith("on")) {
+                    el.removeAttr(at.getKey());
+                    continue;
+                }
+                if (key.equals("srcdoc") || key.equals("formaction") || key.equals("xlink:href")) {
+                    el.removeAttr(at.getKey());
+                    continue;
+                }
+                if ((key.equals("href") || key.equals("src") || key.equals("action") || key.equals("poster")
+                        || key.equals("data") || key.equals("srcset")) && isDangerousUrl(lowVal)) {
+                    el.removeAttr(at.getKey());
+                    continue;
+                }
+                if (key.equals("style")) {
+                    String s = lowVal.replaceAll("\\s+", "");
+                    if (s.contains("expression(") || s.contains("javascript:") || s.contains("vbscript:")
+                            || s.contains("behavior:") || s.contains("@import")) {
+                        el.removeAttr(at.getKey());
+                    }
+                }
+            }
+        }
+        // v5.3: every feed's own presentation (inline style / align / width / height / colors)
+        // is dropped after cleanup: the reader stylesheet is the single source of layout truth.
+        for (Element el : new ArrayList<Element>(body.getAllElements())) {
+            if (el == body || !attached(el, body)) continue;
+            el.removeAttr("style");
+            el.removeAttr("align");
+            el.removeAttr("bgcolor");
+            el.removeAttr("face");
+            el.removeAttr("color");
+            el.removeAttr("size");
+            if (!"img".equals(el.tagName().toLowerCase(Locale.US))) {
+                el.removeAttr("width");
+                el.removeAttr("height");
+            }
+        }
+    }
+
+    private static boolean isDangerousUrl(String low) {
+        if (low == null) return false;
+        String s = low.replaceAll("[\\s\\u0000-\\u001f]+", "");
+        return s.startsWith("javascript:") || s.startsWith("vbscript:") || s.startsWith("data:text/html")
+                || s.startsWith("data:application/") || s.startsWith("data:text/javascript");
+    }
+
+    // ------------------------------------------------------------------ v5.4 image captions
+
+    /** Caption container class tokens observed in the wild (Ifanr, WordPress, WeChat mirrors ...). */
+    private static final Set<String> CAPTION_TOKENS = new HashSet<String>(Arrays.asList(
+            "caption", "image-caption", "photo-caption", "img-caption", "pic-caption", "picture-caption",
+            "figure-caption", "figcaption", "media-caption", "gallery-caption", "img-desc", "pic-desc",
+            "image-desc", "photo-desc", "image-description", "photo-description", "image-source",
+            "photo-source", "img-source", "pic-source", "image-credit", "photo-credit", "img-credit",
+            "pic-credit", "editor-image-source", "editor-image-caption", "imgCaption",
+            // v5.3.2: short photo-credit lines (Engadget "gallery-image-credit" -> "LinkedIn")
+            "gallery-image-credit", "credit-line", "image-credit-line", "photo-credit-line",
+            "gallery-credit", "media-credit", "slide-credit"));
+
+    /** Short CJK/EN caption lead-ins ("图｜", "图：", "图片来源：", "Photo:", "Credit:"). */
+    private static final Pattern CAPTION_LEAD_RE = Pattern.compile(
+            "^(?:(?:图片?|配图|题图|头图|插图|海报|图注|示意图|资料图)(?:来源|标注|说明|注)?\\s*[:：｜|]"
+                    + "|(?:image|photo|picture|illustration|credit|source|via|fig\\.?)\\s*[:：|｜.]\\s*\\S)",
+            Pattern.CASE_INSENSITIVE);
+
+    /** A trailing caption-like fragment: "（图自：xxx）", "（摄影：xxx）", "(Image: xxx)". */
+    private static final Pattern CAPTION_TAIL_RE = Pattern.compile(
+            "^\\(?(?:图(?:片|源|自|为)?|摄影|拍摄|供图|来源|资料图|配图)\\s*[:：\\/／|｜]"
+                    + "|^\\(?(?:image|photo|picture|credit)\\s*[:：/]",
+            Pattern.CASE_INSENSITIVE);
+
+    private static boolean hasCaptionToken(Element el) {
+        if (el == null) return false;
+        return hasSegmentToken(tokens(el), CAPTION_TOKENS);
+    }
+
+    /** True for a short line that reads like a caption (lead-in prefix or trailing credit note). */
+    private static boolean looksLikeCaptionText(String t) {
+        if (t == null) return false;
+        String s = t.trim();
+        if (s.length() == 0 || s.length() > 100) return false;
+        if (CAPTION_LEAD_RE.matcher(s).find()) return true;
+        if (s.length() <= 60 && CAPTION_TAIL_RE.matcher(s).find()) return true;
+        return false;
+    }
+
+    /** The block that holds the image (and nothing else), used to find the sibling right below it. */
+    private static Element imageBlock(Element img) {
+        Element blk = img;
+        for (int k = 0; k < 3; k++) {
+            Element par = blk.parent();
+            if (par == null) break;
+            String ptag = par.tagName().toLowerCase(Locale.US);
+            if (ptag.equals("body") || ptag.equals("article") || ptag.equals("section")
+                    || ptag.equals("li") || ptag.equals("td") || ptag.equals("blockquote")) break;
+            if (par.text().replace('\u00a0', ' ').trim().length() > 0) break;
+            if (par.select("img").size() != 1) break;
+            blk = par;
+        }
+        return blk;
+    }
+
+    /**
+     * v5.4: marks the text that directly explains an image (figure/figcaption, caption-class
+     * blocks, and short caption-like lines sitting right under an image) with {@code rss-cap}
+     * so the stylesheet can render it small and centered under the picture.
+     */
+    private static void markImageCaptions(Element body) {
+        if (body == null) return;
+        // 1) semantic captions and caption-classed blocks anywhere in the body
+        for (Element el : new ArrayList<Element>(body.getAllElements())) {
+            if (!attached(el, body)) continue;
+            String tag = el.tagName().toLowerCase(Locale.US);
+            if (tag.equals("figcaption")) {
+                el.addClass("rss-cap");
+                continue;
+            }
+            if (tag.equals("img") || tag.equals("figure") || tag.equals("body")) continue;
+            if (el.hasClass("wp-caption-text") || el.hasClass("wp-caption")) {
+                el.addClass("rss-cap");
+                continue;
+            }
+            if (!hasCaptionToken(el)) continue;
+            if (el.select("img,figure,table,video,iframe,pre,ul,ol").size() > 0) continue;
+            String t = el.text().replace('\u00a0', ' ').trim();
+            if (t.length() == 0 || t.length() > 160) continue;
+            el.addClass("rss-cap");
+        }
+        // 2) a short caption-like line right below an image block (no caption class at all)
+        for (Element img : new ArrayList<Element>(body.getElementsByTag("img"))) {
+            if (!attached(img, body)) continue;
+            Element blk = imageBlock(img);
+            if (blk.hasClass("rss-cap")) continue;
+            Element sib = blk.nextElementSibling();
+            int guard = 0;
+            while (sib != null && guard++ < 3) {
+                String stag = sib.tagName().toLowerCase(Locale.US);
+                if (stag.equals("br") || stag.equals("hr")) {
+                    sib = sib.nextElementSibling();
+                    continue;
+                }
+                break;
+            }
+            if (sib == null) continue;
+            String stag = sib.tagName().toLowerCase(Locale.US);
+            if (stag.equals("img") || stag.equals("figure") || stag.equals("table") || stag.equals("ul")
+                    || stag.equals("ol") || stag.equals("pre") || stag.equals("blockquote")
+                    || stag.equals("h1") || stag.equals("h2") || stag.equals("h3") || stag.equals("h4")
+                    || stag.equals("h5") || stag.equals("h6") || stag.equals("article")) continue;
+            if (sib.select("img,figure,table,video,iframe,pre,ul,ol,blockquote,a").size() > 0) continue;
+            if (sib.hasClass("rss-cap")) continue;
+            String t = sib.text().replace('\u00a0', ' ').trim();
+            if (!looksLikeCaptionText(t)) continue;
+            sib.addClass("rss-cap");
+            // tighten the picture's bottom gap so the caption hugs it
+            if (blk.tagName().equalsIgnoreCase("p")) blk.addClass("rss-cap-before");
+        }
+    }
+
+    /**
+     * v5.3.2: text of an element ignoring caption subtrees ({@code .rss-cap}), so a picture
+     * wrapper that holds only the image plus its credit/caption still counts as image-only.
+     */
+    private static String textWithoutCaptions(Element el) {
+        if (el == null) return "";
+        if (el.hasClass("rss-cap")) return "";
+        if (el.select(".rss-cap").size() == 0) return el.text().replace('\u00a0', ' ').trim();
+        Element copy = el.clone();
+        for (Element cap : copy.getElementsByClass("rss-cap")) {
+            cap.remove();
+        }
+        return copy.text().replace('\u00a0', ' ').trim();
+    }
+
+    /**
+     * v5.3: rewrites the cleaned body of every feed into the same reading skeleton so the
+     * reader stylesheet (not the source markup) decides how an article looks:
+     * - body headings never compete with the page title (h1 -> h2);
+     * - every image sits inside a {@code <figure>} (bare {@code <img>}, {@code <p><img></p>},
+     *   {@code <div><img></div>} and link-wrapped images all become the same block);
+     * - a caption directly below an image is moved into that image's {@code <figure>}.
+     */
+    private static void canonicalizeHtml(Element body) {
+        if (body == null) return;
+        for (Element h : new ArrayList<Element>(body.getElementsByTag("h1"))) {
+            if (!attached(h, body)) continue;
+            h.tagName("h2");
+        }
+        // v5.3.1: a paragraph that is entirely bold (or a bold lead-in line) is a section
+        // lead-in written as body text; tag it so the stylesheet can give it heading presence.
+        for (Element p : new ArrayList<Element>(body.getElementsByTag("p"))) {
+            if (!attached(p, body)) continue;
+            String pt = p.text().replace('\u00a0', ' ').trim();
+            if (pt.length() == 0 || pt.length() > 48) continue;
+            if (p.select("img,table,video,iframe,pre,ul,ol,blockquote,a").size() > 0) continue;
+            if (p.hasClass("rss-cap") || p.hasClass("subtitle") || p.hasClass("standfirst")
+                    || p.hasClass("lede") || p.hasClass("dek") || p.hasClass("summary")) continue;
+            Elements kids = p.children();
+            if (kids.size() == 0) continue;
+            boolean allBold = true;
+            for (Element k : kids) {
+                String kt = k.tagName().toLowerCase(Locale.US);
+                if (kt.equals("strong") || kt.equals("b")) continue;
+                if (k.text().replace('\u00a0', ' ').trim().length() == 0) continue;
+                allBold = false;
+                break;
+            }
+            if (!allBold) continue;
+            // a bold paragraph ending with sentence punctuation is emphasis prose, not a heading
+            if (pt.endsWith("。") || pt.endsWith(".") || pt.endsWith("！") || pt.endsWith("!")
+                    || pt.endsWith("？") || pt.endsWith("?")) continue;
+            p.addClass("rss-subhead");
+        }
+        for (Element img : new ArrayList<Element>(body.getElementsByTag("img"))) {
+            if (!attached(img, body)) continue;
+            Element par = img.parent();
+            if (par != null && "figure".equals(par.tagName().toLowerCase(Locale.US)) && attached(par, body)) continue;
+            // leave images inside tables / code / text links alone: a <figure> there would break the host block
+            Element anc = img.parent();
+            boolean skip = false;
+            for (int k = 0; k < 6 && anc != null && anc != body; k++, anc = anc.parent()) {
+                String at = anc.tagName().toLowerCase(Locale.US);
+                if (at.equals("table") || at.equals("td") || at.equals("th") || at.equals("pre") || at.equals("code")) {
+                    skip = true;
+                    break;
+                }
+                if (at.equals("a") && anc.text().replace('\u00a0', ' ').trim().length() > 0) {
+                    skip = true;
+                    break;
+                }
+            }
+            if (skip) continue;
+            // an inline image sitting in a paragraph with text keeps its place (the stylesheet still rounds it)
+            Element p0 = img.parent();
+            if (p0 != null && p0 != body && textWithoutCaptions(p0).length() > 0) continue;
+            // climb to the outermost text-less wrapper that holds only this image
+            Element blk = img;
+            for (int k = 0; k < 4; k++) {
+                Element up = blk.parent();
+                if (up == null || up == body) break;
+                String ut = up.tagName().toLowerCase(Locale.US);
+                if (ut.equals("body") || ut.equals("figure") || ut.equals("li") || ut.equals("td")
+                        || ut.equals("th") || ut.equals("blockquote")) break;
+                if (textWithoutCaptions(up).length() > 0) break;
+                if (up.select("img").size() != 1) break;
+                if (up.select("table,video,pre,blockquote,iframe,hr,ul,ol").size() > 0) break;
+                blk = up;
+            }
+            Element fig = new Element(org.jsoup.parser.Tag.valueOf("figure"), body.baseUri());
+            if (blk == img) {
+                img.replaceWith(fig);
+                fig.appendChild(img);
+            } else {
+                Element up = blk.parent();
+                if (up == null) continue;
+                blk.before(fig);
+                for (Node n : new ArrayList<Node>(blk.childNodes())) fig.appendChild(n);
+                blk.remove();
+            }
+        }
+        // a caption right below an image block belongs inside the same <figure>
+        for (Element cap : new ArrayList<Element>(body.getElementsByClass("rss-cap"))) {
+            if (!attached(cap, body)) continue;
+            if ("figcaption".equals(cap.tagName().toLowerCase(Locale.US))) continue;
+            Element par = cap.parent();
+            if (par != null && "figure".equals(par.tagName().toLowerCase(Locale.US))) continue;
+            Element prev = cap.previousElementSibling();
+            int guard = 0;
+            while (prev != null && guard++ < 3) {
+                String pt = prev.tagName().toLowerCase(Locale.US);
+                if (pt.equals("br") || pt.equals("hr")) {
+                    prev = prev.previousElementSibling();
+                    continue;
+                }
+                break;
+            }
+            if (prev == null || !"figure".equals(prev.tagName().toLowerCase(Locale.US))) continue;
+            if (prev.select("img").size() == 0) continue;
+            if (prev.select(".rss-cap").size() > 0) continue;
+            cap.remove();
+            prev.appendChild(cap);
+        }
+    }
+
+    /** v5.0: wraps tables / pre blocks so narrow screens can scroll them horizontally. */
+    private static void wrapScrollables(Element body) {
+        if (body == null) return;
+        for (Element t : new ArrayList<Element>(body.getElementsByTag("table"))) {
+            if (!attached(t, body)) continue;
+            Element parent = t.parent();
+            if (parent != null && ("div".equals(parent.tagName().toLowerCase(Locale.US))
+                    && parent.hasClass("rss-table-wrap"))) continue;
+            t.wrap("<div class=\"rss-table-wrap\"></div>");
+        }
+        for (Element pre : new ArrayList<Element>(body.getElementsByTag("pre"))) {
+            if (!attached(pre, body)) continue;
+            Element parent = pre.parent();
+            if (parent != null && "div".equals(parent.tagName().toLowerCase(Locale.US))
+                    && parent.hasClass("rss-code-wrap")) continue;
+            pre.wrap("<div class=\"rss-code-wrap\"></div>");
+        }
+    }
+
+    /** v5.0: replaces unplayable video/audio with a readable fallback block (title + original link). */
+    private static void fallbackMedia(Element body) {
+        if (body == null) return;
+        for (Element m : new ArrayList<Element>(body.select("video,audio"))) {
+            if (!attached(m, body)) continue;
+            String src = m.attr("src").trim();
+            String poster = m.attr("poster").trim();
+            String title = m.attr("title").trim();
+            if (src.length() == 0) {
+                Elements sources = m.select("source");
+                if (sources.size() > 0) src = sources.first().attr("src").trim();
+            }
+            // keep playable direct sources (mp4/webm/mp3) with their poster; only fall back when
+            // the element carries no usable source at all (typical for RSS feeds)
+            boolean usable = src.startsWith("http://") || src.startsWith("https://");
+            if (usable && !poster.isEmpty()) {
+                // leave as is: WebView can show the poster/controls
+                continue;
+            }
+            String label = title.length() > 0 ? title : ("video".equals(m.tagName().toLowerCase(Locale.US)) ? "视频" : "音频");
+            Element box = new Element(org.jsoup.parser.Tag.valueOf("div"), body.baseUri());
+            box.addClass("rss-media");
+            Element a = new Element(org.jsoup.parser.Tag.valueOf("a"), body.baseUri());
+            a.attr("href", usable ? src : (poster.length() > 0 ? poster : "#"));
+            a.text("▶ " + label + (usable ? "（点击播放/查看原始链接）" : "（当前来源未提供可播放地址，点击查看原始内容）"));
+            box.appendChild(a);
+            m.replaceWith(box);
+        }
+    }
+
+    private static void cleanup(Element body, Plan plan, String title, String baseUrl) {
+        int mask = plan.mask < 0 ? M_DEFAULT : plan.mask;
+        // v4.7: placeholders and "read more" links are part of the minimal output; keep them on
+        // even for old plans that predate those bits.
+        mask |= M_PLACEHOLDER | M_READMORE;
+
+        // v5.0: loose text nodes become paragraphs, images get lazy/srcset/relative handling
+        wrapLooseText(body);
+        normalizeImages(body, baseUrl);
+
+        // 2) junk images: QR codes, emoji, avatars, logos, banners, tracking pixels.
+        // v5.0: never delete a figure/figcaption with the image, never delete a cover image.
+        for (Element img : new ArrayList<Element>(body.getElementsByTag("img"))) {
+            if (!attached(img, body)) continue;
+            if (isJunkImage(img) && !isCoverImage(img) && !hasCaption(img)) {
+                Element p = img.parent();
+                img.remove();
+                if (p != null && "a".equals(p.tagName().toLowerCase(Locale.US))
+                        && p.text().trim().length() == 0 && p.select("img").size() == 0) {
+                    p.remove();
+                }
+            }
+        }
+        // 3) unwrap links that only wrap an image (image banners / linked thumbnails)
+        for (Element a : new ArrayList<Element>(body.getElementsByTag("a"))) {
+            if (!attached(a, body)) continue;
+            if (a.text().replace('\u00a0', ' ').trim().length() == 0 && a.children().size() == 1
+                    && "img".equals(a.child(0).tagName().toLowerCase(Locale.US))) {
+                a.replaceWith(a.child(0));
+            }
+        }
+        // 3b) "查看全文 / 阅读原文" links left in feed excerpts (often the whole tail)
+        if ((mask & M_READMORE) != 0) {
+            for (Element a : new ArrayList<Element>(body.getElementsByTag("a"))) {
+                if (!attached(a, body)) continue;
+                String t = a.text().replace('\u00a0', ' ').trim();
+                if (!isReadMoreLine(a, "a", t)) continue;
+                Element p = a.parent();
+                a.remove();
+                if (p != null && !p.equals(body) && p.text().replace('\u00a0', ' ').trim().length() == 0
+                        && p.select("img,table,video,iframe").size() == 0) {
+                    p.remove();
+                }
+            }
+        }
+        // 4a0) v5.0: leading <hr> / separator blocks must not block the top-of-body scans.
+        // Runs unconditionally: a leading divider carries no content and would otherwise
+        // terminate every top-of-body scan below.
+        trimLeadingEmpty(body);
+        // 4a) duplicate title / meta byline at the very top
+        String nt = norm(title);
+        Elements top = body.children();
+        int checked = 0;
+        for (int i = 0; i < top.size() && checked < 5; i++) {
+            Element el = top.get(i);
+            if (!attached(el, body)) continue;
+            String t = el.text().replace('\u00a0', ' ').trim();
+            if (t.length() == 0 && el.select("img,table,video,pre,hr").size() == 0) {
+                el.remove();
+                continue;
+            }
+            checked++;
+            if ((mask & M_DUPLICATE_TITLE) != 0 && nt.length() >= 4 && isDuplicateTitle(el, norm(t), nt)) {
+                el.remove();
+                continue;
+            }
+            // v5.1: the duplicate title is often wrapped together with a subtitle/byline
+            // (Engadget "news-article", Verge "standard-lede"). Strip the heading only.
+            if ((mask & M_DUPLICATE_TITLE) != 0 && nt.length() >= 4 && isDuplicateTitleBlock(el, nt)) {
+                stripNestedDuplicateTitle(el, nt);
+                String rest = el.text().replace('\u00a0', ' ').trim();
+                if (rest.length() == 0 && el.select("img,table,video,pre,hr").size() == 0) {
+                    el.remove();
+                    continue;
+                }
+            }
+            if ((mask & M_FIRST_PARAGRAPH) != 0 && checked <= 2 && isMetaLine(el, t)) {
+                el.remove();
+                continue;
+            }
+        }
+        // 4a3) v5.1: English byline / timestamp / meta lines nested inside a top-of-body
+        // container (the 4a scan only sees direct children of body). Applies only to short
+        // blocks near the top so real prose is never touched.
+        if ((mask & M_FIRST_PARAGRAPH) != 0) {
+            int visited = 0;
+            for (Element el : new ArrayList<Element>(body.getAllElements())) {
+                if (el == body || !attached(el, body)) continue;
+                if (++visited > 60) break;
+                String tag = el.tagName().toLowerCase(Locale.US);
+                if (!tag.equals("div") && !tag.equals("span") && !tag.equals("p")) continue;
+                if (el.select("img,table,video,pre,ul,ol,blockquote").size() > 0) continue;
+                String t = el.text().replace('\u00a0', ' ').trim();
+                if (t.length() == 0 || t.length() > 60) continue;
+                if (el.select("a").size() > 1) continue;
+                if (!isMetaLine(el, t)) continue;
+                // only remove when the block is not the whole container of real prose
+                if (el.select("p").size() > 0) continue;
+                el.remove();
+            }
+        }
+        // 4a4) v5.1: an opening paragraph repeated verbatim at the top (Verge renders the lede
+        // twice: once as the standfirst and once in the lede block). Keep the first occurrence.
+        if ((mask & M_EMPTY) != 0) {
+            String prevP = null;
+            int seen = 0;
+            for (Element el : new ArrayList<Element>(body.getAllElements())) {
+                if (el == body || !attached(el, body)) continue;
+                if (!"p".equals(el.tagName().toLowerCase(Locale.US))) continue;
+                if (el.select("img,table,video,pre,blockquote").size() > 0) continue;
+                String t = el.text().replace('\u00a0', ' ').trim();
+                if (t.length() < 40) continue;
+                if (seen++ > 6) break;
+                String npt = norm(t);
+                if (prevP != null && npt.equals(prevP)) {
+                    el.remove();
+                    continue;
+                }
+                prevP = npt;
+            }
+        }
+        // 4a2) platform boilerplate lines at the very top (e.g. Matrix intro, "仅对标题和排版略作修改")
+        if ((mask & M_PROMO) != 0) {
+            // v5.0: a feed excerpt may be a bare text node (no block wrapper); drop it when it is
+            // platform boilerplate and nothing else precedes it
+            boolean bareLead = true;
+            boolean hadNonBlankText = false;
+            for (Node n : body.childNodes()) {
+                if (n instanceof TextNode) {
+                    if (!((TextNode) n).isBlank()) hadNonBlankText = true;
+                } else if (n instanceof Element) {
+                    bareLead = false;
+                    break;
+                }
+            }
+            // only drop a bare boilerplate lead when real text follows it; otherwise the whole
+            // excerpt would vanish (apply() would have to fall back to the raw text)
+            boolean textAfter = false;
+            for (Element pe : body.getAllElements()) {
+                if (pe == body) continue;
+                if (pe.text().replace('\u00a0', ' ').trim().length() > 0) {
+                    textAfter = true;
+                    break;
+                }
+            }
+            if (bareLead && hadNonBlankText && textAfter) {
+                String t0 = body.text().replace('\u00a0', ' ').trim();
+                if (t0.length() > 0 && t0.length() <= 300
+                        && (PROMO_LEAD_RE.matcher(t0).find() || PROMO_LEAD_ANY_RE.matcher(t0).find())
+                        && (t0.length() <= 200 || PROMO_LEAD_RE.matcher(t0).find())) {
+                    for (Node n : new ArrayList<Node>(body.childNodes())) {
+                        if (n instanceof TextNode && !((TextNode) n).isBlank()) n.remove();
+                    }
+                }
+            }
+            for (int i = 0; i < 6; i++) {
+                Element first = firstBlock(body);
+                if (first == null) break;
+                String ft = first.tagName().toLowerCase(Locale.US);
+                if (ft.equals("hr")) {
+                    first.remove();
+                    continue;
+                }
+                if (!ft.equals("p") && !ft.equals("div") && !ft.equals("h2") && !ft.equals("h3")
+                        && !ft.equals("blockquote")) break;
+                if (first.select("img,table,video,iframe,pre").size() > 0) break;
+                String t = first.text().replace('\u00a0', ' ').trim();
+                if (t.length() == 0 || t.length() > 300) break;
+                if (!PROMO_LEAD_RE.matcher(t).find() && !PROMO_LEAD_ANY_RE.matcher(t).find()) break;
+                // v5.0: only drop short boilerplate blocks; never a real prose paragraph that
+                // merely mentions Matrix in passing
+                if (t.length() > 200 && !PROMO_LEAD_RE.matcher(t).find()) break;
+                first.remove();
+            }
+        }
+        // 4b) related-reading heading followed by a list of links
+        if ((mask & M_RELATED) != 0) {
+            top = body.children();
+            for (int i = 0; i < top.size(); i++) {
+                Element el = top.get(i);
+                if (!attached(el, body)) continue;
+                String t = el.text().replace('\u00a0', ' ').trim();
+                if (t.length() <= 40 && RELATED_RE.matcher(t).find() && isHeadingLike(el)) {
+                    Element nx = el.nextElementSibling();
+                    el.remove();
+                    int cnt = 0;
+                    while (nx != null && cnt < 4) {
+                        Element next = nx.nextElementSibling();
+                        String ntag = nx.tagName().toLowerCase(Locale.US);
+                        String ntx = nx.text().replace('\u00a0', ' ').trim();
+                        boolean listy = ntag.equals("ul") || ntag.equals("ol") || ntag.equals("dl")
+                                || (ntx.length() < 400 && nx.select("a").size() >= 2 && linkRatio(nx) > 0.5);
+                        if (!listy) break;
+                        nx.remove();
+                        nx = next;
+                        cnt++;
+                    }
+                }
+            }
+        }
+        // 4c) v5.0: first/last image positions never delete by position alone. Only a leading
+        // cover banner explicitly marked as such (and without a caption) is dropped here.
+        trimLeadingEmpty(body);
+        if ((mask & M_FIRST_IMAGE) != 0) {
+            Element first = firstBlock(body);
+            if (first != null && isImageOnly(first) && !hasCaption(first)
+                    && first.select("img[class*=cover],img[class*=hero],img[class*=lead],img[class*=banner]").size() > 0
+                    && body.text().replace('\u00a0', ' ').trim().length() > 20) {
+                first.remove();
+            }
+        }
+        if ((mask & M_LAST_IMAGE) != 0) {
+            Element last = lastBlock(body);
+            if (last != null && isImageOnly(last) && !hasCaption(last)
+                    && last.select("img[class*=banner],img[class*=promo],img[class*=advert]").size() > 0
+                    && body.text().replace('\u00a0', ' ').trim().length() > 20) {
+                last.remove();
+            }
+        }
+        // 4d) deep scan for noise blocks
+        for (Element el : new ArrayList<Element>(body.getAllElements())) {
+            if (el == body || !attached(el, body)) continue;
+            String tag = el.tagName().toLowerCase(Locale.US);
+            if (!CANDIDATE_TAGS.contains(tag)) continue;
+            if (el.hasClass("rss-cap")) continue;
+            Set<String> toks = tokens(el);
+            String t = el.text().replace('\u00a0', ' ').trim();
+            if ((mask & M_READMORE) != 0 && isReadMoreLine(el, tag, t)) {
+                el.remove();
+                continue;
+            }
+            if ((mask & M_PLACEHOLDER) != 0 && isPlaceholder(el, t)) {
+                el.remove();
+                continue;
+            }
+            // v5.1: mask bits gate every cleanup; weaker signals still need the DOM second check
+            if ((mask & M_NAV) != 0 && isCategoryCrumb(el, tag, t)) {
+                el.remove();
+                continue;
+            }
+            if ((mask & M_NAV) != 0 && isNavLike(el, tag, t, toks)) {
+                el.remove();
+                continue;
+            }
+            if ((mask & M_RELATED) != 0 && isRelated(el, tag, t, toks)) {
+                el.remove();
+                continue;
+            }
+            if ((mask & M_PROMO) != 0 && isPromo(el, tag, t, toks)) {
+                el.remove();
+                continue;
+            }
+            if ((mask & M_AUTHOR_CARD) != 0 && isAuthorCard(el, t, toks)
+                    && (isStrongAuthorCard(el, t, toks) || isNoiseContainer(el))) {
+                el.remove();
+                continue;
+            }
+            if ((mask & M_TAGS) != 0 && isTags(el, t, toks)) {
+                el.remove();
+                continue;
+            }
+            if ((mask & M_LINKS) != 0 && isLinkList(el, tag, t) && isNoiseContainer(el)) {
+                el.remove();
+                continue;
+            }
+            if ((mask & M_HR) != 0 && tag.equals("hr")) {
+                el.remove();
+                continue;
+            }
+            if ((mask & M_EMPTY) != 0 && isEmptyFiller(el, tag, t)) {
+                el.remove();
+                continue;
+            }
+        }
+        // 4d2) v5.1: image credit / caption lines left behind when the image was removed,
+        // and exact duplicate images (same src repeated inside a gallery wrapper).
+        for (Element el : new ArrayList<Element>(body.getAllElements())) {
+            if (el == body || !attached(el, body)) continue;
+            String tag = el.tagName().toLowerCase(Locale.US);
+            if (tag.equals("img") || tag.equals("figure") || tag.equals("figcaption")) continue;
+            String t = el.text().replace('\u00a0', ' ').trim();
+            Set<String> toks = tokens(el);
+            boolean creditBox = hasSegmentToken(toks, CREDIT_TOKENS);
+            if (el.select("img").size() > 0) {
+                // a wrapper that holds both the photo and its credit link: keep the photo,
+                // drop the bare credit anchor (otherwise it renders as a stray text line)
+                if (creditBox) {
+                    for (Element a : new ArrayList<Element>(el.select("a"))) {
+                        if (!attached(a, body)) continue;
+                        if (a.select("img").size() > 0) continue;
+                        String at = a.text().replace('\u00a0', ' ').trim();
+                        if (at.length() == 0 || at.length() > 100) continue;
+                        // v5.3.2: an anchor explicitly classed as a credit/caption
+                        // ("gallery-image-credit") becomes the picture's caption (small,
+                        // centered under the image) instead of being thrown away.
+                        if (hasCaptionToken(a) || hasSegmentToken(tokens(a), CREDIT_TOKENS)) {
+                            Element sp = new Element(org.jsoup.parser.Tag.valueOf("span"), body.baseUri());
+                            String cls = a.attr("class").trim();
+                            if (cls.length() > 0) sp.attr("class", cls);
+                            sp.text(at);
+                            a.replaceWith(sp);
+                        } else {
+                            a.remove();
+                        }
+                    }
+                }
+                continue;
+            }
+            if (tag.equals("figcaption")) continue;
+            if (el.hasClass("rss-cap")) continue;
+            if (el.select("cite").size() > 0) continue;
+            if (isCreditLine(el, t)) {
+                el.remove();
+            }
+        }
+        {
+            Set<String> seenSrc = new HashSet<String>();
+            for (Element img : new ArrayList<Element>(body.getElementsByTag("img"))) {
+                if (!attached(img, body)) continue;
+                String src = img.attr("src").trim();
+                if (src.length() == 0) continue;
+                if (!seenSrc.add(src)) img.remove();
+            }
+        }
+        // 4e) trailing promo / credit lines (short standalone paragraphs at the end)
+        if ((mask & M_PROMO) != 0) {
+            for (int i = 0; i < 4; i++) {
+                Element last = lastBlock(body);
+                if (last == null) break;
+                String lt = last.tagName().toLowerCase(Locale.US);
+                if (!lt.equals("p") && !lt.equals("div") && !lt.equals("h2") && !lt.equals("h3")) break;
+                String t = last.text().replace('\u00a0', ' ').trim();
+                if (t.length() == 0 || t.length() > 120) break;
+                if (last.select("img,table,video,iframe,pre").size() > 0) break;
+                boolean hit = PROMO_TAIL_RE.matcher(t).find()
+                        || (t.length() <= 100 && PROMO_RE.matcher(t).find());
+                if (!hit) break;
+                last.remove();
+            }
+        }
+        // v5.4: mark image captions (small, centered under the picture) before the final tidy
+        // so the caption class is already present when empty wrappers are dropped.
+        markImageCaptions(body);
+        // v5.3: unify the cleaned markup of every feed into the same reading skeleton
+        // (h1 -> h2, plain images -> figure, captions inside figure, no inline styling).
+        canonicalizeHtml(body);
+        // 5) final tidy: drop wrappers left empty after removals; unwrap figure that only
+        // wraps a placeholder-free single image? (keep figures: they are semantic captions)
+        for (Element el : new ArrayList<Element>(body.getAllElements())) {
+            if (el == body || !attached(el, body)) continue;
+            String tag = el.tagName().toLowerCase(Locale.US);
+            if (tag.equals("p") || tag.equals("div") || tag.equals("span") || tag.equals("section")
+                    || tag.equals("li") || tag.equals("a") || tag.equals("figure") || tag.equals("ul")
+                    || tag.equals("ol") || tag.equals("table")) {
+                if (el.text().replace('\u00a0', ' ').trim().length() == 0
+                        && el.select("img,table,video,iframe,hr,pre,svg,canvas,audio").size() == 0) {
+                    el.remove();
+                }
+            }
+        }
+        // v5.0: table/code wrappers, media fallback and HTML safety run after cleanup
+        wrapScrollables(body);
+        fallbackMedia(body);
+        sanitizeHtml(body);
+    }
+
+    /** v5.0: drop leading divider / empty paragraphs that would otherwise block top-of-body scans. */
+    private static void trimLeadingEmpty(Element body) {
+        for (int i = 0; i < 6; i++) {
+            Elements kids = body.children();
+            if (kids.isEmpty()) break;
+            Element first = kids.first();
+            String ft = first.tagName().toLowerCase(Locale.US);
+            if (ft.equals("hr") || ft.equals("br")) {
+                first.remove();
+                continue;
+            }
+            if (ft.equals("p") && first.text().replace('\u00a0', ' ').trim().length() == 0
+                    && first.select("img,table,video,pre,iframe").size() == 0) {
+                first.remove();
+                continue;
+            }
+            break;
+        }
+    }
+
+    private static Element firstBlock(Element body) {
+        Elements kids = body.children();
+        for (int i = 0; i < kids.size(); i++) {
+            Element el = kids.get(i);
+            if (el.text().replace('\u00a0', ' ').trim().length() > 0 || el.select("img").size() > 0) return el;
+        }
+        return null;
+    }
+
+    private static Element lastBlock(Element body) {
+        Elements kids = body.children();
+        for (int i = kids.size() - 1; i >= 0; i--) {
+            Element el = kids.get(i);
+            if (el.text().replace('\u00a0', ' ').trim().length() > 0 || el.select("img").size() > 0) return el;
+        }
+        return null;
+    }
+
+    // ------------------------------------------------------------------ render
+
+    /**
+     * v6.0: true when the visible article text is mostly Latin script (English etc.), used to
+     * give Latin reading a slightly wider paragraph rhythm. CJK-dominant text returns false.
+     */
+    public static boolean isLatinDominant(String content) {
+        if (content == null || content.length() == 0) return false;
+        String t;
+        try {
+            t = Jsoup.parseBodyFragment(content).text();
+        } catch (Throwable e) {
+            t = content;
+        }
+        if (t == null || t.length() == 0) return false;
+        int latin = 0, cjk = 0;
+        for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
+            if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) latin++;
+            else if (c >= 0x4E00 && c <= 0x9FFF) cjk++;
+        }
+        int letters = latin + cjk;
+        if (letters < 120) return false;
+        return latin * 10 >= letters * 6 && cjk * 10 <= letters * 3;
+    }
+
+    /**
+     * Cleans the article body according to the plan. Returns the inner HTML of the reading
+     * container (without the page chrome): only body text and images, no AI-authored blocks.
+     */
+    public static String apply(Plan plan, String content, String title, String feedTitle, String feedUrl) {
+        if (content == null || content.trim().length() == 0) return "";
+        if (plan == null) plan = defaultPlan();
+        Element body;
+        try {
+            Document frag = Jsoup.parseBodyFragment(content, feedUrl == null ? "" : feedUrl);
+            body = frag.body();
+        } catch (Throwable t) {
+            return content;
+        }
+        if (body == null) return content;
+        try {
+            cleanup(body, plan, title, feedUrl);
+        } catch (Throwable ignored) {
+        }
+        String out = body.html();
+        // v5.0 safety net: cleanup must never empty an article. When every block was judged
+        // noise but the original had visible text (e.g. an excerpt that is all platform
+        // boilerplate), keep the original text so the reader never sees a blank page.
+        if (out.trim().length() == 0 && content.replaceAll("<[^>]+>", "").trim().length() > 0) {
+            try {
+                Document frag2 = Jsoup.parseBodyFragment(content, feedUrl == null ? "" : feedUrl);
+                Element body2 = frag2.body();
+                if (body2 != null) {
+                    // drop only the trailing "查看全文 / 阅读原文" link, keep the excerpt text
+                    for (Element a : new ArrayList<Element>(body2.getElementsByTag("a"))) {
+                        String at = a.text().replace('\u00a0', ' ').trim();
+                        if (isReadMoreLine(a, "a", at)) a.remove();
+                    }
+                    // v5.0: the fallback excerpt may still open with platform boilerplate
+                    // (e.g. a Matrix feed item whose whole excerpt is the platform intro).
+                    // Remove the boilerplate sentences only; never the whole text.
+                    stripPromoLeadText(body2);
+                    sanitizeHtml(body2);
+                    out = body2.html();
+                }
+            } catch (Throwable ignored) {
+                return content;
+            }
+        }
+        return out;
+    }
+
+
+    /**
+     * v5.0: removes leading platform-boilerplate sentences from a fallback excerpt (used only
+     * by apply()'s safety net when cleanup emptied the article). Boilerplate sentences are
+     * dropped until the first sentence that no longer matches; the remainder is kept as-is so
+     * the reader never sees an empty page and no platform promo survives.
+     */
+    private static void stripPromoLeadText(Element body) {
+        if (body == null) return;
+        String t = body.text().replace('\u00a0', ' ').trim();
+        if (t.length() == 0) return;
+        if (!PROMO_LEAD_RE.matcher(t).find() && !PROMO_LEAD_ANY_RE.matcher(t).find()) return;
+        List<String> sents = new ArrayList<String>();
+        int start = 0;
+        for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
+            if (c == '。' || c == '！' || c == '？' || c == '!' || c == '?') {
+                sents.add(t.substring(start, i + 1).trim());
+                start = i + 1;
+            }
+        }
+        if (start < t.length()) sents.add(t.substring(start).trim());
+        int cut = 0;
+        for (String sen : sents) {
+            if (sen.length() == 0) { cut++; continue; }
+            boolean promo = PROMO_LEAD_RE.matcher(sen).find() || PROMO_LEAD_ANY_RE.matcher(sen).find();
+            if (!promo) break;
+            cut++;
+        }
+        // the last boilerplate sentence may end with the actual excerpt after a separator
+        if (cut > 0 && cut <= sents.size()) {
+            int idx = cut - 1;
+            String last = sents.get(idx);
+            String[] marks = {"文章代表作者个人观点", "仅对标题和排版略作修改", "展示来自用户的最真实的体验和观点"};
+            for (String mk : marks) {
+                int k = last.indexOf(mk);
+                if (k >= 0) {
+                    String tail = last.substring(k + mk.length()).replaceAll("^[\\.。…\\s]+", "").trim();
+                    if (tail.length() >= 6) {
+                        sents.set(idx, tail);
+                        cut = idx;
+                    }
+                    break;
+                }
+            }
+        }
+        if (cut <= 0) return;
+        StringBuilder sb = new StringBuilder();
+        for (int i = cut; i < sents.size(); i++) sb.append(sents.get(i));
+        String rest = sb.toString().replaceAll("^[\\.。…\\s]+", "").trim();
+        if (rest.length() == 0) return;
+        body.html("");
+        Element p = new Element(org.jsoup.parser.Tag.valueOf("p"), body.baseUri());
+        p.text(rest);
+        body.appendChild(p);
+    }
+
+    // ------------------------------------------------------------------ plan CSS
+
+    private static String px(float v) {
+        float r = Math.round(v * 10f) / 10f;
+        if (r == Math.round(r)) return String.valueOf((int) r);
+        return String.valueOf(r);
+    }
+
+    /**
+     * Typography baseline shared by every article: a clear hierarchy of weight and size so
+     * the page reads comfortably without looking noisy.
+     */
+    private static void appendBaseTypography(StringBuilder sb, boolean night, float fontScale) {
+        String headCol = night ? "#ededed" : "#343434";
+        String strongCol = night ? "#e6e6e6" : "#222222";
+        String accent = night ? "#7fa3f0" : "#4c75da";
+        sb.append("body{font-family:-apple-system,\"HarmonyOS Sans SC\",\"Noto Sans SC\",\"PingFang SC\",\"Helvetica Neue\",Roboto,sans-serif;}")
+                .append("body{font-weight:400;-webkit-font-smoothing:antialiased;}")
+                .append(".rss-wrapper .content{font-weight:400;letter-spacing:0.1px;}")
+                .append(".rss-wrapper .content h1{font-weight:700 !important;letter-spacing:0.2px;color:").append(headCol).append(" !important;}")
+                .append(".rss-wrapper .content h2{font-weight:700 !important;letter-spacing:0.2px;color:").append(headCol).append(" !important;}")
+                .append(".rss-wrapper .content h3{font-weight:700 !important;letter-spacing:0.1px;color:").append(headCol).append(" !important;}")
+                .append(".rss-wrapper .content h4{font-weight:700 !important;color:").append(headCol).append(" !important;}")
+                .append(".rss-wrapper .content h5,.rss-wrapper .content h6{font-weight:700 !important;color:").append(headCol).append(" !important;}")
+                .append(".rss-wrapper .content p{font-weight:400;}")
+                .append(".rss-wrapper .content strong,.rss-wrapper .content b{font-weight:600 !important;color:").append(strongCol).append(" !important;}")
+                .append(".rss-wrapper .content blockquote{font-weight:400;}")
+                .append(".rss-wrapper .content figcaption{font-weight:400;}")
+                .append(".rss-wrapper .content .rss-author{letter-spacing:0.2px;}")
+                .append(".rss-wrapper .content a{font-weight:400;}")
+                .append(".rss-wrapper .content .rss-author a{color:").append(accent).append(" !important;text-decoration:none;}");
+    }
+
+    /**
+     * Stylesheet implementing the plan's typography. Emitted inside a {@code <style id="rss-plan">}
+     * tag after app.css so it always wins over the base rules.
+     *
+     * @param fontScale reader font class scale (0.875 / 1 / 1.125 / 1.25)
+     */
+    public static String css(Plan plan, boolean night, float fontScale) {
+        return css(plan, night, fontScale, null, 0, false);
+    }
+
+    /** v6.0: stylesheet with reading preferences (font family / weight). */
+    public static String css(Plan plan, boolean night, float fontScale, String fontFamily, int fontWeight) {
+        return css(plan, night, fontScale, fontFamily, fontWeight, false);
+    }
+
+    /**
+     * v6.0: full stylesheet with reading preferences.
+     *
+     * @param fontFamily CSS font-family stack for the body (null/empty = built-in system stack)
+     * @param fontWeight CSS font-weight for body text (0 = default 400)
+     * @param latin      true when the article is written mainly in a Latin script (wider paragraph gaps)
+     */
+    public static String css(Plan plan, boolean night, float fontScale, String fontFamily, int fontWeight, boolean latin) {
+        if (fontScale <= 0) fontScale = 1f;
+        // v5.3: one canonical reading style for every feed. Legacy per-feed plan fields
+        // (fontSize / density / headingStyle / quoteStyle / tableStyle / imageStyle /
+        // dividerStyle / contentType) stay in the stored JSON for compatibility but no
+        // longer change the rendered typography, so every subscription reads the same.
+        final float basePx = 16f;
+        final float baseLh = 26f;
+        final int margin = 14;
+        final int listGap = 7;
+        float p = basePx * fontScale;
+        float lh = baseLh * fontScale;
+        String textCol = night ? "#b8b8b8" : "#525252";
+        String headCol = night ? "#ededed" : "#343434";
+        String strongCol = night ? "#e6e6e6" : "#222222";
+        String quoteCol = night ? "#a0a0a0" : "#6b6b6b";
+        String accent = night ? "#7fa3f0" : "#4c75da";
+        String faint = night ? "#808080" : "#999999";
+        String borderCol = night ? "#3a3a3a" : "#e8e8e8";
+
+        StringBuilder sb = new StringBuilder(2048);
+        appendBaseTypography(sb, night, fontScale);
+        // ---- v6.0 reading preferences: article font family / weight / top whitespace / latin rhythm ----
+        String ff = fontFamily == null ? "" : fontFamily.trim();
+        if (ff.length() > 0) {
+            sb.append("body,.rss-wrapper .content,.rss-wrapper .content p,.rss-wrapper .content div,")
+                    .append(".rss-wrapper .content li,.rss-wrapper .content blockquote{font-family:").append(ff).append(" !important;}");
+        }
+        int fw = fontWeight > 0 ? fontWeight : 400;
+        if (fw != 400) {
+            sb.append(".rss-wrapper .content p,.rss-wrapper .content li,.rss-wrapper .content blockquote,")
+                    .append(".rss-wrapper .content div,.rss-wrapper .content p.subtitle,.rss-wrapper .content p.standfirst,")
+                    .append(".rss-wrapper .content p.lede,.rss-wrapper .content p.dek,.rss-wrapper .content p.summary")
+                    .append("{font-weight:").append(fw).append(" !important;}");
+        }
+        // breathing room between the top bar and the article title
+        sb.append(".rss-wrapper{padding-top:28px !important;}");
+        sb.append(".rss-wrapper .content h1{margin-top:4px !important;}");
+        // base rhythm (canonical: 16px / 26px, paragraph gap 14px)
+        sb.append(".rss-wrapper .content{font-size:").append(px(p)).append("px;line-height:").append(px(lh)).append("px;}");
+        int pMargin = latin ? Math.max(16, margin + 6) : margin;
+        int pLh = latin ? 3 : 0;
+        sb.append(".rss-wrapper .content p{font-size:").append(px(p)).append("px !important;line-height:")
+                .append(px(lh + pLh)).append("px !important;margin:").append(pMargin).append("px 0 !important;color:")
+                .append(textCol).append(" !important;}");
+        if (latin) {
+            // v6.0: English paragraphs get a slightly wider leading and clearer word spacing
+            sb.append(".rss-wrapper .content p{letter-spacing:0.1px;word-spacing:0.6px;margin:")
+                    .append(pMargin).append("px 0 !important;}");
+            sb.append(".rss-wrapper .content li{line-height:").append(px(lh + pLh)).append("px !important;margin:")
+                    .append(Math.max(4, pMargin / 2)).append("px 0 !important;}");
+        }
+        sb.append(".rss-wrapper .content div{font-size:").append(px(p)).append("px;line-height:").append(px(lh)).append("px;}");
+        sb.append(".rss-wrapper .content p:first-child,.rss-wrapper .content div:first-child{margin-top:0 !important;}");
+        sb.append(".rss-wrapper .content ul,.rss-wrapper .content ol{font-size:").append(px(p)).append("px !important;line-height:")
+                .append(px(lh)).append("px !important;margin:").append(Math.max(4, margin - 2)).append("px 0 !important;}");
+        sb.append(".rss-wrapper .content li{font-size:").append(px(p)).append("px !important;line-height:")
+                .append(px(lh)).append("px !important;margin:").append(listGap).append("px 0 !important;color:")
+                .append(textCol).append(" !important;}");
+        sb.append(".rss-wrapper .content strong,.rss-wrapper .content b{color:").append(strongCol).append(" !important;}");
+        // title block: centered title, centered author line, then body
+        sb.append(".rss-wrapper .content h1{font-size:").append(px(21f * fontScale))
+                .append("px !important;line-height:").append(px(30f * fontScale))
+                .append("px !important;margin:6px 0 14px !important;text-align:center !important;color:")
+                .append(headCol).append(" !important;}");
+        sb.append(".rss-wrapper .content .rss-author{font-size:").append(px(13f * fontScale))
+                .append("px !important;line-height:").append(px(19f * fontScale))
+                .append("px !important;margin:0 0 24px !important;text-align:center !important;color:")
+                .append(faint).append(" !important;}");
+        // v6.0: subtitle / standfirst / lede paragraphs are clearly distinct from body copy:
+        // a slightly larger size, the title's text color, a medium weight and a thin rule under
+        // the header block, so the deck reads as part of the heading rather than as body text.
+        String subCol = night ? "#c4c4c4" : "#5c5c5c";
+        String subRule = night ? "#3a3a3a" : "#e4e4e4";
+        String subSel = ".rss-wrapper .content p.subtitle,.rss-wrapper .content p.standfirst,.rss-wrapper .content p.lede,"
+                + ".rss-wrapper .content p.dek,.rss-wrapper .content p.summary";
+        sb.append(subSel).append("{font-size:").append(px(Math.max(p + 1f, p * 1.08f)))
+                .append("px !important;line-height:").append(px(lh * 1.3f))
+                .append("px !important;color:").append(subCol)
+                .append(" !important;margin:").append(Math.max(10, margin)).append("px 0 !important;}")
+                .append(subSel).append("{font-weight:500 !important;letter-spacing:0.2px;text-align:center !important;}")
+                .append(".rss-wrapper .content h1 + p.subtitle,.rss-wrapper .content h1 + p.standfirst,"
+                        + ".rss-wrapper .content h1 + p.lede,.rss-wrapper .content h1 + p.dek,.rss-wrapper .content h1 + p.summary,"
+                        + ".rss-wrapper .content .rss-author + p.subtitle,.rss-wrapper .content .rss-author + p.standfirst,"
+                        + ".rss-wrapper .content .rss-author + p.lede,.rss-wrapper .content .rss-author + p.dek,"
+                        + ".rss-wrapper .content .rss-author + p.summary{")
+                .append("margin-top:-2px !important;padding-bottom:16px !important;border-bottom:1px solid ")
+                .append(subRule).append(" !important;margin-bottom:").append(Math.max(18, margin + 6)).append("px !important;}");
+        // headings: one canonical step down per level (no per-feed accent / serif variants)
+        // v5.3.1: section headings must stand clearly apart from body copy — larger type, heavier
+        // weight, tighter tracking and an accent bar on the left of every heading level.
+        String headAccent = night ? "#7fa3f0" : "#4c75da";
+        sb.append(".rss-wrapper .content h2{font-size:").append(px(20f * fontScale)).append("px !important;line-height:")
+                .append(px(28f * fontScale)).append("px !important;margin:30px 0 12px !important;"
+                        + "padding-left:11px !important;border-left:3px solid ").append(headAccent)
+                .append(" !important;letter-spacing:0.2px !important;}");
+        sb.append(".rss-wrapper .content h3{font-size:").append(px(18f * fontScale)).append("px !important;line-height:")
+                .append(px(26f * fontScale)).append("px !important;margin:24px 0 10px !important;"
+                        + "padding-left:10px !important;border-left:2.5px solid ").append(headAccent)
+                .append(" !important;letter-spacing:0.1px !important;}");
+        sb.append(".rss-wrapper .content h4{font-size:").append(px(16.5f * fontScale)).append("px !important;line-height:")
+                .append(px(24f * fontScale)).append("px !important;margin:20px 0 8px !important;"
+                        + "padding-left:9px !important;border-left:2px solid ").append(headAccent)
+                .append(" !important;}");
+        sb.append(".rss-wrapper .content h5,.rss-wrapper .content h6{font-size:").append(px(15.5f * fontScale)).append("px !important;line-height:")
+                .append(px(23f * fontScale)).append("px !important;margin:18px 0 8px !important;"
+                        + "padding-left:9px !important;border-left:2px solid ").append(headAccent)
+                .append(" !important;}");
+        // v5.3.1: a bold-only paragraph acts as a section lead-in, never as body copy
+        sb.append(".rss-wrapper .content p.rss-subhead{font-size:").append(px(17f * fontScale))
+                .append("px !important;line-height:").append(px(26f * fontScale))
+                .append("px !important;margin:22px 0 10px !important;color:").append(headCol)
+                .append(" !important;font-weight:600 !important;letter-spacing:0.1px !important;}");
+        // blockquote: one canonical quiet quote (left hairline, no background)
+        sb.append(".rss-wrapper .content blockquote,.rss-wrapper .content blockquote p{font-size:")
+                .append(px(Math.max(13f, p - 1f))).append("px !important;line-height:")
+                .append(px(Math.max(21f, lh - 2f))).append("px !important;color:").append(quoteCol).append(" !important;}");
+        sb.append(".rss-wrapper .content blockquote{background:transparent !important;border:0 !important;border-left:2px solid ")
+                .append(night ? "#4a4a4a" : "#dcdcdc").append(" !important;padding:2px 0 2px 14px !important;margin:")
+                .append(margin + 4).append("px 0 !important;}");
+        // images
+        // v6.0: every article image uses the same rounded corners regardless of the plan's legacy
+        // imageStyle (full / border are no longer rendered as square or outlined cards).
+        sb.append(".rss-wrapper .content img{border:0 !important;border-radius:10px !important;margin:")
+                .append(margin + 2).append("px auto !important;padding:0 !important;background:transparent !important;}");
+        sb.append(".rss-wrapper .content figure{margin:").append(margin + 2).append("px 0 !important;text-align:center !important;}");
+        // v5.3: inside a figure the picture carries no extra vertical margin (the figure owns the gap)
+        sb.append(".rss-wrapper .content figure img{margin:0 auto !important;}");
+        // v5.3: generic containers never add their own top gap, so every feed has the same rhythm
+        sb.append(".rss-wrapper .content section,.rss-wrapper .content article,.rss-wrapper .content main,"
+                + ".rss-wrapper .content header,.rss-wrapper .content footer{margin:0 !important;padding:0 !important;}");
+        // v6.0: captions are small, centered under the image (figcaption + common caption classes)
+        // v5.4: .rss-cap is added by markImageCaptions() to every caption the cleaner recognises
+        // (figcaption, caption-classed blocks, short caption-like lines right under an image).
+        String capSel = ".rss-wrapper .content figcaption,.rss-wrapper .content .rss-cap,"
+                + ".rss-wrapper .content p.caption,.rss-wrapper .content p.image-caption,"
+                + ".rss-wrapper .content p.photo-caption,.rss-wrapper .content p.figcaption,"
+                + ".rss-wrapper .content .wp-caption-text,.rss-wrapper .content .caption,"
+                + ".rss-wrapper .content .gallery-image-credit,.rss-wrapper .content .image-credit";
+        // v5.4.1: every caption is a full-width centered block: the caption text is always
+        // centered under the picture (never left-aligned by the p{text-align:left} base rule),
+        // the block itself spans the column and its inner paragraph drops its body margins.
+        sb.append(capSel).append("{display:block !important;width:auto !important;font-size:11.5px !important;line-height:17px !important;color:")
+                .append(faint).append(" !important;margin:6px 0 0 !important;padding:0 !important;text-align:center !important;text-indent:0 !important;}")
+                .append(capSel.replace(",", " *,")).append(" *{font-size:11.5px !important;line-height:17px !important;text-align:center !important;margin:0 !important;padding:0 !important;}")
+                .append(".rss-wrapper .content p.caption:empty,.rss-wrapper .content figcaption:empty,.rss-wrapper .content .rss-cap:empty{display:none !important;}")
+                // an image directly followed by its caption keeps the caption tight under it
+                .append(".rss-wrapper .content img + .rss-cap,.rss-wrapper .content figure + .rss-cap{margin-top:4px !important;}")
+                .append(".rss-wrapper .content .rss-cap-before{margin-bottom:0 !important;}")
+                .append(".rss-wrapper .content .rss-cap-before img{margin-bottom:4px !important;}");
+        // tables: one canonical minimal style (horizontal hairlines only, no vertical grid)
+        String tblLine = night ? "#333333" : "#ececec";
+        String tblHead = night ? "#4a4a4a" : "#d0d0d0";
+        sb.append(".rss-wrapper .content th,.rss-wrapper .content td{border:0 !important;border-bottom:1px solid ")
+                .append(tblLine).append(" !important;padding:9px 10px !important;background:transparent !important;}")
+                .append(".rss-wrapper .content th{border-bottom:1px solid ").append(tblHead)
+                .append(" !important;background:transparent !important;color:").append(headCol)
+                .append(" !important;font-weight:600 !important;}");
+        // v5.0: scrollable table / code wrappers (narrow screens scroll horizontally instead of squashing)
+        sb.append(".rss-wrapper .content .rss-table-wrap{overflow-x:auto !important;-webkit-overflow-scrolling:touch;margin:")
+                .append(margin + 2).append("px 0 !important;}");
+        sb.append(".rss-wrapper .content .rss-table-wrap table{display:table !important;width:auto !important;min-width:100% !important;margin:0 !important;table-layout:auto !important;}")
+                .append(".rss-wrapper .content .rss-table-wrap th,.rss-wrapper .content .rss-table-wrap td{white-space:nowrap !important;word-break:normal !important;overflow-wrap:normal !important;}");
+        sb.append(".rss-wrapper .content .rss-code-wrap{overflow-x:auto !important;-webkit-overflow-scrolling:touch;margin:")
+                .append(margin + 2).append("px 0 !important;background:").append(night ? "#242424" : "#f5f5f5").append(" !important;border-radius:6px !important;}")
+                .append(".rss-wrapper .content .rss-code-wrap pre{margin:0 !important;white-space:pre !important;word-wrap:normal !important;overflow-wrap:normal !important;background:transparent !important;}")
+                .append(".rss-wrapper .content pre code{white-space:pre !important;word-wrap:normal !important;overflow-wrap:normal !important;}");
+        // v5.0: media fallback block
+        sb.append(".rss-wrapper .content .rss-media{margin:").append(margin + 2).append("px 0 !important;padding:10px 12px !important;border:1px solid ")
+                .append(borderCol).append(" !important;border-radius:8px !important;background:").append(night ? "#222222" : "#f7f7f7").append(" !important;text-align:center !important;}")
+                .append(".rss-wrapper .content .rss-media a{font-size:").append(px(Math.max(13f, p - 1f))).append("px !important;color:").append(accent).append(" !important;text-decoration:none !important;}");
+        // v6.0: Latin-script rhythm wins over the base paragraph margins
+        if (latin) {
+            sb.append(".rss-wrapper .content p{margin:").append(pMargin).append("px 0 !important;}")
+                    .append(".rss-wrapper .content p.subtitle,.rss-wrapper .content p.standfirst,.rss-wrapper .content p.lede,")
+                    .append(".rss-wrapper .content p.dek,.rss-wrapper .content p.summary{margin-top:")
+                    .append(Math.max(10, margin + 4)).append("px !important;margin-bottom:")
+                    .append(Math.max(18, pMargin + 4)).append("px !important;}");
+        }
+        // v5.4: AI translation blocks (injected right below each translated source block).
+        // They read as a distinct but quiet layer: slightly smaller type, a 2px accent
+        // hairline on the left and a faint tinted background, tuned for both day and night.
+        String trText = night ? "#c2c2c2" : "#4a4a4a";
+        String trBar = night ? "#4b6cb0" : "#4c75da";
+        String trBg = night ? "#22262e" : "#f3f6fc";
+        String trLabel = night ? "#7fa3f0" : "#4c75da";
+        sb.append(".rss-wrapper .content .rss-tr{font-size:").append(px(Math.max(13f, p - 1f)))
+                .append("px !important;line-height:").append(px(Math.max(22f, lh - 2f)))
+                .append("px !important;color:").append(trText)
+                .append(" !important;margin:-4px 0 ").append(Math.max(14, margin)).append("px 0 !important;")
+                .append("padding:8px 12px 8px 13px !important;border-left:2px solid ").append(trBar)
+                .append(" !important;background:").append(trBg).append(" !important;border-radius:0 6px 6px 0 !important;")
+                .append("text-align:left !important;text-indent:0 !important;}")
+                .append(".rss-wrapper .content .rss-tr:before{content:\"AI 译文\";display:block;font-size:10.5px !important;")
+                .append("line-height:14px !important;letter-spacing:0.4px !important;color:").append(trLabel)
+                .append(" !important;margin:0 0 3px 0 !important;font-weight:600 !important;}")
+                .append(".rss-wrapper .content .rss-tr.rss-tr-pending{color:").append(faint).append(" !important;}")
+                .append(".rss-wrapper .content .rss-tr.rss-tr-error{color:").append(night ? "#e57373" : "#c0392b").append(" !important;}")
+                .append(".rss-wrapper .content .rss-tr p{margin:0 !important;padding:0 !important;font-size:")
+                .append(px(Math.max(13f, p - 1f))).append("px !important;line-height:")
+                .append(px(Math.max(22f, lh - 2f))).append("px !important;color:").append(trText).append(" !important;}");
+        return sb.toString();
+    }
+
+    // ------------------------------------------------------------------ rule-based analysis
+
+    /** True when a paragraph is a promo / nav / meta / symbol line that should not skew density stats. */
+    private static boolean isNoiseForStats(Element el, String t) {
+        if (SYMBOL_ONLY_RE.matcher(t).matches()) return true;
+        if (t.length() <= 140 && PROMO_RE.matcher(t).find()) return true;
+        if (t.length() <= 60 && META_RE.matcher(t).find()) return true;
+        if (t.length() <= 160 && TAG_RE.matcher(t.length() > 24 ? t.substring(0, 24) : t).find()) return true;
+        if (t.length() <= 40 && NAV_LINE_RE.matcher(t).find()) return true;
+        if (t.length() <= 20 && el.select("a").size() == 1 && linkRatio(el) >= 0.6) return true;
+        return false;
+    }
+
+    /**
+     * Structural heuristics over the latest articles of a feed: picks typography styles that
+     * suit the feed's markup and only enables the cleanups whose noise patterns were actually
+     * observed. Used as the fallback plan and as the base when AI is not configured.
+     */
+    public static Plan analyzeRule(String feedTitle, String feedUrl, List<RssItem> samples) {
+        Plan p = new Plan();
+        p.source = "rule";
+        // v5.3: typography is a single reader-wide style; the legacy per-feed style fields keep
+        // their default values so every stored plan renders identically.
+        p.fontSize = 1;
+        p.density = 1;
+        p.headingStyle = "standard";
+        p.quoteStyle = "bar";
+        p.imageStyle = "rounded";
+        p.tableStyle = "line";
+        p.dividerStyle = "line";
+        int n = 0, headings = 0, quotes = 0, imgs = 0, tables = 0, tableRows = 0, hrs = 0, paras = 0, paraChars = 0;
+        int cDup = 0, cRel = 0, cPromo = 0, cAuth = 0, cNav = 0, cTags = 0, cMeta = 0;
+        int cHr = 0, cLinks = 0, cEdgeImg = 0, cPlaceholder = 0, cReadMore = 0;
+        if (samples != null) {
+            for (RssItem it : samples) {
+                if (it == null || it.content == null || it.content.trim().length() == 0) continue;
+                Element body;
+                try {
+                    body = Jsoup.parseBodyFragment(it.content, feedUrl == null ? "" : feedUrl).body();
+                } catch (Throwable t) {
+                    continue;
+                }
+                if (body == null) continue;
+                n++;
+                headings += body.select("h2,h3,h4,h5,h6").size();
+                quotes += body.select("blockquote").size();
+                imgs += body.select("img").size();
+                Elements tbs = body.select("table");
+                tables += tbs.size();
+                for (Element tb : tbs) tableRows += tb.select("tr").size();
+                hrs += body.select("hr").size();
+                for (Element pe : body.select("p")) {
+                    String tx = pe.text().replace('\u00a0', ' ').trim();
+                    // only count real prose paragraphs (>= 18 chars, not noise blocks) for density
+                    if (tx.length() >= 18 && !isNoiseForStats(pe, tx)) {
+                        paras++;
+                        paraChars += tx.length();
+                    }
+                }
+                boolean fDup = false, fRel = false, fPromo = false, fAuth = false, fNav = false, fTag = false, fMeta = false;
+                boolean fHr = false, fLinks = false, fEdgeImg = false, fPlaceholder = false, fReadMore = false;
+                if (body.select("hr").size() > 0) fHr = true;
+                for (Element ae : body.select("a")) {
+                    if (isReadMoreLine(ae, "a", ae.text().replace('\u00a0', ' ').trim())) {
+                        fLinks = true;
+                        fReadMore = true;
+                    }
+                }
+                String nt = norm(it.title);
+                Elements top = body.children();
+                int checked = 0;
+                for (int i = 0; i < top.size() && checked < 5; i++) {
+                    Element el = top.get(i);
+                    String t = el.text().replace('\u00a0', ' ').trim();
+                    if (t.length() == 0) continue;
+                    checked++;
+                    if (nt.length() >= 4 && (isDuplicateTitle(el, norm(t), nt) || isDuplicateTitleBlock(el, nt))) fDup = true;
+                    if (checked <= 2 && isMetaLine(el, t)) fMeta = true;
+                    if (t.length() <= 40 && RELATED_RE.matcher(t).find() && isHeadingLike(el)) fRel = true;
+                }
+                for (Element el : body.getAllElements()) {
+                    if (el == body) continue;
+                    String tag = el.tagName().toLowerCase(Locale.US);
+                    if (!CANDIDATE_TAGS.contains(tag)) continue;
+                    Set<String> toks = tokens(el);
+                    String t = el.text().replace('\u00a0', ' ').trim();
+                    if (!fNav && isNavLike(el, tag, t, toks)) fNav = true;
+                    if (!fRel && isRelated(el, tag, t, toks)) fRel = true;
+                    if (!fPromo && (isPromo(el, tag, t, toks) || isReadMoreLine(el, tag, t))) fPromo = true;
+                    if (!fAuth && isAuthorCard(el, t, toks)) fAuth = true;
+                    if (!fTag && isTags(el, t, toks)) fTag = true;
+                    if (!fLinks && isLinkList(el, tag, t)) fLinks = true;
+                    if (!fPlaceholder && isPlaceholder(el, t)) fPlaceholder = true;
+                }
+                Element fb = firstBlock(body);
+                if (fb != null && isImageOnly(fb) && body.text().replace('\u00a0', ' ').trim().length() > 20) fEdgeImg = true;
+                Element lb = lastBlock(body);
+                if (lb != null && isImageOnly(lb) && body.text().replace('\u00a0', ' ').trim().length() > 20) fEdgeImg = true;
+                if (fDup) cDup++;
+                if (fRel) cRel++;
+                if (fPromo) cPromo++;
+                if (fAuth) cAuth++;
+                if (fNav) cNav++;
+                if (fTag) cTags++;
+                if (fMeta) cMeta++;
+                if (fHr) cHr++;
+                if (fLinks) cLinks++;
+                if (fEdgeImg) cEdgeImg++;
+                if (fPlaceholder) cPlaceholder++;
+                if (fReadMore) cReadMore++;
+            }
+        }
+        // The conservative default cleanups always stay on (a feed plan must never clean less
+        // than the baseline); observed noise patterns only add the stricter extras.
+        int mask = M_DEFAULT;
+        if (n > 0) {
+            if (cMeta * 2 >= n) mask |= M_FIRST_PARAGRAPH;
+            if (cHr * 2 >= n) mask |= M_HR;
+            if (cLinks * 2 >= n) mask |= M_LINKS;
+            // v5.0: first/last images are never deleted by position alone. The bit is only set
+            // when a clear banner-like cover was observed; cleanup() still keeps captioned images.
+            if (cEdgeImg * 2 >= n) mask |= M_FIRST_IMAGE | M_LAST_IMAGE;
+        }
+        // v5.3: no per-feed style switching. Structural stats only feed the cleanup mask and
+        // the descriptive intro; typography stays the single canonical reading style.
+        // v5.0: program-side content type detection over the feed samples
+        String ct = detectContentTypeFeed(feedTitle, samples);
+        p.contentType = ct;
+        StringBuilder sb = new StringBuilder("规则方案：");
+        if (n == 0) sb.append("暂无足够文章，使用统一排版");
+        else {
+            sb.append("统一排版 · 保留标题、作者与正文图文");
+        }
+        List<String> cleaned = new ArrayList<String>();
+        if ((mask & M_PROMO) != 0) cleaned.add("推广");
+        if ((mask & M_RELATED) != 0) cleaned.add("相关推荐");
+        if ((mask & M_NAV) != 0) cleaned.add("导航");
+        if ((mask & M_AUTHOR_CARD) != 0) cleaned.add("作者卡片");
+        if ((mask & M_TAGS) != 0) cleaned.add("标签");
+        if ((mask & M_FIRST_PARAGRAPH) != 0) cleaned.add("署名行");
+        if ((mask & M_HR) != 0) cleaned.add("分隔线");
+        if ((mask & M_LINKS) != 0) cleaned.add("链接列表");
+        if ((mask & M_PLACEHOLDER) != 0) cleaned.add("占位内容");
+        if ((mask & M_READMORE) != 0) cleaned.add("阅读全文链接");
+        if (!cleaned.isEmpty()) sb.append(" · 清理").append(join(cleaned, "/"));
+        p.intro = clip(sb.toString(), 80);
+        p.analyzedAt = System.currentTimeMillis();
+        return p;
+    }
+
+    // ------------------------------------------------------------------ v5.0 content type detection
+
+    private static final Pattern CT_REVIEW_RE = Pattern.compile(
+            "(评测|测评|上手|体验|开箱|对比|横评|review|hands[- ]on|tested|comparison|benchmark)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern CT_TUTORIAL_RE = Pattern.compile(
+            "(教程|指南|入门|如何|怎么|怎样|步骤|实操|手把手|配置|搭建|安装|tutorial|guide|how\\s+to|step[- ]by[- ]step|walkthrough)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern CT_INTERVIEW_RE = Pattern.compile(
+            "(专访|访谈|对话|问答|采访|聊了聊|聊一聊|interview|q&a|conversation)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern CT_NEWS_RE = Pattern.compile(
+            "(发布|宣布|据悉|消息|快讯|财报|融资|收购|上市|新品|今日|本周|breaking|announces|launches|reports|earnings)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern CT_GALLERY_RE = Pattern.compile(
+            "(图集|组图|图赏|摄影|相册|gallery|photos|in\\s+pictures|slideshow)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern CT_VIDEO_RE = Pattern.compile(
+            "(视频|观看|播放|video|watch|youtube|vlog)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern CT_PODCAST_RE = Pattern.compile(
+            "(播客|音频|电台|podcast|episode|listen)", Pattern.CASE_INSENSITIVE);
+
+    /** v5.0: program-side content type for a single article. */
+    public static String detectContentType(String title, String content, String feedUrl) {
+        String t = title == null ? "" : title;
+        String plain = RssParser.plainText(content == null ? "" : content);
+        Element body = null;
+        try {
+            if (content != null && content.trim().length() > 0) {
+                body = Jsoup.parseBodyFragment(content, feedUrl == null ? "" : feedUrl).body();
+            }
+        } catch (Throwable ignored) {
+        }
+        int scoreReview = 0, scoreTutorial = 0, scoreInterview = 0, scoreNews = 0;
+        int scoreGallery = 0, scoreVideo = 0, scorePodcast = 0, scoreArticle = 0;
+        if (CT_REVIEW_RE.matcher(t).find()) scoreReview += 4;
+        if (CT_TUTORIAL_RE.matcher(t).find()) scoreTutorial += 4;
+        if (CT_INTERVIEW_RE.matcher(t).find()) scoreInterview += 4;
+        // v5.0: news keywords in the title are weak evidence (many titles contain "发布"/"今日");
+        // they only matter for short items, otherwise article/review/tutorial signals win
+        if (CT_NEWS_RE.matcher(t).find()) scoreNews += 1;
+        if (CT_GALLERY_RE.matcher(t).find()) scoreGallery += 4;
+        if (CT_VIDEO_RE.matcher(t).find()) scoreVideo += 2;
+        if (CT_PODCAST_RE.matcher(t).find()) scorePodcast += 4;
+        if (body != null) {
+            int imgs = body.select("img").size();
+            int tables = body.select("table").size();
+            int pre = body.select("pre").size();
+            int code = body.select("pre,code").size();
+            int quotes = body.select("blockquote").size();
+            int lists = body.select("ol,ul").size();
+            int media = body.select("video,audio,iframe").size();
+            if (tables >= 1) scoreReview += 3;
+            if (imgs >= 8 && plain.length() < 600) scoreGallery += 4;
+            if (imgs >= 12) scoreGallery += 2;
+            if (pre >= 1 || code >= 3) scoreTutorial += 3;
+            if (lists >= 2) scoreTutorial += 1;
+            if (quotes >= 2) scoreInterview += 2;
+            if (media >= 1) {
+                if (body.select("audio").size() >= 1) scorePodcast += 3;
+                if (body.select("video").size() >= 1) scoreVideo += 3;
+            }
+            // Q/A pattern in text
+            if (plain.length() > 0) {
+                int q = 0;
+                for (String line : plain.split("[。！？!?\\n]")) {
+                    String l = line.trim();
+                    if (l.startsWith("问") || l.startsWith("答") || l.startsWith("Q") || l.startsWith("A")
+                            || l.startsWith("Q:") || l.startsWith("A:")) q++;
+                }
+                if (q >= 3) scoreInterview += 3;
+            }
+            // review: numbers / spec-like short lines
+            if (plain.length() > 300) {
+                int nums = 0;
+                for (int i = 0; i < plain.length() && nums < 30; i++) {
+                    if (Character.isDigit(plain.charAt(i))) nums++;
+                }
+                if (nums >= 12) scoreReview += 1;
+            }
+            if (plain.length() >= 800) scoreArticle += 2;
+            else if (plain.length() >= 300) scoreArticle += 1;
+            // v5.0: short bulletins (typically 派早报 / news flashes) count as news; longer
+            // bodies are ordinary articles even when the title contains "发布"/"今日"
+            if (plain.length() >= 60 && plain.length() < 300) scoreNews += 1;
+            if (imgs >= 2 && plain.length() > 300) scoreArticle += 1;
+        }
+        int best = scoreArticle;
+        String bestType = scoreArticle > 0 ? "article" : "unknown";
+        if (scoreReview > best) { best = scoreReview; bestType = "review"; }
+        if (scoreTutorial > best) { best = scoreTutorial; bestType = "tutorial"; }
+        if (scoreInterview > best) { best = scoreInterview; bestType = "interview"; }
+        if (scoreNews > best) { best = scoreNews; bestType = "news"; }
+        if (scoreGallery > best) { best = scoreGallery; bestType = "gallery"; }
+        if (scoreVideo > best) { best = scoreVideo; bestType = "video"; }
+        if (scorePodcast > best) { best = scorePodcast; bestType = "podcast"; }
+        // mixed: several strong signals at once (e.g. review + gallery)
+        int strong = 0;
+        if (scoreReview >= 4) strong++;
+        if (scoreTutorial >= 4) strong++;
+        if (scoreInterview >= 4) strong++;
+        if (scoreGallery >= 4) strong++;
+        if (scoreNews >= 3) strong++;
+        if (strong >= 3) return "mixed";
+        return bestType;
+    }
+
+    /** v5.0: feed-level content type: majority of sample types, ties resolved to "mixed". */
+    public static String detectContentTypeFeed(String feedTitle, List<RssItem> samples) {
+        if (samples == null || samples.isEmpty()) return "unknown";
+        int[] counts = new int[CONTENT_TYPES.length];
+        int n = 0;
+        for (RssItem it : samples) {
+            if (it == null || it.content == null || it.content.trim().length() == 0) continue;
+            String ct = detectContentType(it.title, it.content, null);
+            for (int i = 0; i < CONTENT_TYPES.length; i++) {
+                if (CONTENT_TYPES[i].equals(ct)) {
+                    counts[i]++;
+                    break;
+                }
+            }
+            n++;
+        }
+        if (n == 0) return "unknown";
+        int best = 0, bestIdx = CONTENT_TYPES.length - 1;
+        for (int i = 0; i < CONTENT_TYPES.length; i++) {
+            if (counts[i] > best) {
+                best = counts[i];
+                bestIdx = i;
+            }
+        }
+        // a majority (> 50%) is required for a feed-level type; a tie or plurality is "mixed"
+        if (best * 2 <= n && best < n) return "mixed";
+        return CONTENT_TYPES[bestIdx];
+    }
+}

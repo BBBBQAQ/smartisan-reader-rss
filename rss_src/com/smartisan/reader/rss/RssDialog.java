@@ -1,0 +1,667 @@
+package com.smartisan.reader.rss;
+
+import android.app.Activity;
+import android.app.Dialog;
+import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.os.Build;
+import android.text.InputType;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import com.smartisan.reader.R;
+
+/**
+ * Smartisan-style dialogs (alert / input / action menu) with a code-drawn rounded
+ * card (12dp radius + soft shadow + hairline border) that adapts to light and dark.
+ */
+public final class RssDialog {
+
+    public interface OnConfirm {
+        void onConfirm();
+    }
+
+    public interface OnInput {
+        void onPositive(String text);
+
+        void onNeutral();
+    }
+
+    public interface OnMenu {
+        void onItem(int which);
+    }
+
+    /** v4.4: callback for multi-field dialogs (feed editor / category picker). */
+    public interface OnFields {
+        void onFields(String[] values);
+    }
+
+    /** v4.6: multi-field dialog with an optional trailing checkbox row. */
+    public interface OnFieldsChecked {
+        void onFields(String[] values, boolean checked);
+    }
+
+    /** v4.7: lets a field row update its own displayed value from outside the dialog. */
+    public interface FieldSetter {
+        void set(String value);
+    }
+
+    /** v4.7: a field row that opens a picker instead of the keyboard (e.g. 分类). */
+    public interface OnFieldClick {
+        void onClick(int index, FieldSetter setter);
+    }
+
+    private RssDialog() {
+    }
+
+    static int dp(Context ctx, float v) {
+        return (int) (ctx.getResources().getDisplayMetrics().density * v + 0.5f);
+    }
+
+    static StateListDrawable pressBg(Context ctx, int radiusDp) {
+        float r = dp(ctx, radiusDp);
+        GradientDrawable pressed = new GradientDrawable();
+        pressed.setColor(RssColors.dialogItemPressed(ctx));
+        pressed.setCornerRadius(r);
+        GradientDrawable normal = new GradientDrawable();
+        normal.setColor(0x00000000);
+        normal.setCornerRadius(r);
+        StateListDrawable sd = new StateListDrawable();
+        sd.addState(new int[]{android.R.attr.state_pressed}, pressed);
+        sd.addState(new int[]{android.R.attr.state_focused}, pressed);
+        sd.addState(new int[]{}, normal);
+        return sd;
+    }
+
+    /**
+     * Card background: rounded rect (12dp) + hairline border. Shadow is drawn by the dialog's
+     * outer FrameLayout via a platform elevation on the card, see {@link #wrapInMargin}.
+     */
+    private static Drawable cardBg(Context ctx) {
+        float d = ctx.getResources().getDisplayMetrics().density;
+        boolean night = RssColors.isNight(ctx);
+        GradientDrawable gd = new GradientDrawable();
+        gd.setShape(GradientDrawable.RECTANGLE);
+        gd.setCornerRadius(12f * d);
+        gd.setColor(night ? 0xff242424 : 0xffffffff);
+        gd.setStroke(Math.max(1, Math.round(0.5f * d)), night ? 0xff3a3a3a : 0xffececec);
+        return gd;
+    }
+
+    static LinearLayout card(Context ctx) {
+        LinearLayout card = new LinearLayout(ctx);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackgroundDrawable(cardBg(ctx));
+        if (Build.VERSION.SDK_INT >= 21) {
+            card.setElevation(dp(ctx, 10));
+        }
+        int pad = dp(ctx, 16);
+        card.setPadding(pad, pad, pad, pad);
+        return card;
+    }
+
+    static TextView titleView(Context ctx, String title, boolean centered) {
+        TextView tv = new TextView(ctx);
+        tv.setText(title);
+        tv.setTextSize(17f);
+        tv.setTextColor(RssColors.dialogTitle(ctx));
+        tv.getPaint().setFakeBoldText(true);
+        if (centered) {
+            tv.setGravity(Gravity.CENTER);
+            tv.setMaxLines(2);
+            tv.setEllipsize(TextUtils.TruncateAt.END);
+            tv.setPadding(dp(ctx, 4), dp(ctx, 0), dp(ctx, 4), dp(ctx, 12));
+        } else {
+            tv.setPadding(dp(ctx, 8), dp(ctx, 4), dp(ctx, 8), dp(ctx, 6));
+        }
+        return tv;
+    }
+
+    private static TextView messageView(Context ctx, String message) {
+        TextView tv = new TextView(ctx);
+        tv.setText(message);
+        tv.setTextSize(15f);
+        tv.setTextColor(RssColors.dialogMessage(ctx));
+        tv.setLineSpacing(dp(ctx, 3), 1f);
+        tv.setPadding(dp(ctx, 8), dp(ctx, 2), dp(ctx, 8), dp(ctx, 18));
+        return tv;
+    }
+
+    static EditText inputView(Context ctx, String hint, String initial, int inputType) {
+        EditText et = new EditText(ctx);
+        et.setHint(hint);
+        et.setText(initial == null ? "" : initial);
+        et.setSingleLine(true);
+        et.setInputType(inputType);
+        et.setTextSize(15f);
+        et.setTextColor(RssColors.dialogInputText(ctx));
+        et.setHintTextColor(RssColors.dialogInputHint(ctx));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(RssColors.dialogInputBg(ctx));
+        bg.setCornerRadius(dp(ctx, 4));
+        et.setBackgroundDrawable(bg);
+        et.setPadding(dp(ctx, 12), dp(ctx, 11), dp(ctx, 12), dp(ctx, 11));
+        if (Build.VERSION.SDK_INT >= 21) {
+            et.setShowSoftInputOnFocus(true);
+        }
+        return et;
+    }
+
+    static LinearLayout buttonRow(Context ctx) {
+        LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(ctx, 6), dp(ctx, 2), dp(ctx, 6), dp(ctx, 4));
+        return row;
+    }
+
+    static TextView button(Context ctx, String text, int color) {
+        TextView b = new TextView(ctx);
+        b.setText(text);
+        b.setTextSize(15f);
+        b.setGravity(Gravity.CENTER);
+        b.setTextColor(color);
+        b.setPadding(dp(ctx, 14), dp(ctx, 9), dp(ctx, 14), dp(ctx, 9));
+        b.setMinHeight(dp(ctx, 36));
+        b.setClickable(true);
+        b.setFocusable(true);
+        b.setBackgroundDrawable(pressBg(ctx, 4));
+        return b;
+    }
+
+    static View divider(Context ctx, int left, int right) {
+        View v = new View(ctx);
+        v.setBackgroundColor(RssColors.dialogDivider(ctx));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(ctx, 0.5f)));
+        lp.leftMargin = dp(ctx, left);
+        lp.rightMargin = dp(ctx, right);
+        v.setLayoutParams(lp);
+        return v;
+    }
+
+    static Dialog show(Activity activity, View content, boolean withKeyboard) {
+        Dialog dialog = new Dialog(activity);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setContentView(content);
+        dialog.setCanceledOnTouchOutside(true);
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(0));
+            window.setFormat(android.graphics.PixelFormat.TRANSLUCENT);
+            window.setGravity(Gravity.CENTER);
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            WindowManager.LayoutParams lp = window.getAttributes();
+            lp.width = WindowManager.LayoutParams.MATCH_PARENT;
+            lp.height = WindowManager.LayoutParams.WRAP_CONTENT;
+            lp.dimAmount = 0.45f;
+            window.setAttributes(lp);
+            if (withKeyboard) {
+                window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                        | WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+            }
+        }
+        dialog.show();
+        return dialog;
+    }
+
+    static View wrapInMargin(Context ctx, View card, float marginDp) {
+        android.widget.FrameLayout outer = new android.widget.FrameLayout(ctx);
+        // Visible card edge keeps the 24dp horizontal margin; the padding also gives the elevation
+        // shadow room to spread without being clipped by the WRAP_CONTENT dialog window.
+        int hpad = dp(ctx, marginDp);
+        int vpad = dp(ctx, 16);
+        outer.setPadding(hpad, vpad, hpad, vpad);
+        outer.setClipToPadding(false);
+        outer.setClipChildren(false);
+        outer.addView(card, new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return outer;
+    }
+
+    /** Title + message + [cancel] [positive]. */
+    public static Dialog showConfirm(final Activity activity, String title, String message,
+                                     String positiveText, String negativeText, boolean danger,
+                                     final OnConfirm callback) {
+        if (activity == null || activity.isFinishing()) return null;
+        LinearLayout card = card(activity);
+        if (!TextUtils.isEmpty(title)) card.addView(titleView(activity, title, false));
+        if (!TextUtils.isEmpty(message)) card.addView(messageView(activity, message));
+
+        final Dialog[] holder = new Dialog[1];
+        LinearLayout row = buttonRow(activity);
+        if (!TextUtils.isEmpty(negativeText)) {
+            TextView cancel = button(activity, negativeText, RssColors.dialogMessage(activity));
+            cancel.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (holder[0] != null) holder[0].dismiss();
+                }
+            });
+            row.addView(cancel);
+        }
+        TextView ok = button(activity, TextUtils.isEmpty(positiveText) ? "确定" : positiveText,
+                danger ? RssColors.danger(activity) : RssColors.dialogAction(activity));
+        ok.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (holder[0] != null) holder[0].dismiss();
+                if (callback != null) callback.onConfirm();
+            }
+        });
+        row.addView(ok);
+        card.addView(row);
+        holder[0] = show(activity, wrapInMargin(activity, card, 24f), false);
+        return holder[0];
+    }
+
+    /** Title + input + [neutral] [cancel] [positive]. */
+    public static Dialog showInput(final Activity activity, String title, String hint,
+                                   String initial, int inputType, String positiveText,
+                                   String neutralText, final OnInput callback) {
+        return showInputInternal(activity, title, hint, initial, inputType, positiveText,
+                neutralText, callback, false);
+    }
+
+    /**
+     * v4.3: multi-line variant used for the AI summary prompt: roomy EditText that wraps
+     * long Chinese text, keeps the keyboard open, and scrolls inside the dialog.
+     */
+    public static Dialog showLongInput(final Activity activity, String title, String hint,
+                                       String initial, String positiveText, String neutralText,
+                                       final OnInput callback) {
+        return showInputInternal(activity, title, hint, initial, InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_FLAG_MULTI_LINE, positiveText, neutralText, callback, true);
+    }
+
+    private static Dialog showInputInternal(final Activity activity, String title, String hint,
+                                            String initial, int inputType, String positiveText,
+                                            String neutralText, final OnInput callback, boolean multiline) {
+        if (activity == null || activity.isFinishing()) return null;
+        LinearLayout card = card(activity);
+        card.addView(titleView(activity, title, false));
+
+        final EditText et = inputView(activity, hint, initial, inputType);
+        if (multiline) {
+            et.setSingleLine(false);
+            et.setInputType(inputType);
+            et.setMinLines(4);
+            et.setMaxLines(8);
+            et.setGravity(Gravity.TOP | Gravity.START);
+            et.setLineSpacing(dp(activity, 3), 1f);
+            et.setVerticalScrollBarEnabled(true);
+        }
+        LinearLayout inputWrap = new LinearLayout(activity);
+        inputWrap.setOrientation(LinearLayout.VERTICAL);
+        inputWrap.setPadding(dp(activity, 8), dp(activity, 4), dp(activity, 8), dp(activity, 12));
+        inputWrap.addView(et, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        card.addView(inputWrap);
+
+        LinearLayout row = buttonRow(activity);
+        final Dialog[] holder = new Dialog[1];
+        if (!TextUtils.isEmpty(neutralText)) {
+            TextView neutral = button(activity, neutralText, RssColors.dialogMessage(activity));
+            neutral.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (holder[0] != null) holder[0].dismiss();
+                    if (callback != null) callback.onNeutral();
+                }
+            });
+            row.addView(neutral);
+        }
+        TextView cancel = button(activity, activity.getString(R.string.cancel),
+                RssColors.dialogMessage(activity));
+        cancel.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (holder[0] != null) holder[0].dismiss();
+            }
+        });
+        row.addView(cancel);
+        TextView ok = button(activity, TextUtils.isEmpty(positiveText)
+                ? activity.getString(R.string.confirm) : positiveText, RssColors.dialogAction(activity));
+        ok.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (holder[0] != null) holder[0].dismiss();
+                String text = et.getText() == null ? "" : et.getText().toString().trim();
+                if (callback != null) callback.onPositive(text);
+            }
+        });
+        row.addView(ok);
+        card.addView(row);
+
+        Dialog dialog = show(activity, wrapInMargin(activity, card, 24f), true);
+        holder[0] = dialog;
+        et.requestFocus();
+        if (et.getText() != null) {
+            try {
+                et.setSelection(et.getText().length());
+            } catch (Throwable ignored) {
+            }
+        }
+        return dialog;
+    }
+
+    /**
+     * v4.4: multi-field form (label + single-line input per row), e.g. editing a feed's
+     * title, URL and category in one Smartisan-style card.
+     */
+    public static Dialog showFields(final Activity activity, String title, String[] labels,
+                                    String[] hints, String[] initial, int[] inputTypes,
+                                    String positiveText, String neutralText, final OnFields callback) {
+        return showFieldsChecked(activity, title, labels, hints, initial, inputTypes, null, false,
+                positiveText, neutralText, callback == null ? null : new OnFieldsChecked() {
+                    @Override
+                    public void onFields(String[] values, boolean checked) {
+                        callback.onFields(values);
+                    }
+                });
+    }
+
+    /**
+     * v4.6: multi-field form with an optional checkbox row at the bottom.
+     */
+    public static Dialog showFieldsChecked(final Activity activity, String title, String[] labels,
+                                           String[] hints, String[] initial, int[] inputTypes,
+                                           String checkLabel, boolean checkInitial,
+                                           String positiveText, String neutralText,
+                                           final OnFieldsChecked callback) {
+        return showFieldsChecked(activity, title, labels, hints, initial, inputTypes, checkLabel, checkInitial,
+                positiveText, neutralText, callback, null);
+    }
+
+    /**
+     * v4.7: same as above with per-field click hooks. A field that has a click hook is shown
+     * as a read-only row (no keyboard) and reports taps to {@code fieldClick}.
+     */
+    public static Dialog showFieldsChecked(final Activity activity, String title, String[] labels,
+                                           String[] hints, String[] initial, int[] inputTypes,
+                                           String checkLabel, boolean checkInitial,
+                                           String positiveText, String neutralText,
+                                           final OnFieldsChecked callback,
+                                           final OnFieldClick fieldClick) {
+        if (activity == null || activity.isFinishing() || labels == null) return null;
+        LinearLayout card = card(activity);
+        if (!TextUtils.isEmpty(title)) card.addView(titleView(activity, title, false));
+
+        final int n = labels.length;
+        final EditText[] edits = new EditText[n];
+        LinearLayout wrap = new LinearLayout(activity);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setPadding(dp(activity, 8), dp(activity, 4), dp(activity, 8), dp(activity, 12));
+        for (int i = 0; i < n; i++) {
+            TextView label = new TextView(activity);
+            label.setText(labels[i]);
+            label.setTextSize(12.5f);
+            label.setTextColor(RssColors.meta(activity));
+            LinearLayout.LayoutParams lpLabel = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (i > 0) lpLabel.topMargin = dp(activity, 10);
+            lpLabel.leftMargin = dp(activity, 2);
+            wrap.addView(label, lpLabel);
+
+            String init = initial != null && i < initial.length ? initial[i] : null;
+            String hint = hints != null && i < hints.length ? hints[i] : null;
+            int type = inputTypes != null && i < inputTypes.length ? inputTypes[i] : InputType.TYPE_CLASS_TEXT;
+            EditText et = inputView(activity, hint, init, type);
+            edits[i] = et;
+            LinearLayout.LayoutParams lpEdit = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lpEdit.topMargin = dp(activity, 5);
+            wrap.addView(et, lpEdit);
+        }
+        // v4.7: tap-to-pick rows (e.g. 分类) replace the free-text input with a read-only row
+        final FieldSetter[] setters = new FieldSetter[n];
+        if (fieldClick != null) {
+            for (int i = 0; i < n; i++) {
+                final int idx = i;
+                final EditText et = edits[i];
+                final FieldSetter setter = new FieldSetter() {
+                    @Override
+                    public void set(String value) {
+                        if (et != null) {
+                            et.setText(value == null ? "" : value);
+                            if (et.getText() != null) {
+                                try {
+                                    et.setSelection(et.getText().length());
+                                } catch (Throwable ignored) {
+                                }
+                            }
+                        }
+                    }
+                };
+                setters[i] = setter;
+                // The picker row keeps an EditText underneath so the value round-trips through
+                // the same values[] array, but taps open the picker instead of the keyboard.
+                final boolean[] isPick = new boolean[]{false};
+                et.setFocusable(false);
+                et.setFocusableInTouchMode(false);
+                et.setClickable(true);
+                et.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        fieldClick.onClick(idx, setter);
+                    }
+                });
+                // only fields that actually react become non-editable; the rest keep normal input
+                if (idx == 2 && labels.length >= 3) {
+                    et.setCursorVisible(false);
+                } else {
+                    et.setFocusable(true);
+                    et.setFocusableInTouchMode(true);
+                    et.setCursorVisible(true);
+                    et.setOnClickListener(null);
+                }
+            }
+        }
+        card.addView(wrap);
+
+        final boolean[] checked = new boolean[]{checkInitial};
+        if (!TextUtils.isEmpty(checkLabel)) {
+            final LinearLayout checkRow = new LinearLayout(activity);
+            checkRow.setOrientation(LinearLayout.HORIZONTAL);
+            checkRow.setGravity(Gravity.CENTER_VERTICAL);
+            checkRow.setPadding(dp(activity, 10), dp(activity, 6), dp(activity, 8), dp(activity, 12));
+            checkRow.setClickable(true);
+            checkRow.setFocusable(true);
+            checkRow.setBackgroundDrawable(pressBg(activity, 6));
+
+            final TextView box = new TextView(activity);
+            box.setTextSize(15f);
+            box.setGravity(Gravity.CENTER);
+            box.setWidth(dp(activity, 26));
+            box.setHeight(dp(activity, 26));
+            final Runnable paint = new Runnable() {
+                @Override
+                public void run() {
+                    GradientDrawable g = new GradientDrawable();
+                    g.setCornerRadius(dp(activity, 6));
+                    if (checked[0]) {
+                        g.setColor(RssColors.accent(activity));
+                        box.setText("✓");
+                        box.setTextColor(0xffffffff);
+                    } else {
+                        g.setColor(0x00000000);
+                        g.setStroke(Math.max(1, dp(activity, 1)), RssColors.dialogInputHint(activity));
+                        box.setText("");
+                    }
+                    box.setBackgroundDrawable(g);
+                }
+            };
+            paint.run();
+            checkRow.addView(box, new LinearLayout.LayoutParams(dp(activity, 26), dp(activity, 26)));
+
+            TextView label = new TextView(activity);
+            label.setText(checkLabel);
+            label.setTextSize(14.5f);
+            label.setTextColor(RssColors.dialogTitle(activity));
+            LinearLayout.LayoutParams lpLabel = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lpLabel.leftMargin = dp(activity, 12);
+            checkRow.addView(label, lpLabel);
+
+            checkRow.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    checked[0] = !checked[0];
+                    paint.run();
+                }
+            });
+            LinearLayout.LayoutParams lpCheck = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lpCheck.leftMargin = dp(activity, 8);
+            lpCheck.rightMargin = dp(activity, 8);
+            card.addView(checkRow, lpCheck);
+        }
+
+        LinearLayout row = buttonRow(activity);
+        final Dialog[] holder = new Dialog[1];
+        if (!TextUtils.isEmpty(neutralText)) {
+            TextView neutral = button(activity, neutralText, RssColors.dialogMessage(activity));
+            neutral.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (holder[0] != null) holder[0].dismiss();
+                    if (callback != null) {
+                        String[] out = new String[n];
+                        for (int i = 0; i < n; i++) out[i] = edits[i].getText() == null ? "" : edits[i].getText().toString().trim();
+                        callback.onFields(out, checked[0]);
+                    }
+                }
+            });
+            row.addView(neutral);
+        }
+        TextView cancel = button(activity, activity.getString(R.string.cancel), RssColors.dialogMessage(activity));
+        cancel.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (holder[0] != null) holder[0].dismiss();
+            }
+        });
+        row.addView(cancel);
+        TextView ok = button(activity, TextUtils.isEmpty(positiveText)
+                ? activity.getString(R.string.confirm) : positiveText, RssColors.dialogAction(activity));
+        ok.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (holder[0] != null) holder[0].dismiss();
+                if (callback != null) {
+                    String[] out = new String[n];
+                    for (int i = 0; i < n; i++) out[i] = edits[i].getText() == null ? "" : edits[i].getText().toString().trim();
+                    callback.onFields(out, checked[0]);
+                }
+            }
+        });
+        row.addView(ok);
+        card.addView(row);
+
+        Dialog dialog = show(activity, wrapInMargin(activity, card, 24f), true);
+        holder[0] = dialog;
+        if (n > 0 && edits[0] != null && edits[0].isFocusable()) {
+            edits[0].requestFocus();
+            if (edits[0].getText() != null) {
+                try {
+                    edits[0].setSelection(edits[0].getText().length());
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        return dialog;
+    }
+
+    /** v4.4: single-choice menu with a leading check mark on the selected entry. */
+    public static Dialog showMenuChecked(final Activity activity, String title, final String[] items,
+                                         int checkedIndex, final OnMenu callback) {
+        if (activity == null || activity.isFinishing() || items == null || items.length == 0) return null;
+        LinearLayout card = card(activity);
+        if (!TextUtils.isEmpty(title)) {
+            card.addView(titleView(activity, title, true));
+            card.addView(divider(activity, 0, 0));
+        }
+        final Dialog[] holder = new Dialog[1];
+        for (int i = 0; i < items.length; i++) {
+            final int which = i;
+            TextView item = new TextView(activity);
+            item.setText((i == checkedIndex ? "✓  " : "") + items[i]);
+            item.setTextSize(16f);
+            item.setGravity(Gravity.CENTER);
+            item.setTextColor(i == checkedIndex ? RssColors.dialogAction(activity) : RssColors.dialogTitle(activity));
+            item.setPadding(dp(activity, 16), dp(activity, 15), dp(activity, 16), dp(activity, 15));
+            item.setClickable(true);
+            item.setFocusable(true);
+            item.setBackgroundDrawable(pressBg(activity, 0));
+            item.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (holder[0] != null) holder[0].dismiss();
+                    if (callback != null) callback.onItem(which);
+                }
+            });
+            card.addView(item, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            if (i < items.length - 1) card.addView(divider(activity, 16, 16));
+        }
+        View bottom = new View(activity);
+        bottom.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 6)));
+        card.addView(bottom);
+
+        Dialog dialog = show(activity, wrapInMargin(activity, card, 24f), false);
+        holder[0] = dialog;
+        return dialog;
+    }
+
+    /** Smartisan action sheet: centered title, then stacked full-width items. */
+    public static Dialog showMenu(final Activity activity, String title, final String[] items,
+                                  int dangerIndex, final OnMenu callback) {
+        if (activity == null || activity.isFinishing() || items == null || items.length == 0) return null;
+        LinearLayout card = card(activity);
+        if (!TextUtils.isEmpty(title)) {
+            card.addView(titleView(activity, title, true));
+            card.addView(divider(activity, 0, 0));
+        }
+        final Dialog[] holder = new Dialog[1];
+        for (int i = 0; i < items.length; i++) {
+            final int which = i;
+            TextView item = new TextView(activity);
+            item.setText(items[i]);
+            item.setTextSize(16f);
+            item.setGravity(Gravity.CENTER);
+            item.setTextColor(i == dangerIndex ? RssColors.danger(activity) : RssColors.dialogTitle(activity));
+            item.setPadding(dp(activity, 16), dp(activity, 15), dp(activity, 16), dp(activity, 15));
+            item.setClickable(true);
+            item.setFocusable(true);
+            item.setBackgroundDrawable(pressBg(activity, 0));
+            item.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (holder[0] != null) holder[0].dismiss();
+                    if (callback != null) callback.onItem(which);
+                }
+            });
+            card.addView(item, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            if (i < items.length - 1) card.addView(divider(activity, 16, 16));
+        }
+        View bottom = new View(activity);
+        bottom.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 6)));
+        card.addView(bottom);
+
+        Dialog dialog = show(activity, wrapInMargin(activity, card, 24f), false);
+        holder[0] = dialog;
+        return dialog;
+    }
+}

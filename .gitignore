@@ -1,0 +1,17 @@
+# 构建产物与中间目录
+build/
+keystore/
+*.apk
+*.idsig
+*.dex
+
+# 本地环境
+.DS_Store
+.idea/
+*.iml
+__pycache__/
+*.pyc
+
+# 不提交个人/编辑器临时文件
+*.swp
+.vscode/

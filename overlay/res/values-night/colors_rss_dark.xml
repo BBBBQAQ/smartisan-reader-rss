@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- RSS dark palette overrides (values-night) -->
+    <color name="white">#1b1b1b</color>
+    <color name="light_gray">#262626</color>
+    <color name="title_bar_bg">#1b1b1b</color>
+    <color name="title_bar_dev_line">#2e2e2e</color>
+    <color name="transparent_black">#1fffffff</color>
+    <color name="background_color">#141414</color>
+    <color name="title_or_btn_text_color">#d9ffffff</color>
+    <color name="item_background_pressed">#262626</color>
+    <color name="almost_white">#242424</color>
+    <color name="ssxinheihui1">#f2f2f2</color>
+    <color name="ssxinheihui2">#b3b3b3</color>
+    <color name="ssxinheihui3">#808080</color>
+    <color name="ssxinheihui4">#333333</color>
+    <color name="ssxinheihui5">#2a2a2a</color>
+    <color name="ssxinheihui6">#262626</color>
+    <color name="ssxinheihui7">#222222</color>
+    <color name="ssxinheihui8">#4a4a4a</color>
+    <color name="ssxinheihui9">#2e2e2e</color>
+    <color name="ssxinheihui10">#8a93a0</color>
+    <color name="ssxinheihui11">#202020</color>
+</resources>

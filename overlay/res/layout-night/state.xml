@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge android:id="@id/state_view" android:layout_width="match_parent" android:layout_height="match_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:smartisan="http://schemas.android.com/apk/res-auto">
+    <LinearLayout android:orientation="vertical" android:id="@id/state_loading" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_centerHorizontal="true" android:layout_centerVertical="true">
+        <ProgressBar android:layout_width="wrap_content" android:layout_height="wrap_content" style="@style/ProgressBarCircleStyle.Medium" />
+    </LinearLayout>
+    <RelativeLayout android:gravity="center_vertical" android:id="@id/state_retry" android:visibility="gone" android:layout_width="match_parent" android:layout_height="match_parent">
+        <ImageView android:id="@id/icon" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="wrap_content" android:src="@drawable/icon_subscribe_empty" android:scaleType="centerInside" android:layout_centerHorizontal="true" />
+        <TextView android:textSize="@dimen/text_size_19" android:textStyle="bold" android:textColor="#66ffffff" android:id="@id/can_not_get_data" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="@dimen/margin_11" android:text="@string/empty_alert" android:layout_below="@id/icon" android:layout_centerHorizontal="true" />
+        <TextView android:textSize="@dimen/text_size_15" android:textStyle="bold" android:textColor="#40ffffff" android:id="@id/please_connect_net" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="@dimen/margin_3" android:text="@string/retry_connection" android:layout_below="@id/can_not_get_data" android:layout_centerHorizontal="true" />
+        <smartisan.widget.ShadowButton android:gravity="center" android:id="@id/refresh_btn" android:layout_width="108.0dp" android:layout_height="wrap_content" android:layout_marginTop="@dimen/margin_40" android:text="@string/refresh" android:layout_below="@id/please_connect_net" android:layout_centerHorizontal="true" style="@style/SmallButton.Standard" />
+    </RelativeLayout>
+    <smartisan.widget.SmartisanBlankView android:gravity="center" android:id="@id/state_empty" android:visibility="gone" android:layout_width="match_parent" android:layout_height="match_parent" android:layout_centerHorizontal="true" />
+</merge>

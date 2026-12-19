@@ -1,0 +1,712 @@
+# v4.7 → v5.6.3 重排版验收报告（规则引擎，统一排版风格）
+
+同一份冻结 RSS 原文（eval/corpus）分别跑 v4.7 基线代码与 v5.6.3 当前代码（仅规则方案）。
+
+## 一、汇总对比
+
+| 源 | 版本 | 空正文/危险残留 | 文本保留(默认/规则) | 图片 原文→默认/规则 | 噪音 原文→清理后 | 方案类型 |
+|---|---|---|---|---|---|---|
+| gcores | v4.7 | — | 96% / 96% | 132 → 132/107 | 1 → 0 | 规则
+| gcores | **v5.6.3** | 0 / 0 | 96% / 96% | 132 → 132/132 | 1 → 0 | 规则 + article
+| sspai | v4.7 | — | 90% / 90% | 0 → 0/0 | 11 → 1 | 规则
+| sspai | **v5.6.3** | 0 / 0 | 77% / 77% | 0 → 0/0 | 11 → 0 | 规则 + news
+| engadget | v4.7 | — | 100% / 100% | 20 → 19/0 | 0 → 0 | 规则
+| engadget | **v5.6.3** | 0 / 0 | 100% / 100% | 20 → 19/19 | 0 → 0 | 规则 + news
+| sspai_full | v4.7 | — | 94% | 13 → 13/13 | 4 → 0 | 规则
+| sspai_full | **v5.6.3** | 0 | 94% / 94% | 13 → 13/13 | 4 → 0 | 规则 + article
+
+
+> sspai 有 2 条为纯平台导语摘要（整条 description 即 Matrix 平台固定导语，RSS 未提供正文）；裁掉导语句并保留剩余摘要文本（不白屏、无导语噪音）。剔除这 2 条后文本保留率：默认 89% / 规则 89%。空正文=0。
+
+## 二、确定性（两次运行字节一致）
+
+- 两次独立解析 + 清理 + 渲染：字节完全一致 ✅
+
+## 三、方案 JSON 兼容（规则方案 round-trip / 旧 AI 方案忽略）
+
+| 检查 | 结果 | 说明 |
+|---|---|---|
+| 规则方案 toJson → parsePlan | 一致 ✅ | mask/contentType/intro/排版字段完整往返 |
+| 旧 AI 方案（source=ai） | 忽略 → 默认规则方案 ✅ | 旧库升级不沿用 AI 结论 |
+| 规则方案 JSON 不含 AI 字段 | ✅ | 仅 ver/fontSize/…/cleanup/intro/source/analyzedAt/contentType |
+
+## 四、验收对照
+
+| 指标 | 目标 | v5.6.3 实测 | 结论 |
+|---|---|---|---|
+| gcores 图片保全 | 132/132 | 132 | ✅ |
+| sspai_full 图片保全 | 13/13 | 13 | ✅ |
+| 噪音命中（规则方案） | 0 | 0 | ✅ |
+| 空正文条目（规则方案） | 0 | 0 | ✅ |
+| 两次运行字节一致 | 一致 | 一致 | ✅ |
+
+## 五、分源明细
+
+### gcores
+- 规则方案：source=rule，类型=article，字号=1，密度=1，标题样式=standard，intro=规则方案：统一排版 · 保留标题、作者与正文图文 · 清理推广/相关推荐/导航/作者卡片/标签/署名行/占位内容/阅读全文链接
+- 图片完整条目：默认 20/20，规则 20/20（v4.7 规则 107 张 / 原文 132 张）
+- 标签字符（清理后 / 原文）：99%（不新增包裹标签、不膨胀 HTML）
+- HTML 修复：懒加载/ srcset 归一 0 篇，相对地址归一 0 篇，危险内容清除 0 篇，表格横滚容器 0 篇，代码块横滚容器 0 篇
+- 图注净增（清理后 − 原文）：0
+
+### sspai
+- 规则方案：source=rule，类型=news，字号=1，密度=1，标题样式=standard，intro=规则方案：统一排版 · 保留标题、作者与正文图文 · 清理推广/相关推荐/导航/作者卡片/标签/署名行/链接列表/占位内容/阅读全文链接
+- 图片完整条目：默认 10/10，规则 10/10（v4.7 规则 0 张 / 原文 0 张）
+- 标签字符（清理后 / 原文）：10%（不新增包裹标签、不膨胀 HTML）
+- HTML 修复：懒加载/ srcset 归一 0 篇，相对地址归一 0 篇，危险内容清除 0 篇，表格横滚容器 0 篇，代码块横滚容器 0 篇
+- 图注净增（清理后 − 原文）：0
+
+### engadget
+- 规则方案：source=rule，类型=news，字号=1，密度=1，标题样式=standard，intro=规则方案：统一排版 · 保留标题、作者与正文图文 · 清理推广/相关推荐/导航/作者卡片/标签/署名行/占位内容/阅读全文链接
+- 图片完整条目：默认 19/20，规则 19/20（v4.7 规则 0 张 / 原文 20 张）
+- 标签字符（清理后 / 原文）：105%（不新增包裹标签、不膨胀 HTML）
+- HTML 修复：懒加载/ srcset 归一 0 篇，相对地址归一 0 篇，危险内容清除 0 篇，表格横滚容器 0 篇，代码块横滚容器 0 篇
+- 图注净增（清理后 − 原文）：0
+
+### sspai_full（extractArticle 全文 + 单篇 apply）
+- 原文 plain=4569 → v5.6.3 默认 4299 / 规则 4299（v4.7 默认 4298 / 规则 4298）
+- 图片 13 → 默认 13 / 规则 13；图注 0 → 0
+- 开头残留分隔线：否；表格横滚容器：无；代码块横滚容器：无
+- 内容类型识别：article（普通文章）
+
+## 六、原始数据
+
+- `v50/<feed>.jsonl`：v5.6.3 逐条结果（与 baseline 同结构，便于逐篇 diff）
+## 七、v5.3 变更与回归（统一订阅源排版风格）
+
+### 改了什么
+
+| 层面 | v5.2 及之前 | v5.3 |
+|---|---|---|
+| 样式表 | `css()` 按 `Plan` 的 `fontSize/density/headingStyle/quoteStyle/imageStyle/tableStyle/dividerStyle` 与 8 种 `contentType` 分支（强调色标题、衬线标题、柔和引用、斑马表格、整幅图片、紧凑段落…） | `css()` 忽略全部旧方案样式字段与内容类型，只保留一套规范：16px/26px、段距 14px、列表 7px、统一标题层级、左细线透明引用、极简横线表格、圆角 10px 图片、11.5px 居中图注；仅受字号档位、夜间、字体/字重、Latin 段距影响 |
+| 规则分析 | `analyzeRule` 按样本统计和内容类型改写排版字段 | 不再改写任何样式字段（仅保留清理 mask 与 `contentType` 描述），旧库里的方案 JSON 渲染结果也一致 |
+| 正文骨架 | 各源清理后结构不同：残留 `<h1>`、裸 `<img>`、`<p><img></p>`、`<div><img></div>`、`<a><img></a>`、图注散落在图外 | `canonicalizeHtml()`：`h1 → h2`；图片块一律包成 `<figure>`（表格/代码/行内图文里的图片除外）；紧邻图片的 `.rss-cap` 图注并入同一 `<figure>` |
+| 源站表现属性 | `style/align/bgcolor/face/color/size/width/height` 部分保留 | `sanitizeHtml()` 一律移除（`img` 仅保留 `width/height` 供等比缩放） |
+| 夜间模式 | 引用为 `#222` 底色、表头 `#2a2a2a` 底色 | 引用透明底 + 细线、表头透明底，与日间同一套版式，仅换配色 |
+
+### 统一后的版式（所有订阅源一致）
+
+- 标题：居中 21px/30px；副标题 17px 居中、下方 1px 细线
+- 正文：16px/26px，`#525252`，段距 14px（英文 20px + 1px 行距 + 词距 0.6px）
+- 小标题：h2 18/26（上 24 下 10）、h3 16.5/24（20/8）、h4 16/24（16/6）、h5-h6 15/22（14/6）
+- 引用：2px 左细线、透明底、`padding:2px 0 2px 14px`、上下 18px、15px/24px `#6b6b6b`
+- 表格：仅横向细线（`#ececec`，表头 `#d0d0d0`），无竖线无斑马底
+- 图片：统一圆角 10px 居中；图注 11.5px/17px 居中于图下 6px
+
+### 回归结果（与 v5.2 持平）
+
+| 指标 | v5.2 | v5.3 | 结论 |
+|---|---|---|---|
+| gcores 图片保全 | 132/132 | 132/132 | ✅ |
+| sspai_full 图片保全 | 13/13 | 13/13 | ✅ |
+| 噪音命中（规则方案） | 0 | 0 | ✅ |
+| 空正文条目（规则方案） | 0 | 0 | ✅ |
+| 两次运行字节一致 | 一致 | 一致 | ✅ |
+| 标签字符（清理后/原文） | 99% / 10% / 105% | 99% / 10% / 105% | ✅ 无膨胀 |
+| 语料骨架（gcores/sspai/engadget） | 残留 `<h1>` 4、图外 `<img>` 若干 | `<h1>` 0、图外 `<img>` 0；gcores 132 图全部 `<figure>`，engadget 19 图全部 `<figure>` | ✅ |
+
+桌面单测（`Unit50`）：203 项全部通过（新增 v5.3 断言 19 项：样式表与旧方案/内容类型无关、`analyzeRule` 不改样式、`h1→h2`、四类图片块入 `<figure>`、图注并入 `<figure>`、表现属性清除、行内图片与图外正文不被误包）。
+
+## 八、v5.3.1 小标题层级强化（2026-12-18）
+
+### 改了什么
+
+- **正文小标题（h2–h6）更突出**：统一加大字号、加粗、加左侧强调色竖条，并拉开上下留白：
+  - h2：20px/28px（原 18/26），上下 30/12px，左侧 3px 竖条，700 字重
+  - h3：18px/26px（原 16.5/24），上下 24/10px，左侧 2.5px 竖条，700 字重
+  - h4：16.5px/24px（原 16/24），上下 20/8px，左侧 2px 竖条，700 字重（原 600）
+  - h5/h6：15.5px/23px（原 15/22），上下 18/8px，左侧 2px 竖条，700 字重（原 600）
+  - 强调色竖条：日间 `#4c75da`，夜间 `#7fa3f0`；h1 页面标题仍居中无竖条
+- **加粗小标题段落**：`canonicalizeHtml` 新增识别——整段仅由 `<strong>/<b>` 组成、长度 ≤48 字且不以句末标点结尾的短段落，标记 `p.rss-subhead`，样式 17px/26px、600 字重、`#343434`、上下 22/10px，呈现为小节引导行（带句末标点的加粗句与普通加粗段落不受影响）。
+- 夜间模式同步：标题竖条保持 `#7fa3f0`，`p.rss-subhead` 为 `#ededed`。
+
+### 回归结果（与 v5.3 持平）
+
+| 指标 | 结果 | 结论 |
+|---|---|---|
+| gcores 图片保全 | 132/132 | ✅ |
+| sspai_full 图片保全 | 13/13 | ✅ |
+| 噪音命中（规则方案） | 0 | ✅ |
+| 空正文条目（规则方案） | 0 | ✅ |
+| 两次运行字节一致 | 一致 | ✅ |
+| 桌面单测 Unit50 | 209/209 通过（新增 6 项：标题竖条/字号/夜间、加粗小标题识别与误判保护） | ✅ |
+
+## 九、v5.3.2 分类面包屑与图片 credit 修复（2026-12-18）
+
+### 改了什么
+
+- **过滤「Big Tech」类分类面包屑**：`RssParser` 白名单保留 `ul/ol` 的 `class`（`breadcrumbs` 不再被剥掉）；`RssLayout` 新增 `isCategoryCrumb()`——仅含 1 个链接、文本 ≤40 字、链接占比 ≥0.85 且 href 指向 `/category|/tag|/topic|/section/...` 或 `?cat=/tag=/topic=` 的 `ul/ol/dl`，在 4d deep scan 中作为导航删除。正文里普通单条列表不受影响（语料 gcores 1 条无链接 `ul` 保留）。
+- **图片 credit 变图注**：`CAPTION_TOKENS` 增加 `gallery-image-credit` 等 credit 类；`markImageCaptions` 把 `<span class="gallery-image-credit">LinkedIn</span>` 标为 `rss-cap`；4d2 中 credit 容器里的 credit 锚点（`<a class="gallery-image-credit">…</a>`）不再直接删除，而是转成 `<span>` 图注（无 credit 类的裸锚点仍删除）；`canonicalizeHtml` 的图片包裹判断改用 `textWithoutCaptions()` 忽略 `.rss-cap` 文本，于是「图片 + credit」的包裹 `div` 能整体包成 `<figure>`，credit 留在图下作为小号居中图注；CSS 图注选择器补充 `.gallery-image-credit/.image-credit`。
+- **懒加载图源修复**：`RssParser.sanitize` 与白名单支持 `data-lazy-src`（及 `data-original-src/data-echo/data-url`），Engadget 正文内嵌图的 `src` 不再停留在 1×1 base64 占位图，归一为真实图片地址。
+
+### 验证（实时 Engadget 两篇文章）
+
+| 检查 | 结果 | 结论 |
+|---|---|---|
+| NVIDIA 文章输出含 `Big Tech` | 否（`ul.breadcrumbs` 已删除） | ✅ |
+| NVIDIA 头图 credit（`favoritesphoto/Shutterstock` 锚点） | 未作为孤立文本残留 | ✅ |
+| LinkedIn 头图 credit | `<figure>` 内 `<span class="gallery-image-credit rss-cap">LinkedIn</span>`，11.5px 居中 | ✅ |
+| LinkedIn 内嵌图 src | 由 base64 占位图归一为 `…/it-R1k478-1797460910.jpg`，图下带 `LinkedIn` 图注 | ✅ |
+| 桌面单测 Unit50 | 223/223 通过（新增 14 项：面包屑删除、普通列表保留、两链接分类列表由导航规则删除、credit 锚点转图注、credit span 入 figure、lazy-src 归一、CSS 契约） | ✅ |
+| Compare 回归 | gcores 132/132、sspai_full 13/13、噪音 0、空正文 0、字节一致 | ✅ |
+
+## 十、v5.3.3 设置界面层级优化（2026-12-18）
+
+### 改了什么
+
+- **分组卡片 + 浅灰画布**：页面背景由纯白改为浅灰 `#f2f3f5`（夜间 `#121212`），每个模块（主题 / 字体设置 / AI 总结）各自放在白色圆角卡片（`#ffffff` / 夜间 `#232323`，圆角 12dp，内边距 16dp，左右外边距 16dp）里；卡片内用 1px 细线分隔各子项，卡片与卡片之间用留白 + 分组标题区隔。
+- **三级文字层级**：
+  1. 分组标题（一级）：14.5px 加粗 `#000000cc`，左侧 3dp 强调色竖条（与正文小标题风格一致）；
+  2. 设置项名称（二级）：15px 深色（AI 行）/ 14px 深色（字体项标签）；
+  3. 选项与值（三级）：分段控件轨道改为浅灰 `#f0f1f4`（夜间 `#333333`），选中项保持强调色实心胶囊；预览面板为卡片内浅灰内嵌面板，与白色卡片形成层次。
+- **AI 总结模块**：可折叠标题与「主题」「字体设置」统一为一级分组标题样式；展开后的 5 个设置行放进同一张白色卡片，行间细线分隔，行高 50dp，值右对齐。
+- **RssColors** 新增 `settingsBg / cardBg / divider / segmentBg`（日/夜双套）。
+
+### 验证
+
+| 检查 | 结果 | 结论 |
+|---|---|---|
+| 桌面单测 Unit50 | 223/223 通过（设置页改动不涉及规则引擎） | ✅ |
+| Compare 回归 | 与 v5.3.2 一致（gcores 132/132、sspai_full 13/13、噪音 0、空正文 0、字节一致） | ✅ |
+| 模拟器实测 | 设置页分组标题竖条、白色卡片、细线分隔、分段控件轨道、AI 展开卡片与预览面板层级清晰；日间/夜间配色正常 | ✅ |
+
+## 十一、v5.3.4 设置页间距修正、列表配图圆角与 T1 示例预览（2026-12-18）
+
+### 改了什么
+
+- **设置页间距**：
+  - 「文章页面字号」与上方分隔线之间加宽：分隔线上边距 16dp，其后「文章页面字号」上边距 16dp（合计 32dp，原为 16dp）；
+  - 去掉「文章字体」上方的分隔线（字体卡内仅保留「主页列表字号预览」与「文章页面字号」之间一条细线）。
+- **主页列表配图圆角**：
+  - `ImgLoader.round(view, radius)` 记录 10dp 圆角半径；`ImgLoader.setBitmap(view, bmp)`（改为 public static）把位图包进 `RoundedDrawable`（`Canvas.clipPath(addRoundRect)`，并重写 `setBounds` 转发给内部 drawable）后设置，加载前后圆角一致；
+  - 新增 `ImgLoader.roundPlaceholder(view, radius, color)` 用圆角 `GradientDrawable` 替换原 9-patch 方形占位；`RssColors.thumbPlaceholder()` 提供日/夜占位色（`#e5e5e5` / `#333333`）；
+  - `RssAdapter.buildView` 对缩略图设置 `CENTER_CROP` + 10dp 圆角 + 圆角占位。
+- **列表预览改为真实列表行样式**：`RssSettingsActivity.buildListPreview()` 按 `RssAdapter` 行结构搭建（圆角描边容器、右侧 104×72 圆角缩略图、左侧标题/摘要/元信息），采编「锤子手机 T1 正式发布」：标题「锤子手机 T1 正式发布」、摘要「5 月 20 日，锤子科技在北京国家会议中心发布 Smartisan T1，搭载 4.95 英寸屏幕与 Smartisan OS。」、元信息「锤子科技 · 刚刚」；配图新增 `assets/img/preview_t1.png`（416×288 手机插画）；字号随「主页列表字号」档位缩放（标题 18sp / 摘要 13.5sp / 元信息 12sp）。
+- **文章预览采编 T1 正文**：`RssSettingsActivity.buildArticlePreview()` 输出标题「锤子手机 T1 正式发布」、作者「锤子科技 · 2014-05-20」、导语「Smartisan OS 与硬件工艺的全面亮相」、两段 T1 正文（16sp/26sp），按「文章页面字号 / 文章字体 / 文章字重」实时刷新；面板宽度变化时按 `width/360dp` 因子（0.4–1.6）等比缩放各层字号，避免窄屏预览溢出。
+
+### 验证
+
+| 检查 | 结果 | 结论 |
+|---|---|---|
+| 桌面单测 Unit50 | 223/223 通过（UI 改动不涉及规则引擎） | ✅ |
+| Compare 回归 | 与 v5.3.3 一致（gcores 132/132、sspai_full 13/13、噪音 0、空正文 0、字节一致） | ✅ |
+| 设置页列表预览 | 列表行样式，T1 标题/摘要/元信息 + 右侧圆角 T1 缩略图正常显示 | ✅ |
+| 设置页文章预览 | T1 标题/作者/导语/正文按面板宽度缩放显示正常；字号/字体/字重切换实时生效 | ✅ |
+| 间距 | 「文章页面字号」与分隔线间距加宽；「文章字体」上方无分隔线 | ✅ |
+| 主页列表配图 | 缩略图占位与加载后图片均为 10dp 圆角（`#e5e5e5` 占位左上角弧线像素确认） | ✅ |
+
+## 十二、v5.3.5 列表缩略图圆角优化与 AI 重排版残留清理（2026-12-18）
+
+### 改了什么
+
+- **缩略图圆角（根因修复）**：
+  - v5.3.4 的 `RoundedDrawable` 包装 `BitmapDrawable`，在**位图原始像素坐标**里用 `Canvas.clipPath(addRoundRect)` 裁圆角；ImageView 的 `CENTER_CROP` 随后把整个 drawable 缩放到 view 尺寸，圆角半径被缩放比（如 286px 宽 / 800px 原图 ≈ 0.36）压到几个像素，且 `clipPath` 硬边无抗锯齿，真机/大图上看起来就是直角。
+  - v5.3.5 重写 `ImgLoader.RoundedDrawable`：直接持有 `Bitmap`，`getIntrinsicWidth/Height()` 返回 -1（ImageView 直接把 bounds 设为 view bounds，跳过自身 matrix）；`draw()` 内用 `BitmapShader(CLAMP)` + `Matrix` 按 `CENTER_CROP` 缩放平移（在 bounds 内缩 `border/2` 的 rect 内），`canvas.drawRoundRect(rect, r, r, paint)` 以 `ANTI_ALIAS_FLAG|FILTER_BITMAP_FLAG` 抗锯齿绘制；再以 `STROKE` 画 `max(1px, 0.5dp)` 发丝描边。
+  - 新增 `RssColors.thumbBorder(ctx)`（日间 `#14000000`、夜间 `#1affffff`），亮色照片边缘也清晰可辨。
+  - `setBitmap()` 设置 drawable 前清掉占位背景（`setBackgroundDrawable(null)`），占位态仍用 `GradientDrawable` 圆角。
+- **AI 重排版残留清理**（AI 重排版本已在 v5.1 移除，v5.2 删设置页「方案详情」，本轮清掉剩余死代码/资源/命名）：
+  - 删除 `rss_src/.../RssSettingsPanel.java`（431 行，无任何引用，页脚仍写旧版本）。
+  - 删除 `RssDialog.showInfo(...)` 与内部类 `CappedScrollView`（v5.0「方案详情」滚动对话框，全仓零调用）及不再使用的 `ScrollView` import。
+  - 删除 AI 重排版图标资源：`res/drawable/rss_ic_relayout_selector.xml`、`drawable-xxhdpi/rss_ic_relayout_{normal,pressed}.png`、`drawable-night-xxhdpi/rss_ic_relayout_{normal,pressed}.png`（零引用；`public.xml` 无条目）。
+  - 删除 `RssLayout` 零引用旧常量：`RULE_KEYS`、`FONT_NAMES`、`DENSITY_NAMES`、`HEADING_LABELS`、`QUOTE_LABELS`、`IMAGE_LABELS`、`TABLE_LABELS`、`DIVIDER_LABELS`；**保留** `*_STYLES` 与 `Plan` 样式字段（旧方案 JSON 兼容与 Unit50/Compare 断言依赖）。
+  - 注释清理：`RssFeed.hasLayoutPlan`、`RssService.buildLayoutPlan`、`RssArticleActivity`、`RssLayout` 头注释/`Plan`、`RssStore` 的 "relayout / AI relayout" 改为「规则排版方案 / layout plan」。
+  - **保留**（非残留）：`RssAi` 与文章页/设置页「AI 总结」；`RssPrefs.cleanupLegacy()` 与 `RssStore` 的 `ai_rf*/ui_rf*/article_plans` 清理逻辑（升级时清理旧偏好/旧表）；`eval/ai_relayout_review.md` 与 `docs/` 历史评估文档。
+- 版本升到 5.3.5 / 3016（`apktool.yml`、`AndroidManifest.xml`、设置页页脚、Compare 报告标签）。
+
+### 验证
+
+| 检查 | 结果 | 结论 |
+|---|---|---|
+| 桌面单测 Unit50 | 223/223 通过 | ✅ |
+| Compare 回归 | 与 v5.3.4 一致（gcores 132/132、sspai_full 13/13、噪音 0、空正文 0、字节一致） | ✅ |
+| 主页列表缩略图 | 已加载图（`pic1.png`）左上/右上/左下/右下四角像素对称（22×22 区域 297 个非背景像素），圆弧平滑过渡 + 1px 发丝描边；中心 (90,142,214) 正常 | ✅ |
+| 主页列表占位态 | 占位灰块圆角保持正常（229 灰块圆弧过渡） | ✅ |
+| 设置页 T1 列表预览缩略图 | 角部像素平滑圆弧（255→219→231 过渡），中心 (250,251,253) | ✅ |
+| 设置页布局与 AI 总结卡片 | 滚动到底部文本/卡片正常，页脚「锤子阅读 · RSS 版 5.3.5」，无崩溃日志 | ✅ |
+| 安装包 | `build/rss_signed_v53_5.apk`，19,211,463 字节，versionCode 3016 / versionName 5.3.5 | ✅ |
+
+## 十三、v5.4.0 订阅分类文件夹、AI 翻译与预览图比例修复（2026-12-18）
+
+### 13.1 订阅管理：分类文件夹
+
+- `RssStore` 数据库升级到 **v7**：新增 `categories(name TEXT PRIMARY KEY, position INTEGER)` 表，用于持久化"空文件夹"及其顺序；`onCreate`/`onUpgrade` 均兼容旧库。
+- `getCategories()`：先按订阅 `MIN(id)` 收集在用分类，再追加 `categories` 表中尚无订阅的文件夹（`position ASC, name ASC`），所以空文件夹在重启后仍保留。
+- 新增 `addCategory / renameCategory / deleteCategory / countFeedsInCategory / unreadCountInCategory`；`addFeed / updateFeedInfo / setFeedCategory` 会同步写入文件夹行（`ensureCategoryRow`），重命名时保留原 `position`。
+- `RssManageActivity` 重写为"文件夹 + 订阅"两级列表（`TYPE_FOLDER / TYPE_FEED / TYPE_EMPTY_FOLDER`）：
+  - 文件夹头：accent 着色文件夹图标（新增 `rss_ic_folder.png`）、名称、`N 个订阅 · 未读 M 篇`、未读圆点、`⋯` 操作、`▾/▸` 折叠箭头；点击整行折叠/展开（`collapsed` 集合，默认展开）。
+  - 订阅行缩进显示，标题 + 未读圆点 + URL（失败时红字显示错误）+ 未读/更新时间/上次刷新失败摘要；右侧 `⋯` 与整行点击均打开订阅菜单。
+  - 文件夹 `⋯` / 长按菜单：`添加订阅到此文件夹`、`重命名文件夹`、`删除文件夹`（未分类仅第一项）；删除前二次确认，订阅移回「未分类」而不删除订阅。
+  - 空文件夹显示提示行"这个文件夹还没有订阅，点击文件夹菜单添加"。
+  - 修复：列表项内 `⋯` 按钮原先 `setFocusable(true)` 会拦截整行点击，改为 `setClickable(true)` + `ListView.setItemsCanFocus(true)` 后文件夹折叠/订阅菜单恢复正常。
+- 入口补齐：`RssDialogs.showAddFeedDialog(activity, category, onDone)` 支持指定目标文件夹；`showCategoryManager` 末尾增加「＋ 新建文件夹…」；分类选择器末尾改为「＋ 新建文件夹…」。
+- 主页标签仍由订阅推导（`RssFragment.collectCategories()`），空文件夹只在订阅管理页出现，避免主页出现无内容标签。
+
+### 13.2 AI 翻译模块（设置 + 文章页逐段译文）
+
+- **设置页**：在「AI 总结」下方新增可折叠的「AI 翻译」卡片（折叠状态持久化 `ui_ai_tr_expanded`，默认折叠），标题右侧摘要 `已开启/已关闭 · 模型`；展开后 5 行：
+  1. 在文章页启用 AI 翻译（开关，写 `ai_tr_enabled`，即时更新开关文案与折叠头摘要；文章页新开文章按此设置自动开启翻译）
+  2. 接口地址（`ai_tr_url`，留空自动沿用 AI 总结；值行直接显示所沿用的地址，不加任何前缀，与「AI 总结」行样式一致）
+  3. API Key（`ai_tr_key`，留空自动沿用 AI 总结，值行直接显示所沿用的掩码 Key；保存后自动拉取模型列表）
+  4. 模型（`ai_tr_model`，值行直接显示当前生效模型；点击可选「沿用 AI 总结（模型名）」、拉取到的模型列表或手动输入）
+  5. 翻译提示词（`ai_tr_prompt`，长文本输入，支持"恢复默认"；默认"请将下面这段文字翻译成简体中文；如果原文已经是简体中文，则翻译成英文。只输出译文本身，不要解释，不要加引号或任何前缀。"）
+  底部说明文字与「AI 总结」一致（OpenAI 兼容 /chat/completions，Key 仅存本机），文案为"接口、API Key、模型留空时自动使用「AI 总结」的配置"。
+- **文章页顶栏**：原转发图标替换为「AI 翻译」图标（`rss_ic_translate_selector` / `rss_ic_translate_on_selector`，108×108，锤子风格圆角方框 + 竖分隔线 + 左「文」右「A」；日/夜主题分别提供 normal/pressed 资源，开启态使用 accent 色 `#4c75da`/`#5b86e5`，修复了早期白色开启态在浅色主题下不可见的问题）。**描边加粗**：按反馈重绘全部 8 个变体，方框描边 3.0→4.3px、分隔线 2.5→3.0px、字形笔画约 1.2→3.0–3.2px（总墨量约 1.8 倍），与同栏 `standard_icon_*`/`ic_more` 的笔画粗细观感一致。点击开启/关闭；未配置 Key 时提示"请先在设置中配置 AI 翻译"。
+- **逐段翻译**：`RssTranslate.prepare()` 用 jsoup 给可译块（`p/h2-h6/blockquote/ul/ol`）按文档顺序打 `data-tr="i"` 并收集纯文本；跳过代码/表格/图注/`.rss-cap`、列表与引用内部的子段落、嵌套列表/引用、纯标点块。`RssAi.translateAll()` 顺序逐段请求（每段最多 3 次重试，`max_tokens=1200`，`temperature=0.2`，system 为翻译提示词，user 为原文），成功一段立即通过 `TranslateCallback.onParagraph(i, 译文)` 回调到主线程，由 `RssArticleActivity.buildInjectJs()` 在原文块 `nextSibling` 位置插入/更新 `.rss-tr` 块（`data-tr-for="i"`），实现"原文 → 译文 → 下一段原文"的逐段输出。
+- **译文样式**（`RssLayout.css` + `buildHtml` 夜间覆盖）：浅色 `#f3f6fc` 底、`#4a4a4a` 字、左侧 2px `#4c75da` 竖线、圆角 6px、`::before` 显示 10.5px 蓝色「AI 译文」标签；夜间 `#22262e` 底、`#c2c2c2` 字、`#4b6cb0` 竖线、`#7fa3f0` 标签；字号随正文字号缩放（正文 -1px、行高 -2px），段距收紧为 `-4px 0 14px 0`，与原文形成明确区分。
+- **状态与缓存**：未译段落先显示「正在翻译…」占位（`.rss-tr-pending`）；失败段落显示红色「翻译失败，点击右上角按钮重试」（`.rss-tr-error`）；译文按文章缓存在 `trMap`，关闭翻译仅重渲染原文，再次开启直接恢复缓存不再请求；切换字号/字体/主题触发 `reload()` 后在 `onPageFinished` 重新注入译文；`onDestroy()` 取消进行中的翻译请求。
+- 修复：注入 JS 选择器字符串拼接错误导致的 `Uncaught SyntaxError: missing ) after argument list`（`'[data-tr="'+idx+'"]'` 拼接成非法引号）；`RssTranslate.inject()` 生成 `class=" rss-tr"` 前导空格的问题（改为 `attr("class", ...)`）。
+- 修复（反馈）：AI 翻译设置行值原先显示"沿用 AI 总结：…"前缀，不符合"沿用样式"的本意。`trUrlLabel/trKeyLabel/trModelLabel` 改为留空时直接返回所沿用的值（地址原文 / `maskKey` 掩码 / 模型名），与「AI 总结」行同样式；底部说明同步改为"接口、API Key、模型留空时自动使用「AI 总结」的配置"。模型选择菜单中的「沿用 AI 总结（模型名）」作为菜单项保留。
+
+### 13.3 设置页预览图修复
+
+- 第一版：`assets/img/preview_t1.png` 重绘为 1040×720（手机示意 280×560，1:2），修复旧图手机轮廓被纵向拉伸。
+- 第二版（反馈"手机看起来不规整，画个简洁规整点的"）：改为 520×360 矢量风扁平手机（与缩略图 104×72 槽位同比例 13:9），对称构图：圆角机身上下等宽边框、居中听筒、屏幕内规整的标题/摘要/配图占位条、底部三颗等距按键点、淡灰底 `#E9EDF4` + 柔和底部投影；彻底替换旧位图插画，设置页缩略图区域显示居中、对称、无畸变。
+
+### 13.4 验证
+
+- 桌面单元测试 `Unit50`：新增 `testTranslate()`（prepare 段落数量/顺序/跳过规则、inject 顺序与转义、日/夜 CSS 契约），**250 项全部通过（fail=0）**。
+- 模拟器（emulator-5556，1080×2160，Android 11 / API 30，5.4.0 / versionCode 3017）实测：
+  - 文章页（id 6，含标题/多段/列表/表格/引用/代码/图注/长链接）：点击顶栏翻译按钮后 mock 收到 11 次顺序请求（`/v1/chat/completions`、`Authorization: Bearer test-key`、`model=rf-model-a`、`max_tokens=1200`、`temperature=0.2`、system=翻译提示词），页面在 11 个可译块下方依次出现「AI 译文」+ 译文，表格/代码/图注未翻译；关闭后恢复纯原文（背景 `#ffffff`），再次开启走缓存请求数 0；失败模式（HTTP 500）重试 3 次后显示红色失败提示；浅色像素校验译文块底 `#f3f6fc`、竖线 `#4c75da`、正文 `#4a4a4a`、标签 `#4c75da`、开启图标 accent 蓝；深色像素校验底 `#22262e`、竖线 `#4b6cb0`、正文 `#c2c2c2`、标签 `#7fa3f0`、页面底 `#1b1b1b`。
+  - 设置页：AI 翻译卡片展开显示 5 行配置；开关切换写 `ai_tr_enabled` 并即时更新摘要（`已关闭 · rf-model-a` → `已开启 · rf-model-a`）；填写独立 Key `tr-key-12345` 后自动拉取模型列表并弹出选择菜单，选择 `rf-model-b` 后摘要/模型行同步更新；独立接口地址、自定义提示词持久化，恢复默认后移除 `ai_tr_prompt` 键；重启后配置保留。
+  - 订阅管理：文件夹 `Tech`（1 个订阅 · 未读 2 篇）与 `未分类` 正常显示，点击文件夹头折叠（`▾`→`▸`）再展开；长按/`⋯` 打开文件夹菜单；重命名 `Tech`→`TechNews` 同步更新 feeds 与 categories；删除含订阅的文件夹后 2 个订阅移回「未分类」且订阅保留；新建空文件夹 `News` 持久化并显示空提示行，向其中添加订阅成功后计数更新为 1；删除空文件夹正常；`emptyView` 与主页标签联动正常（空文件夹不出现在主页标签）。
+- 构建产物：`build/v50test/signed.apk`（19,245,277 字节，sha1 `d9bfc92ea7f20c17d54dbfad8a3160ada481a3fc`），versionCode 3017 / versionName 5.4.0。
+- 二次验证（反馈修复后）：Unit50 重跑 **250 pass / 0 fail**；模拟器设置页 AI 翻译三行值直接显示 `http://10.0.2.2:8770/v1`、`已设置`、`rf-model-a`（无"沿用 AI 总结："前缀），底部说明为"接口、API Key、模型留空时自动使用「AI 总结」的配置"；折叠头摘要 `已开启 · rf-model-a` 正常；文章页顶栏新图标渲染为加粗圆角方框 + 竖线 + 文/A（像素核对笔画宽度 4–5px），逐段翻译仍自动运行（mock 收到 22 次请求，页面 11 段译文正常）；设置页字号示例缩略图显示新扁平手机示意图（深色机身 bbox 766,1043–853,1204，居中对称）。
+
+## 十四、v5.4.1 反馈修复与版本号更新（2026-12-18）
+
+版本号自 v5.4.0 / 3017 升至 **v5.4.1 / versionCode 3018**（`apktool_full/apktool.yml`、`apktool_full/AndroidManifest.xml` 的 `platformBuildVersionCode/Name`、设置页页脚「锤子阅读 · RSS 版 5.4.1」、`eval/Compare.java` 报告标签同步为 v5.4.1）。前三轮反馈修复均纳入本版：
+
+1. **设置页 AI 翻译值行去掉"沿用 AI 总结："前缀**：`trUrlLabel/trKeyLabel/trModelLabel` 留空时直接显示所沿用的值（接口地址原文 / `maskKey` 掩码 / 模型名），与「AI 总结」行同样式；底部说明改为"接口、API Key、模型留空时自动使用「AI 总结」的配置"；模型选择菜单中「沿用 AI 总结（模型名）」作为菜单项保留。
+2. **文章页顶栏翻译图标加粗**：8 个变体（日/夜 × normal/pressed × 关/开）全部重绘（SDF 4× 超采样），方框描边 3.0→4.3px、分隔线 2.5→3.0px、字形笔画约 1.2→3.0–3.2px，总墨量约 1.8 倍，与同栏 `standard_icon_*`/`ic_more` 观感一致；开启态 accent 蓝不变（日 `#4c75da`、夜 `#5b86e5`）。
+3. **字号示例图重画**：`assets/img/preview_t1.png` 改为 520×360 扁平矢量风手机（与缩略图 104×72 槽位同比例 13:9），对称圆角机身、居中听筒、规整占位条、底部三颗等距按键点、淡灰底 + 柔和投影，替换旧位图插画。
+
+验证：Unit50 250 pass / 0 fail；Compare 重跑前六节标签为 v5.4.1，回归结果与 v5.4.0 一致（见第一至六节）；模拟器（emulator-5556）实测设置页三行值、底部说明、折叠头摘要、文章页加粗图标与 11 段自动翻译、浅/深色下新缩略图均正常。构建产物：`build/v50test/signed.apk` → `build/rss_signed_v541.apk` 与 `../锤子阅读-RSS版.apk`（19,245,277 字节，sha1 `21e53e844c059315aa2cf7148da4d9af9c8e299c`，versionCode 3018 / versionName 5.4.1；`aapt dump badging` 与模拟器 `dumpsys package com.gao.reader` 均确认 3018 / 5.4.1，设置页页脚显示「锤子阅读 · RSS 版 5.4.1」）。13.4 节中的 v5.4.0 修复版（sha1 `d9bfc92e…`）已被本版取代。
+
+## 十五、v5.5.0 添加订阅弹窗搜索 RSS 与 AI 翻译默认关闭（2026-12-18）
+
+版本号自 v5.4.1 / 3018 升至 **v5.5.0 / versionCode 3019**（`apktool_full/apktool.yml`、`apktool_full/AndroidManifest.xml` 的 `platformBuildVersionCode/Name`、设置页页脚「锤子阅读 · RSS 版 5.5.0」、`eval/Compare.java` 报告标签同步为 v5.5.0）。
+
+### 15.1 添加订阅弹窗：搜索订阅源
+
+- **弹窗改版**（`RssDialogs.showAddFeedDialog`）：单卡片内双模式。默认仍为「输入 RSS / Atom 链接，或网站地址自动发现」；点左下角「搜索订阅源」切换为搜索模式——输入框提示「输入关键词搜索订阅源」，右下按钮变「搜索」，左侧按钮变「输入链接」可切回。标题、目标文件夹（「添加到「文件夹」」）与回调逻辑不变，主页 `+`、订阅管理页 `+`、文件夹头 `+`、空状态/刷新空列表等所有入口统一生效。
+- **搜索服务**（新增 `RssFeedSearch`）：调用 Feedly 公共订阅源检索接口 `GET https://cloud.feedly.com/v3/search/feeds?query=<关键词>&count=20`（应用 UA，`RssFetcher.fetch` 走既有重定向/gzip/超时逻辑）。解析 `results[]`：`feedId` 去掉 `feed/` 前缀即订阅地址，仅保留 http(s)，按地址去重，标题为空时回退为域名；`website`/`description`/`subscribers` 用于副标题。纯函数 `parse()`/`hostOf()`/`formatSubscribers()`/`subtitle()` 可在桌面单测。
+- **结果列表**：卡片内 220dp 高 `ScrollView`，每行标题（15sp，单行省略）+ 副标题「域名 · 订阅数（4.2 万订阅 / 1.2 千订阅 / 58 订阅）· 描述（40 字截断）」，行间发丝分隔线、按下态 `pressBg`；状态行显示「正在搜索「关键词」…」「找到 N 个订阅源，点击直接订阅」「没有找到相关订阅源，换个关键词试试」「搜索失败：…」；键盘搜索键（IME_ACTION_SEARCH 映射到 onEditorAction）与「搜索」按钮均可触发，连续搜索用序号丢弃过期回调。
+- **一键订阅**：点击结果行即以该 `url` 调用 `RssService.addFeed(ctx, url, category)`（沿用已有的地址归一化、重复订阅检测、发现与入库逻辑），成功 Toast「订阅成功：标题」并关闭弹窗、执行 `onDone`、`RssBus.notifyFeedsChanged()`；失败 Toast「订阅失败：已经订阅过该地址」等，弹窗保留可继续选择。订阅期间行点击防重入。
+- **RssDialog 辅助开放**：`dp/pressBg/card/titleView/inputView/buttonRow/button/divider/show/wrapInMargin` 由 `private` 改为包内可见，供 `RssDialogs` 复用同一套锤子风格卡片与按钮。
+
+### 15.2 AI 翻译默认关闭、点击启用
+
+- **默认关闭**：`RssArticleActivity.load()` 中新文章初始化由「读取 `ai_tr_enabled` 偏好 && 已配置 Key」改为恒定 `trOn = false`；旧偏好值不再影响文章页，打开任何文章都不会自动翻译，必须点顶栏翻译按钮才启用（未配置 Key 时仍提示「请先在设置中配置 AI 翻译」）。`trMap` 缓存、关闭后重渲染、再开启走缓存等既有逻辑不变。
+- **设置页**：「AI 翻译」折叠头摘要改为 `默认关闭 · 模型`；原「在文章页启用 AI 翻译」可点击开关改为只读提示行「在文章页点击右上角翻译按钮启用 / 默认关闭」；底部说明补充「默认关闭，在文章页点击右上角翻译按钮即可启用」。
+- **图标再加粗**：`/tmp/gen_tr_icon.py` 重绘 8 个变体（日/夜 × normal/pressed × 关/开）：方框外沿 29→30、圆角 13→13.5、描边 4.3→5.0px，分隔线 3.0→3.6px，文 3.2→3.7px（横向 3.7px、点 3.4px），A 3.0→3.5px（横杠 3.3px），字形略收窄避免与边框拥挤；normal 墨量 178,885→205,626（+15%），bbox 23–84（旧 24–83），颜色与 alpha 峰值不变（日 off 黑 136/183、on `#4c75da` 136 / `#3d62c4` 183；夜 off 白、on `#5b86e5` / `#7a9ff0`）。屏幕实测笔画由 4–5px 增至约 6px（1080p，顶栏图标显示 54px）。
+
+### 15.3 验证
+
+- 桌面单元测试 `Unit50`：新增 `testFeedSearch()`（Feedly 响应解析/去重/前缀剥离/空标题回退/非法 scheme 过滤/坏 JSON、订阅数格式化、host 提取、副标题截断、空关键词异常、在线检索「少数派」命中 sspai），**274 项全部通过（fail=0）**。
+- 模拟器（emulator-5556，1080×2160，Android 11 / API 30，5.5.0 / 3019）：
+  - 订阅管理页 `+` → 弹窗默认链接模式（标题「添加订阅」、输入框提示、按钮「搜索订阅源 / 取消 / 确定」）；点「搜索订阅源」→ 提示行「输入关键词后点「搜索」查找订阅源」、按钮变「输入链接 / 取消 / 搜索」；输入 `sspai` 搜索 → 「找到 4 个订阅源，点击直接订阅」+ 4 行结果（少数派 4.2 万订阅、少数派 -- Matrix 147 订阅、少数派播客 SSPAI Podcast 278 订阅、少数派 [expanded by feedex.net] 18 订阅）；点第一行 → Toast 订阅成功、弹窗关闭、列表新增「少数派 https://sspai.com/feed · 未读 10 篇 · 更新于 刚刚」；再次搜索点同一行 → 提示「订阅失败：已经订阅过该地址」且弹窗保留；搜索 `github` → 20 个结果（The GitHub Blog 4.9 万订阅等）；搜索 `zzzzzznotexist` → 「没有找到相关订阅源，换个关键词试试」；点「输入链接」切回链接模式正常。
+  - AI 翻译：写入 `ai_tr_enabled=true` + mock 配置后打开文章 id 6，mock 请求计数为 0、页面无「AI 译文」；点顶栏翻译按钮后 mock 收到 11 次 `/v1/chat/completions`（Bearer test-key、rf-model-a、max_tokens 1200、temperature 0.2），页面出现「AI 译文」；开启态图标为 accent 蓝 bbox 987,106–1041,160；设置页折叠头显示「默认关闭 · rf-model-a」，展开后首行为只读提示「在文章页点击右上角翻译按钮启用 / 默认关闭」，底部说明含「默认关闭，在文章页点击右上角翻译按钮即可启用」。
+- 构建产物：`build/v50test/signed.apk` → `build/rss_signed_v550.apk` 与 `../锤子阅读-RSS版.apk`（19,249,373 字节，sha1 `e38f24ef8636ea5209c330f7dd048166aba8fc37`，versionCode 3019 / versionName 5.5.0）。
+
+## 十六、v5.5.1 添加订阅弹窗空内容收窄（2026-12-18）
+
+版本号自 v5.5.0 / 3019 升至 **v5.5.1 / versionCode 3020**（`apktool_full/apktool.yml`、`apktool_full/AndroidManifest.xml` 的 `platformBuildVersionCode/Name`、设置页页脚「锤子阅读 · RSS 版 5.5.1」、`eval/Compare.java` 报告标签同步为 v5.5.1）。
+
+### 16.1 问题与修复
+
+- **现象**：v5.5.0 弹窗内结果区 `ScrollView` 固定 220dp 且默认 VISIBLE，链接模式、搜索初始态、无结果/失败态都会预留 220dp 空白，标题在上、按钮在下，中间大片空窗。
+- **修复**（`RssDialogs.showAddFeedDialog`）：
+  - `scroll` 初始 `setVisibility(View.GONE)`；
+  - `renderResults`：结果为空时 `resultBox` 与 `scroll` 均 `GONE`；有结果时两者 `VISIBLE`，并在 `resultBox.post(...)` 中把 `lpScroll.height` 设为 `min(dp(220), resultBox.getHeight())` 后 `scroll.setLayoutParams(lpScroll)`——少量结果（如 4 条）高度贴合内容，大量结果（20 条）封顶 220dp 可滚动；
+  - `applyMode` 链接模式分支、`runSearch` 开始搜索与失败分支、`modeBtn` 切入搜索模式分支均将 `scroll` 置 `GONE`。
+
+### 16.2 验证
+
+- 桌面单元测试 `Unit50`：**274 项全部通过（fail=0）**。
+- 模拟器（emulator-5556，1080×2160，Android 11 / API 30，5.5.1 / 3020）：
+  - 链接模式弹窗：卡片 `[66,470][1014,954]`（高 484px），标题「添加订阅」`[110,514][970,605]`、输入框 `[132,638][948,754]`、按钮行 y 793–899（v5.5.0 时卡片高约 1100px、标题 y 154–245、按钮 y 1137–1149）。
+  - 搜索模式初始（无结果）：卡片 `[66,330][1014,940]`（高 610px），标题 y 418–509、输入框 y 542–658、提示行「输入关键词后点「搜索」查找订阅源」y 658–740、按钮行 y 779–885，无空白占位。
+  - 搜索 `sspai`（4 条）：结果区 `ScrollView [132,493][948,1098]`（高 605px），4 行结果 y 493–1098，卡片 `[66,110][1014,1204]`，底部紧贴按钮，无多余空白。
+  - 搜索 `github`（20 条）：`ScrollView [132,493][948,1098]` 封顶 220dp（605px），上滑后列表正常滚动（可见「GitHub Istio Security Advisories」→「GitHub Public Timeline Feed」等）；点结果行成功订阅「GitHub Public Timeline Feed · https://github.com/byt3bl33d3r.atom · 未读 30 篇 · 更新于 刚刚」，弹窗关闭。
+  - 搜索 `zzzzzznotexist`：卡片 `[66,330][1014,940]`，仅标题/输入框/提示行「没有找到相关订阅源，换个关键词试试」/按钮，无空白。
+  - 切回「输入链接」模式后弹窗恢复紧凑链接布局。
+- 构建产物：`build/v50test/signed.apk` → `build/rss_signed_v551.apk` 与 `../锤子阅读-RSS版.apk`（19,249,373 字节，sha1 `e7e288c38c1d0795af5cef4eb4eb2c951b74964e`，versionCode 3020 / versionName 5.5.1）。
+
+## 十七、v5.5.2 订阅管理条目右侧操作区优化（2026-12-18）
+
+版本号自 v5.5.1 / 3020 升至 **v5.5.2 / versionCode 3021**（`apktool_full/apktool.yml`、`apktool_full/AndroidManifest.xml` 的 `platformBuildVersionCode/Name`、设置页页脚「锤子阅读 · RSS 版 5.5.2」、`eval/Compare.java` 报告标签同步为 v5.5.2）。
+
+### 17.1 问题
+
+- 订阅管理页每行右侧把「未读圆点 + ⋯ 操作按钮 +（文件夹行的）折叠箭头」挤在同一水平带：圆点紧贴标题尾部、⋯ 的点击区只有约 24dp 宽且与箭头间距很小，文件夹行右侧三个元素横向排布显得紧凑，订阅行与文件夹行的 ⋯ 也不在同一竖列。
+
+### 17.2 修改（`RssManageActivity`）
+
+- **文件夹头 `buildFolderItem`**：
+  - 未读圆点移到文件夹名称**前**（7dp 圆点 + 7dp 间距），作为状态标记而非操作项；
+  - 右侧只保留两个控件：折叠箭头（28×40dp 居中）与「⋯」菜单（40×40dp 圆形按压目标 `RssDialog.pressBg(…, 20)`，两者间距 4dp）；
+  - 行右内边距 12dp，文字列 `rightMargin 4dp`；「⋯」中心距屏幕右边缘 32dp。
+- **订阅行 `buildFeedItem`**：
+  - 未读圆点同样移到标题**前**（与文件夹头一致），标题/地址/元信息合并为一条 `titleLine`（`R.id.title` 仍保留供 `content`/`author` 的 `BELOW` 引用）；
+  - 「⋯」改为 40×40dp 圆形按压目标，`body` 右内边距 12dp、居中竖排，中心距屏幕右边缘 32dp，与上方文件夹头的「⋯」**同列对齐**；
+  - 标题行、URL 行、元信息行右侧留白统一 `rightMargin 48dp`，文字不再顶到操作按钮。
+- **保留行为**：文件夹头整行点击折叠/展开、长按弹菜单、⋯ 弹文件夹菜单；订阅行整行点击弹订阅菜单、长按删除、⋯ 弹订阅菜单。
+
+### 17.3 验证
+
+- 桌面单元测试 `Unit50`：**274 项全部通过（fail=0）**。
+- 模拟器（emulator-5556，1080×2160，Android 11 / API 30，5.5.2 / 3021）：
+  - 文件夹头「Tech」：未读点 x 133–152（标题前）、折叠箭头「▾」x 849–926（中心 887）、「⋯」x 937–1047（中心 991）；订阅行「测试订阅源」：未读点 x 121–140、标题 x 159–915、「⋯」x 937–1047（中心 991）——文件夹头与订阅行的「⋯」中心同为 991px，形成一条操作列。
+  - 点击文件夹「⋯」（991,329）弹出「文件夹「Tech」/ 添加订阅到此文件夹 / 重命名文件夹 / 删除文件夹」；点击折叠箭头（887,329）切换为「▸」并收起订阅行，再点恢复展开；点击订阅行「⋯」（991,990）弹出「编辑订阅 / 分类管理 / 删除订阅 / 复制订阅地址 / 打开网站」。
+  - 像素测量：圆点与标题间距 7dp，箭头与 ⋯ 间距 4dp，⋯ 中心距右边缘 32dp，文字列右边界与 ⋯ 左边界之间留白约 22px。
+- 构建产物：`build/v50test/signed.apk` → `build/rss_signed_v552.apk` 与 `../锤子阅读-RSS版.apk`（19,249,373 字节，sha1 `ff67cdb337bcd8d2542ef7b16996905a5832522a`，versionCode 3021 / versionName 5.5.2）。
+
+## 十八、v5.5.3 分类管理迁移、搜索订阅编辑、分类排序与面板误触修复（2026-12-18）
+
+### 18.1 需求与问题
+
+1. **分类管理入口迁移**：订阅条目菜单里的「分类管理」挪到文件夹菜单。
+2. **搜索订阅流程**：搜索结果不再点击即订阅，改为弹出「订阅编辑」（名称 / 订阅地址 / 分类），编辑确认后才真正订阅。
+3. **分类排序**：订阅管理页可对分类排序，顺序持久化并同步到首页分类标签。
+4. **设置页折叠回顶**：点击「AI 总结」/「AI 翻译」折叠头后页面弹回最上方。
+5. **AI 总结面板误触收起**：文章页「AI 总结」展开后点击面板内容会收起，改为仅通过「收起」按钮或拖动面板顶部收起。
+
+### 18.2 修改
+
+- **`RssDialogs.showFeedMenu`**：移除「分类管理」项与 `hasNamedCategory` 分支，菜单固定为「编辑订阅 / 删除订阅 / 复制订阅地址 / 打开网站」（危险项索引 1）。
+- **`RssManageActivity.showFolderMenu`**：菜单改为「添加订阅到此文件夹 / 分类管理 / 上移分类 / 下移分类 / 重命名文件夹 / 删除文件夹」；首项不可上移、末项不可下移（未分类文件夹仅显示「添加订阅到此文件夹 / 分类管理 / 下移分类」）；「分类管理」调用 `RssDialogs.showCategoryManager`。
+- **`RssDialogs.showSubscribeEditDialog`**（新增）：搜索结果行点击后弹出三字段表单（名称 / 订阅地址 / 分类），分类行复用 `showCategoryPickerFor`；点「订阅」后后台 `RssService.addFeed`，若名称被修改再 `RssService.updateFeed` 应用自定义名称与分类；成功关闭搜索弹窗并刷新，取消/失败保留搜索弹窗可重试。搜索结果状态文案改为「点击可编辑后订阅」。
+- **`RssStore`**：`DB_VERSION` 7→8；`categories` 表新增统一排序语义——`getCategories()` 先按 `position ASC` 输出持久化顺序、再追加无行分类（按首个订阅顺序）、`未分类` 仅在有订阅时显示；新增 `setCategoryOrder(List<String>)` 与 `moveCategory(cat, delta)`；`ensureCategoryRow` 允许 `未分类` 落行；`renameCategory` 保留原 position，删除分类时把 `未分类` 落在被删分类的位置；`onUpgrade(oldVersion < 8)` 按旧显示顺序回填 position。
+- **`RssManageActivity.moveCategory`**：调用 `store.moveCategory(cat, ±1)` 后 `load()` 并 `RssBus.notifyFeedsChanged()`。
+- **`RssFragment.collectCategories`**：改为按 `RssStore.getCategories()` 的持久化顺序过滤当前有订阅的分类，首页标签顺序随分类排序同步（`reloadFeeds`/`onResume` 时重建）。
+- **`RssSettingsActivity`**：新增 `scrollRef` 与静态 `sRestoreScrollY`，所有 `recreate()`（AI 总结/翻译折叠、提示词保存/恢复默认、主题切换）前调用 `rememberScroll()`，`onCreate` 末尾 `restoreScroll()` 在内容测量完成后恢复滚动位置。
+- **`RssArticleActivity`**：AI 卡片与正文不再注册点击监听；卡片头部成为拖动手柄（下滑超过阈值收起、回弹），折叠态点击头部展开；右上角按钮在展开态按状态显示「收起 / 停止 / 重试」，加载文案同步改为「点击右上角「停止」…」。
+- 版本号：5.5.2 / 3021 → **5.5.3 / 3022**（`apktool.yml`、`AndroidManifest.xml` 第 2 行、设置页页脚、`Compare.java` 标签）。
+
+### 18.3 验证
+
+- 桌面单元测试 `Unit50`：**280 项全部通过（fail=0）**（新增 `testCategoryOrder` 6 项：排序移动与越界拒绝）。
+- 模拟器（emulator-5556，1080×2160，Android 11 / API 30，5.5.3 / 3022）：
+  - 设置页：上滑后点「AI 总结」折叠头（y≈362），recreate 后页面仍停留在原位置（「AI 总结」y≈511，未回到顶部）；再点「AI 翻译」折叠头（y≈720）位置同样保持（AI 翻译 y≈1744）。
+  - 订阅管理：文件夹「Tech」菜单为「添加订阅到此文件夹 / 分类管理 / 下移分类 / 重命名文件夹 / 删除文件夹」；点「下移分类」后列表顺序由「Tech → 未分类」变为「未分类 → Tech」；文件夹「未分类」菜单为「添加订阅到此文件夹 / 分类管理 / 下移分类」；「分类管理」菜单列出「未分类 / Tech / ＋ 新建文件夹…」。
+  - 订阅条目菜单（少数派）为「编辑订阅 / 删除订阅 / 复制订阅地址 / 打开网站」，不再含「分类管理」。
+  - 搜索订阅：搜索 github → 点「The GitHub Blog」→ 弹出「订阅编辑」预填名称「The GitHub Blog」、地址 `http://githubengineering.com/atom.xml`、分类「未分类」；分类选择器选「Tech」后显示「Tech」，点「订阅」后成功入库（`feeds` 新增 id=4 `The GitHub Blog`，`categories` 中 `Tech` 行保留）。
+  - 首页标签：分类排序后为「全部 / 未分类 / Tech」，与订阅管理顺序一致。
+  - 文章页 AI 总结：展开后点击正文区域不收起；点击「收起」折叠为「已生成 · 点击展开」；折叠态点击头部重新展开；在头部下滑（100,1185 → 100,1420）收起面板。
+- 构建产物：`build/v50test/signed.apk` → `build/rss_signed_v553.apk` 与 `../锤子阅读-RSS版.apk`（19,253,469 字节，sha1 `51d9599dbfb48d73969e8ea0d9b93ae67198156e`，versionCode 3022 / versionName 5.5.3）。
+
+## 十九、v5.5.4 首页订阅图标换新、未读点后置、设置页折叠无闪烁、翻译模式与预览框统一（2026-12-18）
+
+### 19.1 需求
+
+1. 首页左上角订阅入口图标换新样式（参考截图：左下实心圆点 + 两条向右上开口的四分之一圆弧，即 RSS 订阅符号）。
+2. 订阅管理页未读蓝点移到标题文字后面，消除已读行行首空白。
+3. 设置页点击「AI 总结」「AI 翻译」折叠头展开/收起时界面闪烁（根因为 `recreate()` 重建整个 Activity）。
+4. 设置页「AI 翻译」由单一「默认关闭」提示改为「翻译常开 / 手动启用」两档模式，文章页按模式决定是否自动翻译。
+5. 设置页「主页列表字号」预览框与「文章页面字号」预览框样式不一致，统一为同一种内嵌预览面板。
+
+### 19.2 修改
+
+- **首页订阅图标**：`apktool_full/res/drawable-xxhdpi/account_{normal,pressed,disable}.png` 与 `drawable-night-xxhdpi/` 对应三张重绘为 RSS 符号（圆点 + 双弧，108×108，日间黑色/夜间白色，透明度沿用原图 normal 113、pressed 155、disable 60）；图标引用链 `home_account.xml → account_*` 不变，不改 smali/资源 ID。
+- **未读蓝点后置**（`RssManageActivity.java`）：`buildFolderItem()` 与 `buildFeedItem()` 中 `titleLine` 改为先加 `title`（`WRAP_CONTENT` + `setMaxWidth` 限制不压右侧操作列）再加 `dot`（`leftMargin=dp(7)`，去掉原 `rightMargin`）；未读为 0 时 `INVISIBLE` 不再在行首留下 7+7dp 空白。右侧箭头/「⋯」操作列布局不变。
+- **设置页折叠无闪烁**（`RssSettingsActivity.java`）：AI 总结、AI 翻译两个 section 的卡片与提示文案在 `onCreate` 中始终构建并保存引用（`aiHeaderRef/aiCardRef/aiHintRef`、`trHeaderRef/trCardRef/trHintRef`），点击折叠头只切换 `setVisibility(VISIBLE/GONE)` 并通过 `applyCollapsible()` 更新箭头 `▾/▸`，同步偏好，不再 `recreate()`；`collapsibleHeader()` 箭头加 `rss_header_arrow` tag。提示词保存/恢复默认与主题切换的 `recreate()` 保留（v5.5.3 滚动恢复仍生效）。
+- **翻译模式**（`RssPrefs.java` + `RssSettingsActivity.java` + `RssArticleActivity.java`）：
+  - `RssPrefs` 新增 `KEY_AI_TR_MODE`、`TR_MODE_ALWAYS/TR_MODE_MANUAL`、`aiTrMode/setAiTrMode/aiTrAlwaysOn`，默认 `manual`。
+  - 设置页 AI 翻译卡片首行改为「翻译模式」分段控件「翻译常开 / 手动启用」+ 说明文案；`aiTrSummaryText()` 改为 `翻译常开 · model` / `手动启用 · model`；底部提示同步更新。
+  - 文章页 `load()` 换文章重置时 `trOn = aiTrAlwaysOn && isTranslateConfigured`；`onResume()` 检测模式变化（`lastTrMode`）：切到常开则当前文章自动开启翻译，切回手动则关闭并重载；手动模式保持默认关闭、点右上角按钮启用。
+- **预览框统一**（`RssSettingsActivity.java`）：`buildListPreview()` 背景改为与文章预览一致的 `dialogInputBg` 圆角 8dp、padding 16dp（去掉原 pageBg 圆角 10dp + 描边）。
+
+### 19.3 验证
+
+- Unit50：`RESULT pass=280 fail=0`。
+- 首页图标：安装 v5.5.4 后截图核对，左上角按钮区域呈现圆点 + 双弧新图标（暗色像素与标题文字对比正常）。
+- 订阅管理：UI dump 显示「未分类」文件夹标题 `[133,274][265,333]`、蓝点 `[284,294][303,313]`（紧随标题右侧），「Tech」文件夹标题 `[133,1153][227,1212]`、蓝点 `[444,938][463,957]`（订阅行同理）；未读为 0 的行首无空白。
+- 设置页折叠：点击「AI 总结」折叠头（500,345）后卡片在 y≈415 出现、箭头 `▸→▾`，再点收起、无整页重建；「AI 翻译」折叠头点击同样原地展开/收起，logcat 无 Activity 重建记录。
+- 翻译模式：设置页切「翻译常开」后偏好文件 `ai_tr_mode=always`，摘要显示「翻译常开 · rf-model-a」；返回文章页后标题栏按钮 `content-desc="关闭 AI 翻译"`，译文块「AI 译文」自动出现；切回「手动启用」（`ai_tr_mode=manual`）后新开文章按钮为「开启 AI 翻译」且无译文，点击按钮后才翻译。
+- 预览框：设置页「主页列表字号」预览面板背景采样 `(245,245,245)` 与文章预览面板一致，圆角/内边距相同。
+- Compare 重跑前六节并合并 report.md（396 行）。
+- 构建产物：`build/rss_signed_v554.apk` 与 `../锤子阅读-RSS版.apk`（19,257,565 字节，sha1 `422afcc754ebc6c80224033f6c8c7d92f097df74`，versionCode 3023 / versionName 5.5.4）。
+
+## 二十、v5.5.5 首页返回保持位置、AI 缓存持久化、按范围标已读、首页搜索入口、图标统一与文件夹默认收起（2026-12-18）
+
+### 20.1 需求
+
+1. 首页返回不跳顶（从文章页/订阅管理返回时保持滚动位置与已加载分页）。
+2. AI 译文（`trMap`）与 AI 总结（`aiSummary`）持久化到文章行，按 AI 设置签名校验，设置未变时不重复请求。
+3. 订阅管理「标为已读」支持按范围（全部订阅 / 单个分类）并二次确认。
+4. 首页新增文章搜索入口（标题栏搜索按钮 → 输入关键词 → 列表过滤并显示「搜索: 关键词」标签）。
+5. 主界面左上角与右上角图标统一大小、左右对称（含搜索图标由旧「加号」重画为放大镜）。
+6. 订阅列表页面（订阅管理）打开时文件夹默认收起。
+
+### 20.2 修改
+
+- **首页返回保持位置**（`RssFragment.java`）：新增 `keepFirstPos/keepFirstTop/keepCount` 与 `captureListState()`/`resetListAnchor()`/`applyListAnchor(pos, top)`（`HeaderListView.setSelectionFromTop` 两次：即时 + `handler.post`）。`onResume()` 在 `loadedOnce` 时先 `captureListState()` 再 `reloadFeeds(true)`；`loadData(boolean first)` 在 `!first && keepFirstPos>=0 && keepCount>0` 时走 restore 分支：`limit = max(PAGE_SIZE, keepCount)` 一次取回全部已加载分页，完成后恢复首行位置；`onArticlesChanged()`、长按菜单、tab 切换、搜索/清除、分类切换、刷新等会改变列表内容的路径在重载前 `captureListState()`，切换类操作先 `resetListAnchor()`。搜索状态下点任意分类 tab 会退出搜索（`keyword=null`、`RssBus.setSearchKeyword(null)`、`buildTabs()`、重载）。
+- **AI 缓存持久化**（`RssStore.java`、`RssItem.java`、`RssTranslate.java`、`RssArticleActivity.java`）：
+  - DB `DB_VERSION=9`；`articles` 表新增 `tr_cache TEXT, tr_sig TEXT, ai_summary TEXT, ai_sig TEXT`，`onUpgrade` 对旧库 `ALTER TABLE` 四列（逐列 try/catch）；`readItem` 读取四列（`getColumnIndex>=0`）；`SELECT_WITH_FEED` 增加 `a.tr_cache,a.tr_sig,a.ai_summary,a.ai_sig`。
+  - `RssStore.saveTranslations(id, sig, cacheJson)` / `saveAiSummary(id, sig, summary)`（均 `synchronized`，单行 UPDATE）。
+  - `RssTranslate.cacheSig(url, model, prompt)`（`trim` 后 `url\nmodel\nprompt` 的 `length + ":" + hex(hashCode)`）、`paragraphsSig(List<String>)`（空/null→`"0"`；`段落数 + ":" + hex(拼接 length:hash;)`）、`encodeMap(Map<Integer,String>)`（按 key 排序 `JSONObject`，空→`""`）、`decodeMap(String)`（解析 JSON，忽略非法 key/负 key/空白值）。
+  - 文章页 `load()` 计算 `trSig = cacheSig(aiTrUrl, aiTrModel, aiTrPrompt) + "|" + paragraphsSig(paras)` 与 `aiSig = cacheSig(aiUrl, aiModel, aiPrompt)`；`it.trSig`/`it.aiSig` 匹配时恢复 `trMap`（仅保留 `0<=idx<paras.size()`）与 `aiSummary`（`aiState="done"`、`aiRequested=false`、`refreshAiCard()` 显示「已生成 · 点击展开」）；`onParagraph`/`onDone` 出错分支调 `persistTranslations()`，总结成功分支调 `persistAiSummary(summary)`（后台线程写入）。
+- **按范围标已读**（`RssManageActivity.java`）：标题栏完成按钮 `contentDescription="标为已读"`；`markAllRead()` 统计全部未读与各分类未读数，无未读提示「没有未读文章」，否则弹出范围菜单「全部订阅（N 篇未读）」+「仅「分类」（M 篇未读）」（仅列出有未读的分类）；选择后 `RssDialog.showConfirm` 二次确认「将 X 的 N 篇未读文章标为已读？」，确认后后台 `setAllRead(0)` 或 `setAllReadByCategory(category)`，Toast「已将…的 N 篇标为已读」，随后 `load()` + `RssBus.notifyArticlesChanged()`。
+- **首页搜索入口**（smali + `RssTitleBar.java` + `RssBus.java` + `RssDialogs.java` + `RssFragment.java`）：
+  - `ComponentActivity.smali` 在齿轮左侧插入 `home_search`（0x7f0701b0）按钮 `TitleBar.b(res, 1)`，监听 `ComponentActivity$16` → `a(0,5)`；`RssTitleBar.handle` 新增 `case 5` → `RssDialogs.showSearchDialog(activity, RssBus.searchKeyword(), cb)` → `RssBus.notifySearchRequested(keyword)`。
+  - `RssBus` 新增 `setSearchKeyword/searchKeyword`（`trim`，空/null 视为未搜索）；`RssFragment.onSearchRequested(kw)` 设置 `keyword`、`currentCategory=null`、`resetListAnchor()`、`buildTabs()`、`loadData(false)`。
+  - **修复搜索标签自清除 bug**：搜索标签曾复用 `TAB_ALL` tag，`buildTabs()` 选中它时触发 `OnCheckedChangeListener` 导致 `keyword` 被清空；新增 `TAB_SEARCH = "\u0000search"` 作为搜索标签 tag，监听器遇到 `TAB_SEARCH` 直接忽略，`buildTabsKeepingSelection()` 末位期望 tag 相应改为 `TAB_SEARCH`。
+- **图标统一**（新建 `tools/v555/make_icons_v555.py`，重生成 `apktool_full/res/drawable-xxhdpi` 与 `drawable-night-xxhdpi` 的 `account_*`、`customize_*`、`search_*` 共 18 张 PNG）：
+  - 三组图标字形统一为 **54×54**（像素 27..80，画布中心 (53.5,53.5)），alpha 峰值统一 **normal 136 / pressed 176 / disable 41**，日间黑色 / 夜间白色。
+  - `account_*`（左上 RSS 圆点+双弧）：由原 58×58 且中心 (50.5,56.5) 偏左偏下，裁切字形 bbox 后双线性重采样 + 4×4 超采样拟合到 54×54 居中。
+  - `customize_*`（右上齿轮）：原 54×56 中心 (53.5,54.5)，同样重拟合到 54×54 居中。
+  - `search_*`（右侧搜索）：原为旧「加号」图形，重画为放大镜（圆环中心 (46.3,46.3) 半径 16.3、描边半宽 3.0，手柄 (57.8,57.8)→(78.0,78.0)，SDF 4×4 超采样），严格 54×54 居中。
+  - `home_account.xml / home_customize.xml / home_search.xml` 选择器与资源 ID 不变，未改 smali 布局。
+- **文件夹默认收起**（`RssManageActivity.java`）：新增 `knownCats`、`foldersInitialized`；首次 `load()` 将全部分类加入 `collapsed`；之后每次 `load()` 对新出现的分类（`!knownCats.contains(c)`）默认加入 `collapsed`，`knownCats` 更新为当前分类并 `collapsed.retainAll(alive)` 清理已删除分类；保留「添加订阅到此文件夹」「重命名」回调中的 `collapsed.remove(...)` 展开语义（重命名改为移除新名称 `target`）。
+- **版本号**：`apktool.yml` `versionCode 3024 / versionName 5.5.5`；`AndroidManifest.xml` 头部同步；`RssSettingsActivity.java` footer「锤子阅读 · RSS 版 5.5.5」；`eval/Compare.java` 全部标签改 5.5.5。
+- **临时调试日志已清理**（`RssBus.notifySearchRequested`、`RssFragment.onSearchRequested/buildTabs/loadData` 的 `RssDebug` 日志已移除）。
+
+### 20.3 验证
+
+- **Unit50**：`RESULT pass=313 fail=0`（新增 `testV555()` 33 项：`cacheSig` 格式/trim/url/model/prompt 敏感性、null 安全；`paragraphsSig` 空/null/稳定/格式/文本与顺序敏感；`encodeMap/decodeMap` 往返、排序、转义、空/非法输入过滤；`RssBus.setSearchKeyword/searchKeyword` trim 与空值置 null）。
+- **Compare 重跑**：前六节指标与 v5.5.4 一致（gcores 96%/96%、sspai 77%/77%、engadget 100%/100%、sspai_full 94%/94%，空正文/危险残留 0/0，确定性字节一致）。
+- **模拟器（emulator-5554，1080×2160，Android 11 / API 30，5.5.5 / 3024）**：
+  - 图标量化（截图 `/tmp/home557.png`）：左图标 bbox `(40,108)-(90,158)` 51×51 中心 (65.0,133.0)；搜索 `(857,108)-(907,158)` 51×51 中心 (882.0,133.0)；齿轮 `(989,108)-(1039,158)` 51×51 中心 (1014.0,133.0)。三者屏幕显示尺寸一致、垂直中心一致；左图标中心距左边缘 65px，齿轮中心距右边缘 66px（视图槽 `[16,84][115,183]` 与 `[965,84][1064,183]` 中心距边缘均为 65.5px，1px 为栅格取整）；源 PNG 三组均 54×54 中心 (53.5,53.5) 峰值 136/176/41。
+  - 订阅管理默认收起：进入页面「未分类」「Tech」均显示 `▸`、仅文件夹头行可见；点击「未分类」展开显示 3 个订阅（`▾`）；再次进入页面恢复全部 `▸`；页内新建文件夹 `Test555` 默认 `▸` 且原已展开的「未分类」保持 `▾`；删除测试文件夹后恢复正常。
+  - 按范围标已读：打开「标为已读」菜单显示「全部订阅（10 篇未读）」「仅「未分类」（10 篇未读）」；选择单分类后确认弹窗「将「未分类」的 10 篇未读文章标为已读？」，确认后未分类未读数归零（「3 个订阅」无未读行）。
+  - 首页搜索：点标题栏搜索图标（883,133）弹出「搜索文章」对话框（含清除/取消/搜索）；输入 `GitHub` 提交后出现「搜索: GitHub」标签（`[465,200][740,332]`）且列表仅含 GitHub 相关文章；点「Tech」分类退出搜索显示 Tech 文章；搜索 `Lokey` 后重开对话框预填 `Lokey`；点「清除」退出搜索。**修复了搜索标签复用 TAB_ALL 导致提交即被清空的 bug。**
+  - 滚动位置保持：首页下滑到「Anthropic 与 Arm…」为第一条，点文章进入再返回，第一条仍为「Anthropic 与 Arm…」，位置未跳顶。
+  - AI 缓存：文章 48「How GitHub Copilot Fusion…」进入后自动翻译/总结，DB 写入 `tr_cache` 38071 字节 / `tr_sig 94:73c1f889` / `ai_summary` 590 字节 / `ai_sig 103:e513e113`；重进已缓存文章 mock 请求数不变（95→95），重启应用后仍为 95；设置页将翻译模型切到 `rf-model-b` 后文章 8 以新模型重译，`tr_sig` 更新为 `94:2e37990a`（对应 `aiTrModel=rf-model-b` 的签名）。
+- **构建产物**：`build/v50test/signed.apk` → `build/rss_signed_v555.apk` 与 `../锤子阅读-RSS版.apk`（19,269,853 字节，sha1 `06ca7f0f0c0e727b5b1ff22b2e3a9a9579dbdd0c`，versionCode 3024 / versionName 5.5.5）。
+
+## 二十一、v5.5.6 条件请求与并发刷新、旧文章清理、缩略图磁盘缓存、死代码清理（2026-12-18）
+
+### 21.1 需求
+
+第二批性能与长期使用优化：订阅刷新在内容未变时避免重复下载与解析；多订阅刷新不串行等待；数据库不再无限增长；缩略图二次打开免流量；清理被替换后遗留的死代码。
+
+### 21.2 修改
+
+- **条件请求 / 304**（`RssFetcher.java`、`RssFeed.java`、`RssStore.java`、`RssService.java`）：
+  - `RssFetcher.fetch(url, etag, lastModified)` 新增重载；有校验值时发送 `If-None-Match` / `If-Modified-Since`（仅首个请求，重定向后丢弃）；服务器 304 不再视为异常，返回 `Response{notModified=true, data=null, etag, lastModified, finalUrl}`；200 响应记录 `ETag` 与 `Last-Modified`。单参 `fetch(url)` 行为不变。
+  - `RssFeed` 新增 `etag`/`lastModified` 字段与 `hasValidators()`；`RssStore` 升 `DB_VERSION=10`，`feeds` 表新增 `etag TEXT DEFAULT ''`、`last_modified TEXT DEFAULT ''`（`onCreate` 建表 + `onUpgrade oldVersion<10` 逐列 ALTER），`readFeed` 读取两列，新增 `updateFeedValidators(id, etag, lastModified)`。
+  - `RssService.refreshFeed` 命中 304 时：更新 `last_update`、清理 `last_error`、刷新存储的校验值、执行保留窗口清理，返回 0，**不解析、不写文章**；200 时用响应回显的校验值（或空）覆盖旧值。
+- **并发刷新**（`RssService.java`）：`refreshAll` / `refreshCategory` 统一走 `refreshBatch(ctx, feeds)`：按订阅数取 `min(4, n)` 线程的 `FixedThreadPool`，`Callable` 调 `refreshFeed(ctx, f, true)`（quiet 模式不在工作线程写 `last_error`），主线程聚合 `newCount/okFeeds/failedFeeds/lastError` 并回写失败行的 `last_error`；`shutdown` + `awaitTermination(2s)`。
+- **旧文章清理**（`RssStore.java`、`RssService.java`）：新增 `KEEP_ARTICLES_PER_FEED = 200` 与 `pruneArticles(feedId, keep)`：删除该源按 `pub_time DESC, id DESC` 排序在保留窗口之外且 `read=1` 的文章（未读永不删除）；`refreshFeed` 在 200 解析后与 304 分支均调用。
+- **缩略图磁盘缓存**（新建 `RssDiskCache.java`，改 `ImgLoader.java`）：`RssDiskCache` 纯 Java 实现 `key(url)`（trim 后 MD5 32 位小写十六进制）、`read(dir,key)`、`write(dir,key,data,maxBytes)`（临时文件写入后 rename，失败回退删除再 rename）、`trim(dir,maxBytes)`（超预算按 `lastModified` 从旧到新删除直至达标）；`ImgLoader` 缓存目录 `<cacheDir>/img_cache`，磁盘键为 `MD5(url + "|" + reqW + "x" + reqH)`，内存未命中先读磁盘、未命中才 `fetchBytes` 并写盘（预算 24MB）。
+- **死代码清理**（`RssPrefs.java`）：移除被 v5.5.4 翻译模式取代的 `KEY_AI_TR_ENABLED`、`aiTrEnabled()`、`setAiTrEnabled()`；`cleanupLegacy()` 顺带删除旧偏好 `ai_tr_enabled`。
+- **版本号**：`apktool.yml`、`AndroidManifest.xml` 头部、`RssSettingsActivity` 页脚、`eval/Compare.java` 全部同步为 **3025 / 5.5.6**。
+
+### 21.3 验证
+
+- **Unit50**：`RESULT pass=348 fail=0`（新增 `testV556()` 35 项：`RssDiskCache.key` 格式/MD5 基准值/trim/区分大小写与空值、`write/read` 往返、目录自动创建、覆盖写、无 `.tmp` 残留、空/超预算/空目录拒绝、`trim` 按时间淘汰旧文件与预算边界、`write` 触发目录裁剪、`RssFeed.hasValidators()` 组合、`RssFetcher.Response` 默认值、保留窗口常量与清理规则镜像）。
+- **Compare 重跑**：前六节指标与 v5.5.5 一致（仅版本标签变为 v5.5.6，diff 仅版本号差异）。
+- **模拟器（emulator-5554，1080×2160，Android 11 / API 30，5.5.6 / 3025）**：
+  - **数据库升级**：`PRAGMA user_version` 9 → **10**；`PRAGMA table_info(feeds)` 出现 `etag TEXT DEFAULT ''`、`last_modified TEXT DEFAULT ''`；既有订阅 `etag/last_modified` 为空串。
+  - **首次刷新（200）**：mock `http://10.0.2.2:8765/feed.xml` 返回 `ETag: "v1"`，下拉刷新后 DB `feeds.id=1` 的 `etag='"v1"'`，请求日志 `If-None-Match=None -> 200`；mock 变为 `ver=2 / ETag "v2"` 后刷新收到 `If-None-Match="v1" -> 200`，新文章「v556 新增文章三」入库，`etag='"v2"'`。
+  - **条件刷新（304）**：再次下拉，日志 `GET /feed.xml If-None-Match="v2" -> 304`，DB `last_update` 更新、`last_error` 为空、文章数不变（10）。mock 日志中 304 请求 0 字节响应体。
+  - **并发刷新**：临时加入两个各延迟 1.5s 的慢速源（slow1/slow2）后下拉刷新，mock 日志 `slow1 start 1797609257.23`、`slow2 start 1797609257.51`、`slow1 done 1797609258.74 (1.51s)`、`slow2 done 1797609259.02 (1.51s)`——两个慢源并行在途（起点相差 0.28s，总耗时约 1.8s，串行则需 ≥3.0s）；同一批 6 个订阅全部成功（`okFeeds=6`，无 `last_error`）。测试后已删除慢速订阅与相关文章。
+  - **旧文章清理**：向 feed 1 插入 250 条 `read=1` 的旧文章（总计 260 条：3 条未读 + 257 条已读）后触发 304 刷新，清理后 `count=200`，其中未读 3 条全部保留（`sum(read=0)=3, sum(read=1)=197`），最新 3 条未读「v556」文章均在，最旧保留文章 pub_time 处于窗口边界内。
+  - **缩略图磁盘缓存**：切到「Tech」分类后 mock 日志仅出现 `GET /pic1.png -> 200 (2163B)` 与 `GET /pic2.png -> 200 (2158B)`；`/data/data/com.gao.reader/cache/img_cache/` 生成两个文件 `7f4c51618c1c305b63d50e1a7786e858`（2163B，= MD5(`http://10.0.2.2:8765/pic1.png|286x198`)）与 `f858ef60ae7f1f91856ef96984fd809f`（2158B）。force-stop 重启应用并再次进入「Tech」：mock 日志无任何 `/pic*` 请求，文件 mtime 保持 `23:55:45` 不变，截图缩略图区域仍有图像像素（三行 254 / 5907 / 5907 非白像素），说明缩略图直接从磁盘缓存渲染。
+  - **死代码清理**：`RssPrefs` 中已无 `aiTrEnabled/setAiTrEnabled/KEY_AI_TR_ENABLED` 引用，全工程 grep 为 0；`cleanupLegacy` 会移除遗留 `ai_tr_enabled`（模拟器偏好文件中的旧键已被清掉）。
+- **构建产物**：`build/rss_signed_v556.apk` 与 `../锤子阅读-RSS版.apk`（19,269,853 字节，sha1 `00de70f28a4e8b874478b01a9f35280369852f5d`，`aapt dump badging`：`versionCode='3025' versionName='5.5.6'`）。
+
+## 二十二、v5.5.7 OPML 导入导出、首页分类未读角标、后台定时刷新（2026-12-19）
+
+### 22.1 需求
+
+第二批剩余三项优化全部落地：订阅数据可导出 / 迁移（OPML）；首页分类标签直观显示未读数量；支持按间隔在后台自动检查订阅更新。
+
+### 22.2 修改
+
+- **OPML（新建 `RssOpml.java`）**：纯 Java 实现，`orderedFeeds(ctx)` 按分类标签顺序排列订阅；`buildXml(feeds, now)` 生成 OPML 2.0（默认分组订阅置于 body 顶层、命名分类包成 folder outline，标题/属性做 XML 转义，空标题回退为 URL）；`parseXml(xml)` 大小写不敏感读取 `outline/xmlUrl/text/title/htmlUrl`，最近的无 `xmlUrl` 祖先 outline 作为分类，支持嵌套、BOM、`feed://` 转 `http://`、scheme 小写化、同 URL 去重、非 http(s) 跳过，空/非法输入抛出 `IllegalArgumentException`；`importInto(ctx, entries)` 已存在 xmlUrl 跳过，返回 added / skipped / failed 计数。
+- **后台定时刷新**：新建 `RssAutoRefresh.java`（间隔选项 关闭 / 30 分钟 / 1 小时 / 6 小时 / 24 小时，`setInexactRepeating(ELAPSED_REALTIME_WAKEUP)` + `FLAG_IMMUTABLE` 广播闹钟，关闭时 `cancel`）与 `RssRefreshReceiver.java`（`goAsync()` 后台线程调用 `RssService.refreshAll`，记录 `last_auto_refresh` 时间与摘要，主线程 `notifyFeedsChanged/notifyArticlesChanged`）；`AndroidManifest.xml` 注册 `RssRefreshReceiver`（`exported="false"`）；`RssPrefs` 新增 `KEY_AUTO_REFRESH_MINUTES / KEY_LAST_AUTO_REFRESH / KEY_LAST_AUTO_REFRESH_SUMMARY` 及读写方法。
+- **首页分类未读角标（`RssFragment.java`、`RssStore.tabLabel`）**：新增 `tabUnread` / `totalUnread` 状态与 `queryUnreadCounts`（各分类 `unreadCountInCategory`，合计即全部未读）；`reloadFeeds` 与 `loadData` 后台线程同步刷新计数，标签显示为「全部 (N)」「分类 (N)」（计数为 0 时不显示），`refreshTabLabels` 原地改字不重建标签、不打断选中态；`onCreateView` 重新武装定时闹钟。
+- **设置页（`RssSettingsActivity.java`）**：
+  - 新增「订阅数据」卡片：「导出订阅」经 SAF `ACTION_CREATE_DOCUMENT` 另存为 `rss-subscriptions-yyyyMMdd-HHmm.opml`，后台写入并通过 `ContentResolver` 输出；「导入订阅」经 `ACTION_OPEN_DOCUMENT` 选文件（限 5MB），后台解析、导入并 Toast 结果；若新增订阅则后台 `RssService.refreshAll` 拉取文章后通知首页刷新。
+  - 新增「后台刷新」卡片：「后台定时刷新」行显示当前档位，点击弹出带 ✓ 的单选菜单，切换即保存偏好并重新调度闹钟；下方提示显示「上次自动刷新：MM-dd HH:mm（摘要）」。
+  - 修正 SAF requestCode 为低 16 位（`0x5501 / 0x5502`，原 `0x7e5501` 被 support `FragmentActivity.startActivityForResult` 以 “Can only use lower 16 bits for requestCode” 拒绝）。
+  - 页脚更新为 5.5.7，`onCreate` 时调用 `RssAutoRefresh.schedule`。
+- **版本号**：四处同步为 **3026 / 5.5.7**（`apktool.yml`、`AndroidManifest.xml` 头部、`RssSettingsActivity` 页脚、`eval/Compare.java`）。
+
+### 22.3 验证
+
+- **Unit50**：`RESULT pass=407 fail=0`（新增 `testV557()` 59 项：`escape` / `normalizeUrl`、`buildXml` 转义/顶层与文件夹结构/空 URL 跳过/`dateCreated`、OPML 往返解析、嵌套最近文件夹、大小写属性、BOM、去重、非 http 跳过、空/非法输入异常、`RssStore.tabLabel`、`RssAutoRefresh` 间隔与标签映射）。
+- **Compare 重跑**：前六节指标与 v5.5.6 完全一致（仅版本标签变为 5.5.7）。
+- **模拟器（emulator-5554，1080×2160，Android 11 / API 30，5.5.7 / 3026）**：
+  - **首页未读角标**：冷启动标签为 `全部 (5)`、`未分类 (2)`、`Tech (3)`（与 DB `unreadCountInCategory` 一致）；切到 Tech 点开一篇文章返回后标签变为 `全部 (4)`、`Tech (2)`，DB `feed1 unread 3→2`，原地更新且不跳顶。
+  - **OPML 导出**：设置页底部可见「订阅数据 / 后台刷新」卡片与 5.5.7 页脚；点「导出订阅」弹出系统保存界面，默认文件名 `rss-subscriptions-20261219-0008.opml`，点 SAVE 返回后 `/sdcard/Download/` 生成 866 字节文件：3 个顶层 `type="rss"` outline + `Tech` 文件夹包 1 个订阅，标题/URL/`htmlUrl`/日期齐全、XML 转义正确。
+  - **OPML 导入**：准备含「已存在订阅 + 未分类新订阅 + 导入测试文件夹新订阅」的 `test_import_557.opml`，经选择器导入后 Toast「已导入 2 个订阅，跳过 1 个已存在」；DB 新增 `id=7 未分类`、`id=8 导入测试`，已存在的 `feed.xml` 未重复；随后的并发刷新对 3 个 mock 源发条件请求，新源各入库 2 篇文章；返回首页标签更新为 `全部 (9)`、`未分类 (5)`、`Tech (2)`、`导入测试 (2)`。另选 `test557.txt` 导入时提示「文件中没有可导入的订阅」，DB 无变化、无崩溃。
+  - **后台定时刷新**：点「后台定时刷新」弹出 `✓ 关闭 / 每 30 分钟 / 每 1 小时 / 每 6 小时 / 每 24 小时`，选「每 1 小时」后偏好 `auto_refresh_minutes=60`，`dumpsys alarm` 出现 `ELAPSED_WAKEUP` 条目（tag `com.smartisan.reader.rss.action.AUTO_REFRESH`、`repeatInterval=3600000`）；root `am broadcast` 触发 `RssRefreshReceiver` 后 mock 日志显示 3 个 mock 源均带 `If-None-Match="v1"` 得到 **304**，全部订阅 `last_update` 更新，偏好写入 `last_auto_refresh=1797610707756`、`last_auto_refresh_summary=更新 0 篇`；重新进入设置页提示「上次自动刷新：12-19 00:18（更新 0 篇）」；改回「关闭」后偏好归 0、`dumpsys alarm` 中该条目数 0、页面显示「关闭」。
+  - 验证结束后已清理测试订阅 / 分类 / 文章（恢复 4 订阅 62 篇文章）、下载目录测试文件与 `last_auto_refresh` 偏好，重启应用首页 `全部 (4) / 未分类 (2) / Tech (2)` 正常、无崩溃。
+- **构建产物**：`build/rss_signed_v557.apk` 与 `../锤子阅读-RSS版.apk`（19,278,045 字节，sha1 `fcb3b7a6fda96681ca0667d69f32975105d9849d`，`aapt dump badging`：`versionCode='3026' versionName='5.5.7'`）。
+
+## 二十三、v5.5.8 文章页快捷调字号、首页「只看未读」、设置页存储管理、开机恢复定时刷新与联网预检（2026-12-19）
+
+### 23.1 需求
+
+对前一轮列出的候选项按优先级取 1、2、4、5 落地：文章页内直接调字号；首页按未读筛选文章；设置页提供缓存/数据清理入口；后台定时刷新在重启后可恢复、离线时不再产生无效失败。
+
+### 23.2 修改
+
+- **文章页快捷调字号**（`RssDialogs.java`、`RssArticleActivity.java`）：
+  - `showArticleMenu` 新增「字号」菜单项，点击弹出带 ✓ 的二级菜单（标题「文章字号」，选项即 `RssPrefs.FONT_LABELS`：特小 / 小 / 标准 / 大 / 特大，✓ 位于 `RssPrefs.fontIndex(articleFontClass)`）；选择即写入 `setArticleFontClass` 并 Toast「文章字号：X」。
+  - `RssArticleActivity.applyFontSizeNow()`（public）：重新读取 `renderedSignature()` 同步 `renderedSig` 与 `fontClass` 后调用 `reload()` 原地重渲染当前文章，不退出文章页、不重新拉取正文；在首页长按菜单改字号只保存设置（下次进入或 `onResume()` 检测签名变化后生效）。
+- **首页「只看未读」筛选**（`RssStore.java`、`RssFragment.java`）：
+  - `RssStore.getArticles(feedId, category, keyword, limit, offset, unreadOnly)` 新增重载（旧 5 参签名委托为 `unreadOnly=false`），`unreadOnly` 为真时 WHERE 追加 `AND IFNULL(a.read,0)=0`。
+  - `RssFragment` 在 `fragment_explorer` 标签栏右端固定 56×48dp「未读」TextView（`ALIGN_PARENT_RIGHT` + 与 `explorer_header_scrollview` 顶对齐，同时把标签滚动区 `rightMargin` 设为 56dp）；未选 `RssColors.titleRead`，选中 `RssColors.accent` + 加粗，`contentDescription` 在「只看未读：关闭 / 已开启」间切换，背景 `RssColors.pageBg` 与标签栏同色（适配夜间模式）。
+  - 点击切换后 `unreadOnly = !unreadOnly`、`resetListAnchor()`、`loadData(false)`；`loadData` / `loadMore` 的查询均传入该标志（与分类、搜索、分页组合生效）。
+  - `showEmptyState()` 新增未读空态（「没有未读文章 / 当前范围内的文章都已读完，可关闭「未读」筛选查看全部。/ 查看全部」），点击按钮关闭筛选并重载列表。
+- **设置页「存储管理」**（`RssDiskCache.java`、`ImgLoader.java`、`RssStore.java`、`RssSettingsActivity.java`）：
+  - `RssDiskCache` 新增纯 Java 方法 `size(File)`（目录内常规文件总字节）、`clear(File)`（删除目录内文件、保留目录、返回删除数）、`formatSize(long)`（`0 B` / `812 B` / `1.5 KB` / `4.5 MB`，`Locale.US` 保留 1 位小数）。
+  - `ImgLoader` 新增 `diskCacheBytes(Context)` 与 `clearCache(Context)`（清空内存 `LruCache` 并删除 `img_cache` 磁盘文件，返回释放字节）。
+  - `RssStore` 新增 `countReadArticles()`、`deleteReadArticles()`（`DELETE FROM articles WHERE IFNULL(read,0)=1`，删除后 `VACUUM` 收缩文件）与 `databaseBytes(Context)`。
+  - 设置在「订阅数据」与「后台刷新」之间新增「存储管理」卡片：「图片缓存」行后台计算 `img_cache` 体积，点击弹确认「将删除 X 缩略图缓存，再次浏览时会重新下载。」→ 后台清理，行值更新为「0 B」并 Toast「已清空图片缓存（X）」；「清理已读文章」行显示「N 篇 / 无」，点击弹确认「将删除 N 篇已读文章（未读文章不受影响），此操作不可恢复。」→ 后台清理、行值变「无」、Toast「已清理 N 篇已读文章」并 `RssBus.notifyArticlesChanged()`；下方说明 hint。页脚更新为 5.5.8。
+- **开机恢复定时刷新 + 联网预检**（新建 `RssBootReceiver.java`，改 `RssRefreshReceiver.java`、`AndroidManifest.xml`）：
+  - `RssBootReceiver` 接收 `BOOT_COMPLETED` / `MY_PACKAGE_REPLACED` / `QUICKBOOT_POWERON` 并调用 `RssAutoRefresh.schedule(ctx)`（幂等：间隔为 0 时取消、非 0 时重建闹钟）。
+  - `AndroidManifest.xml` 新增 `<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>` 与 `<receiver RssBootReceiver android:enabled="true" android:exported="true">`（上述三个 action 的 intent-filter）。
+  - `RssRefreshReceiver.isNetworkAvailable(Context)`（public static）：API 23+ 用 `getActiveNetwork()` + `NetworkCapabilities.NET_CAPABILITY_INTERNET`，低版本用 `NetworkInfo.isConnected()`，服务为空或异常时 fail open 返回 true，null context 返回 false。
+  - `onReceive` 在后台线程刷新前先判断网络：离线时只写入 `last_auto_refresh` 与 `last_auto_refresh_summary="未联网，已跳过"` 后返回，不访问任何订阅、不写 `last_error`。
+- **版本号**：四处同步为 **3027 / 5.5.8**（`apktool.yml`、`AndroidManifest.xml` 头部、`RssSettingsActivity` 页脚、`eval/Compare.java` 全部版本标签）。
+
+### 23.3 验证
+
+- **Unit50**：`RESULT pass=441 fail=0`（新增 `testV558()` 34 项：5 档字号标签与 class 往返 / 越界 clamp / 未知值回退标准；`RssDiskCache.formatSize` 0、负值、812 B、1023 B、1 KB、1.5 KB、4321 B→4.2 KB、1 MB、24 MB；`RssDiskCache.size/clear` 缺目录、null、写入 100+250 字节求和 350、清理返回 2、清后 0 B、目录保留、空目录二次清理返回 0；`isNetworkAvailable(null)==false`；`RssBootReceiver` 类可加载）。
+- **Compare 重跑**：前六节指标与 v5.5.7 完全一致（仅版本标签变为 v5.5.8）。
+- **模拟器（emulator-5554，1080×2160，Android 11 / API 30，5.5.8 / 3027）**：
+  - **首页「只看未读」**：标签栏右端出现固定「未读」按钮（bounds `[926,200][1080,332]`，contentDescription「只看未读：关闭」）；点击后按钮变主题蓝并加粗，列表从 62 篇收窄为 4 篇未读（与 DB `read=0` 的 id 58/59/60/61 一致）；点「Tech (2)」仅显示该分类 2 篇未读；点开「v556 文章一」阅读返回后 Tech 列表仅剩「v556 文章二」，标签变为 `全部 (3) / Tech (1)`；读完文章二返回后该分类未读清空，显示空态「没有未读文章 / 当前范围内的文章都已读完，可关闭「未读」筛选查看全部。/ 查看全部」；点「查看全部」（`[391,1259][688,1391]`）后「未读」按钮恢复灰色、Tech 列出全部 10 篇文章。
+  - **文章页快捷调字号**：文章页右上「更多」菜单末项新增「字号」（`[110,1300][970,1441]`）；进入二级菜单显示 5 档且初始 ✓ 在「特大」（文章字号未显式设置时回退到列表字号 `screen-xxl`）；选「大」→ Toast「文章字号：大」、`article_font_class=screen-xl`，页面原地重排（标题/正文字号明显变小，未退出文章页，无崩溃）；再次打开菜单 ✓ 位于「大」，改选「标准」→ `article_font_class` 为空串（标准），页面继续原地重排为更小字号。
+  - **设置页「存储管理」**：卡片初始显示「图片缓存 4.2 KB」（设备 `img_cache` 两文件合计 4321 字节）与「清理已读文章 60 篇」（DB 62 篇中 `read=1` 60 篇）；点「图片缓存」弹确认「清空图片缓存 / 将删除 4.2 KB 缩略图缓存，再次浏览时会重新下载。」→ 确定后 Toast「已清空图片缓存（4.2 KB）」、行值变「0 B」、`img_cache` 文件数 0；点「清理已读文章」弹确认「将删除 60 篇已读文章（未读文章不受影响），此操作不可恢复。」→ 确定后 Toast「已清理 60 篇已读文章」、行值变「无」、DB 文章 62 → 2（仅剩 2 篇未读，`read=1` 计数 0）。
+  - **开机恢复定时刷新**：`dumpsys package` 显示 `RssBootReceiver` 3 个 intent-filter 且 `RECEIVE_BOOT_COMPLETED: granted=true`；设置「每 1 小时」→ `auto_refresh_minutes=60`、`dumpsys alarm` 出现 `AUTO_REFRESH`（`ELAPSED_WAKEUP`，`repeatInterval=3600000`）；`am force-stop` 后该 alarm 计数 1 → 0（模拟重启后系统清空闹钟）；root 广播 `BOOT_COMPLETED` 给 `RssBootReceiver` 后计数恢复为 1（重新调度成功）。
+  - **联网预检**：`svc wifi disable; svc data disable` 后 `dumpsys connectivity` 为 `Active default network: none`；广播 tick 后偏好 `last_auto_refresh_summary=未联网，已跳过`、`last_auto_refresh` 更新，4 个订阅的 `last_update` 与 `last_error` 保持原值；`svc wifi enable; svc data enable` 恢复网络（默认网络 103）后再次 tick 正常进入刷新流程（mock 日志 `If-None-Match="v1" -> 304`、摘要「更新 48 篇」），离线拦截未误伤在线路径。
+  - **收尾恢复**：恢复测试前数据库备份（4 订阅 62 篇文章、58 已读）、还原偏好（删除测试产生的 `article_font_class` / `last_auto_refresh` / `last_auto_refresh_summary`，`auto_refresh_minutes=0`）并重启：首页 `全部 (4) / 未分类 (2) / Tech (2)` 正常、「未读」按钮为关闭态、`dumpsys alarm` 中 `AUTO_REFRESH` 计数 0。
+- **构建产物**：`build/rss_signed_v558.apk` 与 `../锤子阅读-RSS版.apk`（19,286,237 字节，sha1 `7e61c69afdfac28dab66beb474b9dd2839f68ffb`，`aapt dump badging`：`versionCode='3027' versionName='5.5.8'`，含 `RECEIVE_BOOT_COMPLETED`；签名证书沿用 `CN=SmartisanReaderRSS`）。
+
+## 二十四、v5.5.9 更换包名为 `com.bbbbqaq.smartisan.reader`（2026-12-19）
+
+### 24.1 需求
+
+将应用包名由原逆向保留的 `com.gao.reader` 更换为 `com.bbbbqaq.smartisan.reader`。
+
+### 24.2 修改
+
+- **`apktool_full/AndroidManifest.xml`**：`package="com.bbbbqaq.smartisan.reader"`；FileProvider `android:authorities` 同步为 `com.bbbbqaq.smartisan.reader.fileprovider`；头部 `platformBuildVersionCode="3028" platformBuildVersionName="5.5.9"`。各 Activity / Receiver / Application 的类名（`com.smartisan.reader.*`、`com.smartisan.reader.rss.*`）保持不变，仅应用包名（applicationId）变更。
+- **smali 内硬编码旧包名的 5 处同步替换**：
+  - `smali/com/smartisan/reader/fragments/AccountSettingFragment.smali` 两处 `"com.gao.reader.fileprovider"` → `"com.bbbbqaq.smartisan.reader.fileprovider"`（与新 authority 一致，否则 FileProvider 取 URI 会失败）。
+  - `smali/com/smartisan/reader/utils/u.smali` 通知渠道 ID `"com.gao.reader.notification.channel"` → `"com.bbbbqaq.smartisan.reader.notification.channel"`。
+  - `smali/com/smartisan/updater/c.smali` 中按包名判断返回引导链接的 `"com.gao.reader"` → 新包名（保持原行为分支）。
+  - `smali/com/bytedance/a/a/a.smali` 静态字段 `c="com.gao.reader"`（push 模块读取的包名）→ 新包名。
+  - 全工程（除 `original/` 与上次构建缓存 `build/`）已无 `com.gao.reader` / `com/gao/reader` 残留。
+- **版本号四处同步为 3028 / 5.5.9**：`apktool.yml`、`AndroidManifest.xml` 头部、`RssSettingsActivity` 页脚（`锤子阅读 · RSS 版 5.5.9`）、`eval/Compare.java` 全部版本标签。
+- `rss_src` 内无需改包（自定义代码位于 `com.smartisan.reader.rss`，资源 R 类为 `com.smartisan.reader.R`；`getIdentifier(..., getPackageName())` 与 `getPackageName()` 均动态取新包名）。
+
+### 24.3 验证
+
+- **构建产物**：`build/rss_signed_v559.apk` = `../锤子阅读-RSS版.apk`（19,286,237 字节，sha1 `6f294bd6bb69ddbdb3d7a9130b1749e804326855`）；`aapt dump badging`：`package: name='com.bbbbqaq.smartisan.reader' versionCode='3028' versionName='5.5.9'`，launchable-activity `com.smartisan.reader.activities.MainActivity_`；`xmltree` 确认 `package` 与 provider `authorities="com.bbbbqaq.smartisan.reader.fileprovider"`；签名证书不变（`CN=SmartisanReaderRSS`）。
+- **Unit50**：`RESULT pass=441 fail=0`（源码仅页脚文案变更，无回归）。
+- **Compare 重跑**：前 74 行指标与 v5.5.8 完全一致（仅版本标签变为 v5.5.9），已合并回 `eval/report.md`。
+- **模拟器（emulator-5554，1080×2160，Android 11 / API 30）**：
+  - `adb install -r` 成功（新包与旧 `com.gao.reader` 并存），`dumpsys package com.bbbbqaq.smartisan.reader`：`userId=10132`、`versionCode=3028 versionName=5.5.9`、`ContentProvider Authorities: [com.bbbbqaq.smartisan.reader.fileprovider]`、`Receiver Resolver Table` 中 `RssBootReceiver` 绑定到新包名的 `BOOT_COMPLETED / MY_PACKAGE_REPLACED / QUICKBOOT_POWERON`；`cmd package resolve-activity` 返回 `com.bbbbqaq.smartisan.reader/com.smartisan.reader.activities.MainActivity_`。
+  - **数据迁移**（模拟器 root 手动迁移，非应用内逻辑）：将 `/data/data/com.gao.reader` 的 `databases/rss_reader.db`（4 订阅 / 62 篇 / 58 已读）与 `shared_prefs/rss_prefs.xml` 复制到 `/data/data/com.bbbbqaq.smartisan.reader/` 并 `chown u0_a132`，启动后首页正常显示 `全部 (4) / 未分类 (2) / Tech (2)` 与 4 个未读点。
+  - **功能冒烟**：打开文章页正常（标题、正文、蓝色 AI 翻译图标、右上「…」按钮均渲染，`getIdentifier(..., getPackageName())` 在新包名下有效）；设置页滚动到底部显示「存储管理：图片缓存 0 B / 清理已读文章 59 篇」（含刚读一篇）、「后台刷新：关闭」、页脚「锤子阅读 · RSS 版 5.5.9」；首页「未读」开关可切换，DB 未读 4 篇一致。
+  - 测试后恢复文章 id=60 为未读（DB 回到 62 篇 / 58 已读），并重启应用确认首页正常。
+
+### 24.4 注意事项
+
+- 更换包名后为新的应用身份：真机上需重新安装，原 `com.gao.reader` 的数据目录（订阅、已读状态、偏好设置）无法被新包直接读取，需先卸载或用 OPML 导出/导入迁移；模拟器上已通过 root 复制数据库与偏好完成迁移验证。
+- 旧的 `com.gao.reader` 应用仍保留在模拟器中，未卸载。
+
+## 二十五、v5.6.0 设置页底部新增「关于」模块（2026-12-19）
+
+### 25.1 需求
+
+设置界面最下方新增「关于」模块，展示产品图标、产品名与 slogan「优雅阅读永不过时」。
+
+### 25.2 修改
+
+- **`rss_src/com/smartisan/reader/rss/RssSettingsActivity.java`**：
+  - 在「后台刷新」说明文字之后、页脚之前新增 `sectionHeader("关于", …)`（沿用蓝色竖条 + 加粗标题）与一张标准白色圆角卡片（`card(cardPad)`，夜间随 `RssColors.cardBg` 变深色）。
+  - 卡片内容为垂直居中布局（`aboutBox`，`Gravity.CENTER_HORIZONTAL`，内边距 16/18dp）：
+    - 产品图标：`ImageView` 64dp×64dp，`roundedLauncherIcon(sizePx, dp(14))` 用 `R.mipmap.ic_reader_launcher` 解码 → 按尺寸缩放 → `BitmapShader` + `Canvas.drawRoundRect` 生成 14dp 圆角图标（全 API 兼容，不依赖 API 21 Outline），绘制后回收临时 Bitmap；`contentDescription="锤子阅读图标"`。
+    - 产品名「锤子阅读」：17sp、`RssColors.title`、伪加粗，图标下 12dp。
+    - slogan「优雅阅读永不过时」：13sp、`RssColors.meta`，产品名下 6dp。
+  - 页脚文案更新为「锤子阅读 · RSS 版 5.6.0」。
+- **版本号四处同步为 3029 / 5.6.0**：`apktool_full/apktool.yml`、`AndroidManifest.xml` 头部、`RssSettingsActivity` 页脚、`eval/Compare.java` 全部版本标签。
+
+### 25.3 验证
+
+- **Unit50**：`RESULT pass=441 fail=0`（纯 UI 改动，无回归）。
+- **Compare 重跑**：前 74 行指标与 v5.5.9 除版本标签外零差异，已合并回 `eval/report.md`。
+- **模拟器（emulator-5554，1080×2160，Android 11 / API 30）**：
+  - 同包名覆盖安装 `adb install -r` 成功（数据库未丢：设置页仍显示「清理已读文章 58 篇」，4 订阅 / 62 篇保持原样）；`dumpsys package`：`versionCode=3029 versionName=5.6.0`。
+  - 浅色模式滚到设置页底部：UI dump 显示 `关于 [85,1240][163,1294]`、`锤子阅读 [448,1619][632,1682]`、`优雅阅读永不过时 [400,1699][680,1747]`、页脚 `锤子阅读 · RSS 版 5.6.0 [0,1841][1080,2028]`；截图确认 64dp 圆角启动图标（爱因斯坦书封）居中显示，图标 → 产品名 → slogan 层次清晰，卡片圆角与页面其他卡片一致。
+  - 深色模式（主题切「深色」）：卡片背景变 `#232323`、产品名白色、slogan 灰色，白色圆角图标在深色卡片上清晰可见；验证后切回「跟随系统」，偏好 `theme_mode=system`。
+- **构建产物**：`build/rss_signed_v560.apk` = `../锤子阅读-RSS版.apk`（19,286,237 字节，sha1 `b7766b5299f65cbdc92681376919d8587b9c66cd`，`package='com.bbbbqaq.smartisan.reader' versionCode='3029' versionName='5.6.0'`，签名证书 `CN=SmartisanReaderRSS` 不变）。
+
+## 二十六、v5.6.1 去掉设置页页脚、关于卡片产品名改为含版本号（2026-12-19）
+
+### 26.1 需求
+
+去掉设置界面最底部的页脚文案「锤子阅读 · RSS 版 5.6.0」，并把关于卡片图标下的产品名改成这段被去掉的文案。
+
+### 26.2 修改
+
+- **`rss_src/com/smartisan/reader/rss/RssSettingsActivity.java`**：
+  - 删除页脚 `footer` TextView 及其 `content.addView(footer, …)` 代码块。
+  - `aboutName` 文案由「锤子阅读」改为「锤子阅读 · RSS 版 5.6.1」（仍为 17sp 加粗、`RssColors.title`、居中）。
+  - 关于卡片成为页面最后一个视图，`cardLp(padH, 0)` 增加 `bottomMargin = dp(24)` 保留原页脚留下的底部留白。
+- **版本号三处源码/配置同步为 3030 / 5.6.1**：`apktool_full/apktool.yml`、`AndroidManifest.xml` 头部；版本文案在关于卡片产品名一处体现；`eval/Compare.java` 全部版本标签 5.6.0 → 5.6.1。
+
+### 26.3 验证
+
+- **Unit50**：`RESULT pass=441 fail=0`；Compare 重跑前 74 行除版本标签外零差异，已合并回 `eval/report.md`。
+- **模拟器（emulator-5554，1080×2160，Android 11）**：
+  - 覆盖安装 `versionCode=3030 / versionName=5.6.1` 成功，数据保持（设置页仍显示 图片缓存 0 B / 清理已读文章 58 篇）。
+  - 滚至设置页底部 UI dump 仅有 `关于 [85,1361][163,1415]`、`锤子阅读 · RSS 版 5.6.1 [305,1740][775,1803]`、`优雅阅读永不过时 [400,1820][680,1868]`，原页脚「锤子阅读 · RSS 版 5.6.0」已不存在；截图确认图标、产品名（含版本）、slogan 居中排布，卡片底部留白正常。
+- **构建产物**：`build/rss_signed_v561.apk` = `../锤子阅读-RSS版.apk`（19,286,237 字节，sha1 `aa12f8768bb124f814e3202ff00fee8a57791267`，`package='com.bbbbqaq.smartisan.reader' versionCode='3030' versionName='5.6.1'`，签名证书 `CN=SmartisanReaderRSS` 不变）。
+
+## 二十七、v5.6.2 首页无订阅空态按钮改用界面统一的强调色扁平按钮（2026-12-19）
+
+### 27.1 需求
+
+没有任何订阅时，首页空态的「添加订阅」按钮沿用旧版 Smartisan `ShadowButton + SmallButton.Standard`（灰色描边小药丸 + 旧阴影），与 RSS UI 的扁平、强调色风格不统一，需要调整。
+
+### 27.2 修改
+
+- **`rss_src/com/smartisan/reader/rss/RssFragment.java`**：
+  - 新增 `styleStateActionButton()`，在 `onCreateView` 里 `setStateView(stateView)` 之后调用，取 `stateView.findViewById(R.id.refresh_btn)`。
+  - 若是 `smartisan.widget.ShadowButton`：先 `setShadowEnabled(false)`（关闭 `ShadowDrawableHelper` 对自定义背景的旧阴影 9-patch 包装）与 `setShadowEnable(false)`（关闭文字阴影），再替换背景。
+  - 新背景 `StateListDrawable`：常态 `RssColors.accent(ctx)`（浅色 `#4c75da` / 深色 `#5b86e5`），按下/聚焦态 `#3c63c4`（浅）/ `#4a72ce`（深），圆角 4dp — 与文章页失败重试按钮 `RssArticleActivity.buildButtonBg()` 完全一致。
+  - 文字：白色 `RssColors.onAccent`、15sp、取消粗体、`setShadowLayer(0)`、`setAllCaps(false)`；内边距 20dp/10dp、最小高度 40dp、居中。按钮 id 不变，StateView 的文本更新与点击监听（`f7290d`）继续生效。
+  - 同一按钮同时覆盖首页所有 StateView 空态：无订阅「添加订阅」、搜索无结果/加载失败「刷新」、只看未读清空「查看全部」。
+- **版本 3031 / 5.6.2 同步**：`apktool.yml`、`AndroidManifest.xml` 头部、`RssSettingsActivity` 关于卡片产品名「锤子阅读 · RSS 版 5.6.2」、`eval/Compare.java` 全部版本标签。
+
+### 27.3 验证
+
+- **Unit50**：`RESULT pass=441 fail=0`；Compare 重跑前 74 行除版本标签外零差异，已合并回 `eval/report.md`。
+- **模拟器（emulator-5554，1080×2160，Android 11）**：
+  - 备份并清空 `feeds`/`articles` 后重启：空态按钮变为强调色填充、4dp 圆角、白字 15sp「添加订阅」；原始 UI dump 中 `refresh_btn` 为 `class=android.widget.Button clickable=true bounds=[391,1229][688,1361]`。
+  - 点击 (540,1295) 成功弹出「添加订阅」对话框（标题、输入框提示「输入 RSS / Atom 链接，或网站地址自动发现」、「搜索订阅源 / 取消 / 确定」），说明去阴影与背景替换未影响点击与 StateView 监听。
+  - 切深色模式（`theme_mode=dark`）：按钮变为深色强调 `#5b86e5`、白字清晰可读；验证后切回「跟随系统」（`theme_mode=system`）。
+  - 恢复测试前数据库备份（4 订阅 / 62 篇 / 58 已读），重启后首页 `全部 (4) / 未分类 (2) / Tech (2)` 正常。
+- **构建产物**：`build/rss_signed_v562.apk` = `../锤子阅读-RSS版.apk`（19,286,237 字节，sha1 `ccc1cce5b29ac2dfa45f372ec299dba5bd72b1fd`，`package='com.bbbbqaq.smartisan.reader' versionCode='3031' versionName='5.6.2'`，证书 `CN=SmartisanReaderRSS` 不变）。
+
+## 二十八、v5.6.3 添加订阅弹窗输入框提示文案完整显示（2026-12-19）
+
+### 28.1 需求
+
+「添加订阅」弹窗单行输入框的 hint「输入 RSS / Atom 链接，或网站地址自动发现」超出输入框宽度，末尾「动发现」被截断，需要优化使文字完整显示。
+
+### 28.2 修改
+
+- **`rss_src/com/smartisan/reader/rss/RssDialogs.java`（`showAddFeedDialog`）**：
+  - 输入框 hint 缩短为「输入 RSS / Atom 链接或网站地址」（约 223dp，小于 15sp 下单行可用宽约 264dp），在输入框内完整显示。
+  - 输入框下方新增常驻提示行 `urlTip`（12.5sp、`RssColors.meta`，内边距 2/7/2/0dp）：「粘贴网站地址会自动发现订阅源」，保留原 hint 被去掉的「自动发现」说明。
+  - `applyMode` 中：链接模式 hint 为新文案并显示 `urlTip`；搜索模式 hint 为「输入关键词搜索订阅源」并隐藏 `urlTip`（搜索模式自身已有 `searchStatus` 状态行）。切回链接模式时 `urlTip` 恢复显示。
+- **版本 3032 / 5.6.3 同步四处**：`apktool.yml`、`AndroidManifest.xml` 头部、`RssSettingsActivity` 关于卡片产品名「锤子阅读 · RSS 版 5.6.3」、`eval/Compare.java` 全部版本标签。
+
+### 28.3 验证
+
+- **Unit50**：`RESULT pass=441 fail=0`；Compare 重跑前 74 行除版本标签外零差异，已合并回 `eval/report.md`。
+- **模拟器（emulator-5554，1080×2160，Android 11）**：
+  - 订阅管理 → 右上「+」打开添加订阅弹窗：UI dump 显示 `输入 RSS / Atom 链接或网站地址 [132,605][948,721]` 与 `粘贴网站地址会自动发现订阅源 [132,721][948,787]`；截图确认两行文字均完整显示，无截断、无多余空白，按钮行「搜索订阅源 / 取消 / 确定」排布正常。
+  - 点「搜索订阅源」切换搜索模式：hint 变为 `输入关键词搜索订阅源 [132,542][948,658]`，`urlTip` 隐藏，状态行显示 `输入关键词后点「搜索」查找订阅源`，按钮变为「输入链接 / 取消 / 搜索」。
+  - 点「输入链接」切回：hint 与 `urlTip` 恢复显示，与初始一致。
+  - 深色模式（`theme_mode=dark`）：弹窗卡片 `#242424`、hint 与 `urlTip` 灰色文字完整可读；验证后切回「跟随系统」（`theme_mode=system`）。
+  - 首页与数据保持原状：`全部 (4) / 未分类 (2) / Tech (2)`，4 订阅 / 62 篇 / 58 已读。
+- **构建产物**：`build/rss_signed_v563.apk` = `../锤子阅读-RSS版.apk`（19,286,237 字节，sha1 `b086992c0eeac2d79dfbad5e00a9ca55bdb753ff`，`package='com.bbbbqaq.smartisan.reader' versionCode='3032' versionName='5.6.3'`，证书 `CN=SmartisanReaderRSS` 不变）。
