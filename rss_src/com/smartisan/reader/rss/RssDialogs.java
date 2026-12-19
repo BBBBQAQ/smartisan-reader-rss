@@ -407,10 +407,10 @@ public class RssDialogs {
         if (activity == null || it == null || activity.isFinishing()) return;
         final String[] items = new String[]{
                 it.read ? "标记为未读" : "标记为已读",
+                "字号",
                 "复制文章链接",
                 "用浏览器打开原文",
-                "分享",
-                "字号"
+                "分享"
         };
         RssDialog.showMenu(activity, it.title == null ? "文章" : it.title, items, -1, new RssDialog.OnMenu() {
             @Override
@@ -422,16 +422,7 @@ public class RssDialogs {
                         if (onChanged != null) onChanged.run();
                         break;
                     case 1:
-                        copyLink(activity, it.link);
-                        break;
-                    case 2:
-                        openBrowser(activity, it.link);
-                        break;
-                    case 3:
-                        shareText(activity, it.title, it.link);
-                        break;
-                    case 4:
-                        // v5.5.8: quick article font size without leaving the article page
+                        // v5.6.5: quick article font size without leaving the article page (moved to 2nd slot)
                         final int cur = RssPrefs.fontIndex(RssPrefs.articleFontClass(activity));
                         RssDialog.showMenuChecked(activity, "文章字号", RssPrefs.FONT_LABELS, cur,
                                 new RssDialog.OnMenu() {
@@ -446,6 +437,15 @@ public class RssDialogs {
                                         }
                                     }
                                 });
+                        break;
+                    case 2:
+                        copyLink(activity, it.link);
+                        break;
+                    case 3:
+                        openBrowser(activity, it.link);
+                        break;
+                    case 4:
+                        shareText(activity, it.title, it.link);
                         break;
                 }
             }

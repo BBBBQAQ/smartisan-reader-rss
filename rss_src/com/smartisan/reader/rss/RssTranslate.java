@@ -31,18 +31,32 @@ public final class RssTranslate {
         public String html = "";
         /** Plain text of each translatable block, in document order. */
         public final List<String> paragraphs = new ArrayList<String>();
+        /** v5.6.7: index of the article title when it was prepended (0), or -1 when absent. */
+        public int titleIndex = -1;
     }
 
     private RssTranslate() {
     }
 
-    /**
-     * Stamps translatable blocks with {@code data-tr="i"} and collects their plain text.
-     * Captions, code, tables, images and nested list items are skipped; a list or quote is
-     * translated as one block so its translation appears right below the whole block.
-     */
+    /** Prepares the body blocks only (no article title). */
     public static Prepared prepare(String html) {
+        return prepare(html, null);
+    }
+
+    /**
+     * v5.6.7: prepares the article including its title. When the title has meaningful text it
+     * becomes paragraph 0 and the title heading in the page is stamped with {@code data-tr="0"};
+     * body blocks are numbered from 1 so their translations still land right below them.
+     */
+    public static Prepared prepare(String html, String title) {
         Prepared p = new Prepared();
+        int next = 0;
+        String t = cleanText(title);
+        if (t.length() > 0 && hasMeaningfulText(t)) {
+            p.titleIndex = 0;
+            p.paragraphs.add(t);
+            next = 1;
+        }
         if (html == null) {
             p.html = "";
             return p;
@@ -54,7 +68,7 @@ public final class RssTranslate {
         Document doc;
         try {
             doc = Jsoup.parseBodyFragment(html);
-        } catch (Throwable t) {
+        } catch (Throwable t2) {
             p.html = html;
             return p;
         }
@@ -64,7 +78,7 @@ public final class RssTranslate {
             return p;
         }
         Elements blocks = body.select("p,h2,h3,h4,h5,h6,blockquote,ul,ol");
-        int idx = 0;
+        int idx = next;
         for (Element el : blocks) {
             if (!isTranslatable(el)) continue;
             String text = cleanText(el.text());

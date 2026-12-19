@@ -880,8 +880,9 @@ public class RssSettingsActivity extends BaseActivity {
         LinearLayout.LayoutParams lpIcon = new LinearLayout.LayoutParams(iconSize, iconSize);
         aboutBox.addView(aboutIcon, lpIcon);
 
+        // ---- v5.6.4: 产品名 / 版本号独立成行 / slogan / 仓库地址 ----
         TextView aboutName = new TextView(this);
-        aboutName.setText("锤子阅读 · RSS 版 5.6.3");
+        aboutName.setText("锤子阅读 · RSS 版");
         aboutName.setTextSize(17f);
         aboutName.setTextColor(RssColors.title(this));
         aboutName.getPaint().setFakeBoldText(true);
@@ -891,6 +892,16 @@ public class RssSettingsActivity extends BaseActivity {
         lpName.topMargin = dp(12);
         aboutBox.addView(aboutName, lpName);
 
+        TextView aboutVersion = new TextView(this);
+        aboutVersion.setText("版本 5.6.11");
+        aboutVersion.setTextSize(12.5f);
+        aboutVersion.setTextColor(RssColors.meta(this));
+        aboutVersion.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams lpVersion = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpVersion.topMargin = dp(4);
+        aboutBox.addView(aboutVersion, lpVersion);
+
         TextView aboutSlogan = new TextView(this);
         aboutSlogan.setText("优雅阅读永不过时");
         aboutSlogan.setTextSize(13f);
@@ -898,8 +909,30 @@ public class RssSettingsActivity extends BaseActivity {
         aboutSlogan.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams lpSlogan = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lpSlogan.topMargin = dp(6);
+        lpSlogan.topMargin = dp(8);
         aboutBox.addView(aboutSlogan, lpSlogan);
+
+        TextView aboutRepo = new TextView(this);
+        aboutRepo.setText("github.com/BBBBQAQ/smartisan-reader-rss");
+        aboutRepo.setTextSize(12f);
+        aboutRepo.setTextColor(RssColors.accent(this));
+        aboutRepo.setGravity(Gravity.CENTER);
+        aboutRepo.setPadding(dp(4), dp(4), dp(4), dp(4));
+        aboutRepo.setContentDescription("打开项目仓库");
+        aboutRepo.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW,
+                            Uri.parse("https://github.com/BBBBQAQ/smartisan-reader-rss")));
+                } catch (Exception ignored) {
+                }
+            }
+        });
+        LinearLayout.LayoutParams lpRepo = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpRepo.topMargin = dp(4);
+        aboutBox.addView(aboutRepo, lpRepo);
 
         aboutCard.addView(aboutBox, matchWrap(0));
         LinearLayout.LayoutParams lpAboutCard = cardLp(padH, 0);
@@ -1815,6 +1848,22 @@ public class RssSettingsActivity extends BaseActivity {
                 p.body2.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, body * factor);
             }
         }
+
+        // v5.6.8: mirror the reader's tracking for the bundled Source Han fonts so switching
+        // 跟随系统 <-> 思源黑体 / 思源宋体 visibly updates the preview (system = no extra
+        // tracking; Source Han = 0.02em headings / 0.04em body copy, see RssLayout.css).
+        applyPreviewSpacing(p.title, family, 0.02f);
+        applyPreviewSpacing(p.author, family, 0.04f);
+        applyPreviewSpacing(p.lead, family, 0.04f);
+        applyPreviewSpacing(p.body1, family, 0.04f);
+        applyPreviewSpacing(p.body2, family, 0.04f);
+    }
+
+    /** v5.6.8: extra letter spacing for bundled Source Han fonts, 0 for 跟随系统. */
+    private static void applyPreviewSpacing(TextView tv, String family, float em) {
+        if (android.os.Build.VERSION.SDK_INT < 21) return;
+        boolean bundled = RssPrefs.FONT_FAMILY_SANS.equals(family) || RssPrefs.FONT_FAMILY_SERIF.equals(family);
+        tv.setLetterSpacing(bundled ? em : 0f);
     }
 
     /** Applies the bundled (or system) typeface for family + weight to a preview TextView. */
@@ -1829,14 +1878,25 @@ public class RssSettingsActivity extends BaseActivity {
     }
 
     private static android.graphics.Typeface typefaceFor(String family, String weight) {
-        int style;
-        if ("bold".equals(weight)) style = android.graphics.Typeface.BOLD;
-        else if ("medium".equals(weight)) style = android.graphics.Typeface.BOLD;
-        else style = android.graphics.Typeface.NORMAL;
+        int weightNum;
+        if ("bold".equals(weight)) weightNum = 700;
+        else if ("medium".equals(weight)) weightNum = 500;
+        else if ("light".equals(weight)) weightNum = 300;
+        else weightNum = 400;
         String fam;
         if (RssPrefs.FONT_FAMILY_SERIF.equals(family)) fam = "serif";
         else if (RssPrefs.FONT_FAMILY_SANS.equals(family)) fam = "sans-serif";
         else fam = null;
+        // v5.6.8: on API 28+ map the four weight levels onto the system font weight axis
+        // (300/400/500/700) so 跟随系统 responds to 字重 changes instead of collapsing into
+        // just NORMAL / BOLD.
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            android.graphics.Typeface base = fam == null
+                    ? android.graphics.Typeface.DEFAULT
+                    : android.graphics.Typeface.create(fam, android.graphics.Typeface.NORMAL);
+            return android.graphics.Typeface.create(base, weightNum, false);
+        }
+        int style = weightNum >= 600 ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL;
         if (fam == null) return android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, style);
         return android.graphics.Typeface.create(fam, style);
     }

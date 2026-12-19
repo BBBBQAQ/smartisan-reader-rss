@@ -1,19 +1,19 @@
-# v4.7 → v5.6.3 重排版验收报告（规则引擎，统一排版风格）
+# v4.7 → v5.6.11 重排版验收报告（规则引擎，统一排版风格）
 
-同一份冻结 RSS 原文（eval/corpus）分别跑 v4.7 基线代码与 v5.6.3 当前代码（仅规则方案）。
+同一份冻结 RSS 原文（eval/corpus）分别跑 v4.7 基线代码与 v5.6.11 当前代码（仅规则方案）。
 
 ## 一、汇总对比
 
 | 源 | 版本 | 空正文/危险残留 | 文本保留(默认/规则) | 图片 原文→默认/规则 | 噪音 原文→清理后 | 方案类型 |
 |---|---|---|---|---|---|---|
 | gcores | v4.7 | — | 96% / 96% | 132 → 132/107 | 1 → 0 | 规则
-| gcores | **v5.6.3** | 0 / 0 | 96% / 96% | 132 → 132/132 | 1 → 0 | 规则 + article
+| gcores | **v5.6.11** | 0 / 0 | 96% / 96% | 132 → 132/132 | 1 → 0 | 规则 + article
 | sspai | v4.7 | — | 90% / 90% | 0 → 0/0 | 11 → 1 | 规则
-| sspai | **v5.6.3** | 0 / 0 | 77% / 77% | 0 → 0/0 | 11 → 0 | 规则 + news
+| sspai | **v5.6.11** | 0 / 0 | 77% / 77% | 0 → 0/0 | 11 → 0 | 规则 + news
 | engadget | v4.7 | — | 100% / 100% | 20 → 19/0 | 0 → 0 | 规则
-| engadget | **v5.6.3** | 0 / 0 | 100% / 100% | 20 → 19/19 | 0 → 0 | 规则 + news
+| engadget | **v5.6.11** | 0 / 0 | 100% / 100% | 20 → 19/19 | 0 → 0 | 规则 + news
 | sspai_full | v4.7 | — | 94% | 13 → 13/13 | 4 → 0 | 规则
-| sspai_full | **v5.6.3** | 0 | 94% / 94% | 13 → 13/13 | 4 → 0 | 规则 + article
+| sspai_full | **v5.6.11** | 0 | 94% / 94% | 13 → 13/13 | 4 → 0 | 规则 + article
 
 
 > sspai 有 2 条为纯平台导语摘要（整条 description 即 Matrix 平台固定导语，RSS 未提供正文）；裁掉导语句并保留剩余摘要文本（不白屏、无导语噪音）。剔除这 2 条后文本保留率：默认 89% / 规则 89%。空正文=0。
@@ -32,7 +32,7 @@
 
 ## 四、验收对照
 
-| 指标 | 目标 | v5.6.3 实测 | 结论 |
+| 指标 | 目标 | v5.6.11 实测 | 结论 |
 |---|---|---|---|
 | gcores 图片保全 | 132/132 | 132 | ✅ |
 | sspai_full 图片保全 | 13/13 | 13 | ✅ |
@@ -64,14 +64,14 @@
 - 图注净增（清理后 − 原文）：0
 
 ### sspai_full（extractArticle 全文 + 单篇 apply）
-- 原文 plain=4569 → v5.6.3 默认 4299 / 规则 4299（v4.7 默认 4298 / 规则 4298）
+- 原文 plain=4569 → v5.6.11 默认 4299 / 规则 4299（v4.7 默认 4298 / 规则 4298）
 - 图片 13 → 默认 13 / 规则 13；图注 0 → 0
 - 开头残留分隔线：否；表格横滚容器：无；代码块横滚容器：无
 - 内容类型识别：article（普通文章）
 
 ## 六、原始数据
 
-- `v50/<feed>.jsonl`：v5.6.3 逐条结果（与 baseline 同结构，便于逐篇 diff）
+- `v50/<feed>.jsonl`：v5.6.11 逐条结果（与 baseline 同结构，便于逐篇 diff）
 ## 七、v5.3 变更与回归（统一订阅源排版风格）
 
 ### 改了什么
@@ -710,3 +710,110 @@
   - 深色模式（`theme_mode=dark`）：弹窗卡片 `#242424`、hint 与 `urlTip` 灰色文字完整可读；验证后切回「跟随系统」（`theme_mode=system`）。
   - 首页与数据保持原状：`全部 (4) / 未分类 (2) / Tech (2)`，4 订阅 / 62 篇 / 58 已读。
 - **构建产物**：`build/rss_signed_v563.apk` = `../锤子阅读-RSS版.apk`（19,286,237 字节，sha1 `b086992c0eeac2d79dfbad5e00a9ca55bdb753ff`，`package='com.bbbbqaq.smartisan.reader' versionCode='3032' versionName='5.6.3'`，证书 `CN=SmartisanReaderRSS` 不变）。
+
+## 二十九、v5.6.4 设置页「关于」版本号独立成行并新增仓库地址（2026-12-19）
+
+- 需求：设置界面「关于」卡片中版本号从产品名里拆出独立成行，产品名下方增加仓库地址。
+- 改动：`RssSettingsActivity` 关于卡片 `aboutBox` 由 3 行改为 5 行——图标（64dp）→ 产品名 `锤子阅读 · RSS 版`（17sp 粗体 `title`）→ 版本号 `版本 5.6.4`（12.5sp `meta`，topMargin 4dp）→ slogan `优雅阅读永不过时`（13sp `meta`，topMargin 8dp）→ 仓库地址 `github.com/BBBBQAQ/smartisan-reader-rss`（12sp `accent` 强调色，点击 `ACTION_VIEW` 打开 `https://github.com/BBBBQAQ/smartisan-reader-rss`，contentDescription「打开项目仓库」）。
+- 版本号同步：`apktool.yml` 3033 / 5.6.4、`AndroidManifest.xml` 头 3033 / 5.6.4、`RssSettingsActivity` 关于卡片文本 `版本 5.6.4`、`eval/Compare.java` 全部版本标签替换为 5.6.4。
+- 模拟器验证（emulator-5554，1080×2160）：
+  - 浅色模式滚动到底部，UI dump 五行完整：`锤子阅读 · RSS 版 [361,1600][718,1663]`、`版本 5.6.4 [464,1674][615,1721]`、`优雅阅读永不过时 [400,1743][680,1791]`、`github.com/BBBBQAQ/smartisan-reader-rss [202,1802][877,1868]`，产品名与版本号各占一行，仓库地址单行完整显示无截断。
+  - 点击仓库地址（540,1835）→ 系统浏览器 `org.chromium.webview_shell/.WebViewBrowserActivity` 前台打开。
+  - 深色模式（`cmd uimode night yes`）：卡片 `#242424`，产品名浅色粗体、版本号/slogan 灰色可读、仓库地址强调蓝可读；验证后恢复浅色与 `theme_mode=system`。
+  - 数据保持原状：4 订阅 / 62 篇 / 58 已读。
+- 回归：Unit50 编译运行 **RESULT pass=441 fail=0**；Compare 重跑前 74 行与原报告替换版本号后完全一致，历史验收节保留。
+- 构建产物：`build/rss_signed_v564.apk` = `../锤子阅读-RSS版.apk`（19,286,237 字节，sha1 `d304bbee1d708a4fdc9f58242a37f4d10b577829`，`package='com.bbbbqaq.smartisan.reader' versionCode='3033' versionName='5.6.4'`，证书 `CN=SmartisanReaderRSS` 不变）。
+
+## 三十、v5.6.5 文章页「更多」菜单中「字号」移至第二项（2026-12-19）
+
+- 需求：文章页右上「更多」菜单把「字号」从末尾（第 5 项）挪到第二位。
+- 改动：`RssDialogs.showArticleMenu` 菜单数组与 `switch` 分支同步重排——
+  `0 标记为未读/已读`、`1 字号`（`showMenuChecked("文章字号", FONT_LABELS, cur)` → `setArticleFontClass` + Toast + `applyFontSizeNow`）、`2 复制文章链接`、`3 用浏览器打开原文`、`4 分享`。
+- 模拟器验证（emulator-5554，1080×2160）：
+  - 首页点首篇文章进入文章页 → 点右上「更多」，UI dump 菜单顺序为 `标记为未读 [110,732][970,873]`、`字号 [110,874][970,1015]`、`复制文章链接 [110,1016][970,1157]`、`用浏览器打开原文 [110,1158][970,1299]`、`分享 [110,1300][970,1441]`，字号位于第二项。
+  - 点「字号」弹出「文章字号」单选（特小/小/标准/大/✓ 特大），选「大」→ pref `article_font_class=screen-xl` 并原地重排；再选「特大」→ `screen-xxl`，功能正常。
+  - 测后还原：删除测试产生的 `article_font_class` 键、把点开的测试文章改回未读，数据回到 4 订阅 / 62 篇 / 58 已读；`theme_mode=system`。
+- 回归：Unit50 **RESULT pass=441 fail=0**；Compare 前 74 行与原报告仅版本号差异，已合并（report.md 725 行）。
+- 构建产物：`build/rss_signed_v565.apk` = `../锤子阅读-RSS版.apk`（19,286,237 字节，sha1 `ce4a27549c91084aeaf16586e1b872fa885f1099`，`package='com.bbbbqaq.smartisan.reader' versionCode='3034' versionName='5.6.5'`，证书 `CN=SmartisanReaderRSS` 不变））。
+
+## 三十一、v5.6.6 思源字体中文字距加宽（2026-12-19）
+
+- 需求：思源黑体 / 思源宋体下单字宽度恰为 1em，中文正文读起来字距偏窄，需要优化。
+- 改动：`RssLayout.css` 在写入思源 `font-family` 规则处（`ff.length() > 0`，仅思源黑体/宋体生效，跟随系统不受影响）追加字距规则：
+  - 正文与块级：`.content, p, div, li, blockquote, figcaption{letter-spacing:0.04em;}`（16px 基准约 +0.64px/字）
+  - 标题：`h1, h2, h3{letter-spacing:0.02em;}`（覆盖基础样式的 0.1–0.2px）
+  - 英文为主文章仍命中原有 latin 规则（`p{letter-spacing:0.1px;word-spacing:0.6px}`），中文文章使用 0.04em；列表页不受影响。
+- 模拟器验证（emulator-5554）：`article_font_family=serif`（思源宋体）与 `sans`（思源黑体）分别打开中文文章《本周看什么 | 最近值得一看的 9 部作品》，标题与正文均呈思源字形，中文字间距较之前舒展且未出现松散；两种字形显示正常。测后删除 `article_font_family` 键恢复「跟随系统」，测试点开的文章改回未读，数据 4 订阅 / 62 篇 / 58 已读。
+- 回归：Unit50 **RESULT pass=441 fail=0**；Compare 前 74 行与原报告仅版本号差异，已合并（report.md 737 行）。
+- 构建产物：`build/rss_signed_v566.apk` = `../锤子阅读-RSS版.apk`（19,286,237 字节，sha1 `aa0b03829b0f8bc86b6db820b149b3ae8fd97da6`，`package='com.bbbbqaq.smartisan.reader' versionCode='3035' versionName='5.6.6'`，证书 `CN=SmartisanReaderRSS` 不变）。
+
+## 三十二、v5.6.7 AI 翻译覆盖标题、去掉「AI 译文」标注（2026-12-19）
+
+- 需求：AI 翻译未覆盖文章标题；译文块内不再标注「AI 译文」。
+- 改动：
+  - `RssTranslate.prepare(html, title)` 新重载：标题有有效文字时作为第 0 段加入待翻译列表（`Prepared.titleIndex=0`），正文块索引从 1 起；原 `prepare(html)` 保持仅正文（标题为空/无意义时亦退回原编号）。
+  - `RssArticleActivity`：加载与 `reload()` 均调用 `prepare(rawHtml, it.title)`，`buildHtml(..., titleTrIndex)` 给标题 `<h1 class="rss-title">` 打上 `data-tr="0"`；新增 `trTitleIndex` 字段与 `translationStampsReady()`（仅标题可译时也不会触发重复刷新）；译文块由现有 JS 注入到标题正下方、作者行上方。缓存签名含段落列表，标题加入后旧段落缓存自动失效重建。
+  - `RssLayout.css` 删除 `.rss-tr:before{content:"AI 译文"…}` 规则（`RssArticleActivity` 深色样式中的 `.rss-tr:before` 同步移除），译文块仅保留左侧强调细线 + 淡色底作为区分。
+- 模拟器验证（emulator-5554，mock AI 8770）：打开《本周看什么 | 最近值得一看的 9 部作品》（`ai_tr_mode=always`）→ 标题下方出现译文块 `【译】本周看什么 | 最近值得一看的 9 部作品`，正文块译文正常出现在各自段落下方；截图确认所有译文块均不再显示「AI 译文」小标题。
+- 测后：停止 mock 服务；测试文章改回未读，数据 4 订阅 / 62 篇 / 58 已读。
+- 回归：Unit50 新增 11 项标题翻译/无标签断言，**RESULT pass=452 fail=0**；Compare 前 74 行与原报告仅版本号差异，已合并（report.md 748 行）。
+- 构建产物：`build/rss_signed_v567.apk` = `../锤子阅读-RSS版.apk`（19,286,237 字节，sha1 `99c5e140f7442a005877f34ffd2982b34070d989`，`package='com.bbbbqaq.smartisan.reader' versionCode='3036' versionName='5.6.7'`，证书 `CN=SmartisanReaderRSS` 不变）。
+
+## 三十三、v5.6.8 「跟随系统」字体预览实时联动修复（2026-12-19）
+
+- 需求：「文章字体」选「跟随系统」时，改动字重等设置预览框没有实时变化。
+- 原因：
+  1. `RssSettingsActivity.typefaceFor` 把四档字重压成两档——细体/标准均为 NORMAL、中等/粗体均为 BOLD，跟随系统下点「细体」「中等」预览框无任何变化（中等仅与粗体相同）。
+  2. v5.6.6 给思源字体加的 tracking（标题 0.02em / 正文 0.04em）只存在于文章页 CSS，设置页预览框未镜像；系统 Noto Sans CJK 与思源黑体同源，切换「跟随系统 ↔ 思源黑体」时预览框几乎看不出差别。
+- 改动（`RssSettingsActivity`）：
+  - `typefaceFor`：API 28+ 改用 `Typeface.create(base, weightNum, false)`，把 细体/标准/中等/粗体 映射为 300/400/500/700 系统字重轴；低版本仍为 NORMAL/BOLD 回退。
+  - 新增 `applyPreviewSpacing(tv, family, em)`：思源黑体/思源宋体时标题 0.02em、作者/导语/正文 0.04em（与 `RssLayout.css` v5.6.6 规则一致），跟随系统时重置为 0（API 21+）。
+  - `applyPreview` 末尾对标题、作者、导语、两段正文调用 `applyPreviewSpacing`。
+- 模拟器验证（emulator-5554，1080×2160）：
+  - 跟随系统：依次点 细体 / 标准 / 中等 / 粗体，正文区域像素差异分别为 2783 / 7155 / 28796 px（最大差 163），四档均实时更新且逐级变粗。
+  - 跟随系统 → 思源黑体 → 思源宋体 → 跟随系统：预览框字形与字距即时切换（思源黑体正文换行重排、思源宋体明显衬线、切回跟随系统恢复无 tracking 系统字体），无残留字距。
+  - 测后清除 `article_font_family` / `article_font_weight` 偏好恢复默认，数据保持 4 订阅 / 62 篇 / 58 已读。
+- 回归：Unit50 **RESULT pass=452 fail=0**；Compare 前 74 行与原报告仅版本号差异，已合并（report.md 760 行）。
+- 构建产物：`build/rss_signed_v568.apk` = `../锤子阅读-RSS版.apk`（19,286,237 字节，sha1 `486f18af3470d4ce827c6f0f900cd78818ca51f7`，`package='com.bbbbqaq.smartisan.reader' versionCode='3037' versionName='5.6.8'`，证书 `CN=SmartisanReaderRSS` 不变）。
+
+## 三十四、v5.6.9 更换应用图标及相关素材（2026-12-19）
+
+- 需求：把应用图标换成新图（SMART 卡片 · 乔布斯头像，512×512 RGBA，透明圆角），涉及的素材一并更换。
+- APK 资源改动：
+  - `res/mipmap/ic_reader_launcher.png`、`mipmap-xxhdpi/`、`mipmap-400dpi/`、`mipmap-560dpi/` 四套启动图标（桌面图标、`roundIcon`、设置页「关于」图标、自定义 Toast 图标统一读取此资源）全部替换为新图。
+  - `assets/share/wx_app_share_icon.png` 由新图等比缩放为 192×192，分享时使用。
+- 仓库素材（`smartisan-reader-rss`，commit `9106e1a` 已推送 main）：
+  - `assets/icon.png` 256×256（白底圆角 + 新图标）、`assets/banner.png` 1600×720（脚本重绘，圆形徽章内换新图标）、`screenshots/settings-about.png` 重拍（显示新图标与版本 5.6.9）。
+  - 新增 `overlay/res/mipmap*/ic_reader_launcher.png` 与 `overlay/assets/share/wx_app_share_icon.png`，保证仓库一键构建产物与本地 APK 图标一致。
+- 模拟器验证（emulator-5554）：安装后桌面应用抽屉中 `com.bbbbqaq.smartisan.reader` 图标显示为乔布斯新图标；设置页底部「关于」卡片图标已换新且圆角正常（浅色）；`aapt`/unzip 校验 APK 内 4 套 mipmap 均为 512×512、share 图标 192×192。数据保持 4 订阅 / 62 篇 / 58 已读。
+- 回归：Unit50 **RESULT pass=452 fail=0**；Compare 前 74 行与原报告仅版本号差异，已合并（report.md 777 行 + 本节）。
+- 构建产物：`build/rss_signed_v569.apk` = `../锤子阅读-RSS版.apk`（19,540,189 字节，sha1 `294463aa6579ca42dfaa5ffb39f6fd084918be94`，`package='com.bbbbqaq.smartisan.reader' versionCode='3038' versionName='5.6.9'`，证书 `CN=SmartisanReaderRSS` 不变）。
+
+## 三十五、v5.6.10 自适应图标修复桌面图标偏小（2026-12-19）
+
+- 问题：v5.6.9 仅替换了传统 PNG 启动图标。Android 8+（API 26+）桌面会把传统（非 adaptive）图标整体缩进白色底板内（实测 160px 底板中图案仅约 66px 宽，旧图标 52px），视觉上明显小于系统应用图标。
+- 修复：为 API 26+ 提供标准自适应图标，同时保留传统 PNG 供低版本与代码解码使用。
+  - `res/mipmap-anydpi-v26/ic_reader_launcher_adaptive.xml`：`adaptive-icon`，background 为 `@drawable/ic_reader_launcher_background`（白色 shape），foreground 为 `@drawable/ic_reader_launcher_foreground`。
+  - `res/drawable-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/ic_reader_launcher_foreground.png`：108dp 透明画布，卡片图案（新图标裁去透明边）按高度 74dp（约占画布 68.5%）居中，位于自适应图标安全区，四周不被圆形/圆角遮罩裁切。
+  - `res/mipmap/ic_reader_launcher_adaptive.png`（512）：API<26 回退；`res/mipmap*/ic_reader_launcher.png` 保持原样，继续用于 API<26、设置页「关于」`decodeResource` 与自定义 Toast。
+  - `AndroidManifest.xml`：`android:icon` / `android:roundIcon` 改为 `@mipmap/ic_reader_launcher_adaptive`。
+- 模拟器验证（emulator-5554，API 30）：安装后应用抽屉中 `com.bbbbqaq.smartisan.reader` 图标图案与系统应用图标同尺度，不再缩在底板中央（占位由 ~41% 提升至 ~68%）；`aapt dump badging` 显示 application-icon 均解析到 `res/mipmap-anydpi-v26/ic_reader_launcher_adaptive.xml`；设置页「关于」卡片图标仍正常显示（`版本 5.6.10`）；数据保持 4 订阅 / 62 篇 / 58 已读。
+- 仓库（commit `fba29e1` 已推送）：`overlay/` 同步自适应图标全部资源并更新 `AndroidManifest.xml` 引用；`screenshots/settings-about.png` 更新为 v5.6.10 实际截图。
+- 回归：Unit50 **RESULT pass=452 fail=0**；Compare 前 74 行仅版本号差异，已合并。
+- 构建产物：`build/rss_signed_v5610.apk` = `../锤子阅读-RSS版.apk`（19,844,063 字节，sha1 `31a62c45248937d7d917a0938e448763143df7d9`，`package='com.bbbbqaq.smartisan.reader' versionCode='3039' versionName='5.6.10'`，证书不变）。
+
+## 三十六、v5.6.11 文章排版升级：表格重叠修复、中文两端对齐、对比度与标题层级（2026-12-19）
+
+- 需求：评估文章排版的优化空间并实施。经排查与模拟器实测落地 5 项改动；验证中发现「带超长 URL 的中文段落被两端对齐拉散」，追加定向修复。
+- 改动（`RssLayout.java`、`RssArticleActivity.java`、`assets/css/app.css`）：
+  1. **表格重叠修复**：`.rss-table-wrap` 作用域内把 `thead/tbody/tr` 还原为 `table-header-group / table-row-group / table-row`，并解除 `app.css` 遗留的 `display:table; width:100%; table-layout:fixed` 覆盖；超宽单元格 `nowrap` 时列与列不再叠字，容器仍然横向滚动。
+  2. **中文两端对齐**：非拉丁文章给 `p / li / blockquote p` 加 `text-align:justify; text-justify:inter-ideograph`，英文文章保持左对齐。清理阶段新增 `markUrlParagraphs()`：段落含 ≥24 字符、无空格的 URL 链接时加 `rss-url` 类，CSS 强制左对齐，避免「超长链接：」这类行被拉散。
+  3. **辅助文字对比度**：浅色 `faint` 由 `#999999` 调整为 `#6f6f6f`，深色由 `#808080` 调整为 `#9a9a9a`（作者行、图注、翻译待译占位；`RssArticleActivity` 的深色覆盖同步更新）；图注字号 11.5px / 17px 调整为 12px / 18px。
+  4. **标题层级**：h4 16.5px/24px → 17px/25px，h5/h6 15.5px/23px → 16.5px/24px，不再低于正文 16px。
+  5. **大屏行宽**：`app.css` `.rss-wrapper` 增加 `max-width:608px; margin:0 auto;`，删除 1024px 断点下 740px 的固定宽度；手机竖屏布局不变。
+- 模拟器验证（emulator-5554，1080×2160）：
+  - 打开「第六篇：排版凌乱的订阅源」：中文段落左右边缘齐整；「超宽表格单元格一……」与第二列不再重叠，横向滑动可查看后续列；「超长链接：」段落保持左对齐无拉伸；图注、作者行文字加深且图注变大；深色模式下同样正常。
+  - 另一篇正常中文文章正文两端对齐后版面成块、标点与英文混排行距正常；长文首屏、正文、AI 总结栏无异常。
+  - 测后还原浅色模式与数据：4 订阅 / 62 篇 / 58 已读。
+- 回归：Unit50 新增 10 项断言（中文两端对齐存在/英文无、表格行与行组还原、浅/深色对比度、h4/h5 字号、长/短链接段落标记、rss-url 左对齐 CSS），**RESULT pass=461 fail=0**；Compare 前 74 行与原报告仅版本号差异，已合并（report.md 803 行 + 本节）。
+- 构建产物：`build/rss_signed_v5611.apk` = `../锤子阅读-RSS版.apk`（19,844,063 字节，sha1 `bf794e3fb5f75b6a84a551d4beee7c1d05fe4097`，`package='com.bbbbqaq.smartisan.reader' versionCode='3040' versionName='5.6.11'`，证书 `CN=SmartisanReaderRSS` 不变）。

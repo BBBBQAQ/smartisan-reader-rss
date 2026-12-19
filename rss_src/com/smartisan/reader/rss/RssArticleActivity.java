@@ -96,6 +96,8 @@ public class RssArticleActivity extends BaseActivity {
     private final Map<Integer, String> trMap = new HashMap<Integer, String>();
     /** Plain text of each translatable block in the cleaned article HTML (for translation). */
     private final List<String> trParas = new ArrayList<String>();
+    /** v5.6.7: data-tr index stamped on the title heading, or -1 when the title is not translated. */
+    private int trTitleIndex = -1;
     private String trArticleKey = "";
     /** v5.5.4: translation mode last seen in onResume, to react to settings changes. */
     private String lastTrMode = "";
@@ -398,10 +400,11 @@ public class RssArticleActivity extends BaseActivity {
                 } catch (Throwable ignored) {
                 }
                 // v5.4: stamp translatable blocks with data-tr="i" and collect their plain text
-                RssTranslate.Prepared prep = RssTranslate.prepare(rawHtml);
+                // v5.6.7: the article title is translated first (index 0) alongside the body blocks
+                RssTranslate.Prepared prep = RssTranslate.prepare(rawHtml, it.title);
                 rawHtml = prep.html;
                 final List<String> paras = new ArrayList<String>(prep.paragraphs);
-                final String html = buildHtml(it, rawHtml, fontClass);
+                final String html = buildHtml(it, rawHtml, fontClass, prep.titleIndex);
                 final String plain = RssParser.plainText(rawHtml);
                 // v5.5.5: cached translations / AI summary persisted with the article row.
                 // Only reused while the AI settings signature still matches.
@@ -448,6 +451,7 @@ public class RssArticleActivity extends BaseActivity {
                                 + RssColors.isNight(RssArticleActivity.this);
                         lastRawHtml = rawHtml0;
                         lastBodyClass = fontClass;
+                        trTitleIndex = prep.titleIndex;
                         trCacheSig = trSig;
                         aiCacheSig = aiSig;
                         if (!sameArticle) {
@@ -565,7 +569,7 @@ public class RssArticleActivity extends BaseActivity {
         if (stateView != null) stateView.setVisibility(View.VISIBLE);
     }
 
-    private String buildHtml(RssItem it, String content, String bodyClass) {
+    private String buildHtml(RssItem it, String content, String bodyClass, int titleTrIndex) {
         StringBuilder sb = new StringBuilder(4096);
         sb.append("<html><head><title></title><meta charset='utf-8'>");
         sb.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no\">");
@@ -607,13 +611,12 @@ public class RssArticleActivity extends BaseActivity {
             sb.append(".rss-wrapper .content hr{background:#333333 !important;}");
             sb.append(".rss-wrapper .content th,.rss-wrapper .content td{border-color:#333333 !important;color:#b8b8b8 !important;}");
             sb.append(".rss-wrapper .content th{border-bottom-color:#4a4a4a !important;background:transparent !important;color:#ededed !important;}");
-            sb.append(".rss-wrapper .content figcaption,.rss-wrapper .content .rss-cap{color:#808080 !important;}");
+            sb.append(".rss-wrapper .content figcaption,.rss-wrapper .content .rss-cap{color:#9a9a9a !important;}");
             sb.append(".rss-wrapper .content h2,.rss-wrapper .content h3,.rss-wrapper .content h4,.rss-wrapper .content h5,.rss-wrapper .content h6{border-left-color:#7fa3f0 !important;}");
             sb.append(".rss-wrapper .content p.rss-subhead{color:#ededed !important;}");
             sb.append(".rss-wrapper .content .rss-tr{color:#c2c2c2 !important;background:#22262e !important;border-left-color:#4b6cb0 !important;}");
-            sb.append(".rss-wrapper .content .rss-tr:before{color:#7fa3f0 !important;}");
             sb.append(".rss-wrapper .content .rss-tr p{color:#c2c2c2 !important;}");
-            sb.append(".rss-wrapper .content .rss-tr.rss-tr-pending{color:#808080 !important;}");
+            sb.append(".rss-wrapper .content .rss-tr.rss-tr-pending{color:#9a9a9a !important;}");
             sb.append(".rss-wrapper .content .rss-tr.rss-tr-error{color:#e57373 !important;}");
             sb.append(".rss-wrapper .footer{border-top-color:#333 !important;color:#808080 !important;}");
             sb.append(".rss-wrapper .footer h6{color:#808080 !important;}");
@@ -626,7 +629,10 @@ public class RssArticleActivity extends BaseActivity {
         String title = it.title == null ? "" : it.title;
         // v4.7: minimal header — centered title, then the centered author only (the feed name
         // and publish time are dropped; the author is cleaned from "email (Name)" style values).
-        sb.append("<h1 class=\"rss-title\" align=\"center\">").append(escape(title)).append("</h1>");
+        // v5.6.7: the title carries data-tr="0" when the translator included it
+        sb.append("<h1 class=\"rss-title\" align=\"center\"");
+        if (titleTrIndex >= 0) sb.append(" data-tr=\"").append(titleTrIndex).append("\"");
+        sb.append(">").append(escape(title)).append("</h1>");
         String author = cleanAuthor(it.author);
         if (author.length() > 0) {
             sb.append("<p class=\"rss-author\" align=\"center\">").append(escape(author)).append("</p>");
@@ -681,11 +687,16 @@ public class RssArticleActivity extends BaseActivity {
             return;
         }
         // make sure the rendered HTML carries the data-tr stamps before translating
-        if (trParas.isEmpty() || !lastRawHtml.contains(RssTranslate.ATTR)) {
+        if (trParas.isEmpty() || !translationStampsReady()) {
             reload();
             return;
         }
         startTranslate();
+    }
+
+    /** v5.6.7: true when the rendered page carries usable data-tr targets (body or title). */
+    private boolean translationStampsReady() {
+        return (lastRawHtml != null && lastRawHtml.contains(RssTranslate.ATTR)) || trTitleIndex >= 0;
     }
 
     /** Starts translating the paragraphs of the current article (progressive output). */
@@ -1488,7 +1499,7 @@ public class RssArticleActivity extends BaseActivity {
                     if (!trOn && RssAi.isTranslateConfigured(this)) {
                         trOn = true;
                         refreshTranslateButton();
-                        if (trParas.isEmpty() || !lastRawHtml.contains(RssTranslate.ATTR)) reload();
+                        if (trParas.isEmpty() || !translationStampsReady()) reload();
                         else startTranslate();
                     }
                 } else if (trOn) {
@@ -1531,16 +1542,18 @@ public class RssArticleActivity extends BaseActivity {
                 } catch (Throwable ignored) {
                 }
                 // v5.4: keep the data-tr stamps so translations can be re-injected after re-render
-                RssTranslate.Prepared prep = RssTranslate.prepare(rawHtml);
+                // v5.6.7: the title keeps index 0 alongside the body blocks
+                RssTranslate.Prepared prep = RssTranslate.prepare(rawHtml, it.title);
                 rawHtml = prep.html;
                 final String rawHtml0 = rawHtml;
-                final String html = buildHtml(it, rawHtml, fontClass);
+                final String html = buildHtml(it, rawHtml, fontClass, prep.titleIndex);
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
                         if (isFinishing() || isDestroyed() || webView == null) return;
                         lastRawHtml = rawHtml0;
                         lastBodyClass = fontClass;
+                        trTitleIndex = prep.titleIndex;
                         webView.loadDataWithBaseURL("file:///android_asset/", html, "text/html", "utf-8", null);
                         // v5.4: cached translations are restored in onPageFinished; if nothing is
                         // cached yet, start translating right away.

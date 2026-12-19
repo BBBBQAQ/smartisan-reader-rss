@@ -1730,8 +1730,29 @@ public final class RssLayout {
         }
         // v5.0: table/code wrappers, media fallback and HTML safety run after cleanup
         wrapScrollables(body);
+        markUrlParagraphs(body);
         fallbackMedia(body);
         sanitizeHtml(body);
+    }
+
+    /**
+     * v5.6.11: a paragraph holding a long unbreakable URL cannot be justified without
+     * stretching its CJK glyphs across the line; leave those paragraphs left-aligned.
+     */
+    private static void markUrlParagraphs(Element body) {
+        if (body == null) return;
+        for (Element a : body.select("a")) {
+            if (!attached(a, body)) continue;
+            String t = a.text() == null ? "" : a.text().replace('\u00a0', ' ').trim();
+            if (t.length() < 24 || t.indexOf(' ') >= 0 || t.indexOf('\u3000') >= 0) continue;
+            if (t.indexOf("://") < 0 && !t.startsWith("www.") && t.indexOf('.') < 0) continue;
+            Element par = a.parent();
+            while (par != null && par != body && !"p".equals(par.tagName().toLowerCase(Locale.US))) {
+                par = par.parent();
+            }
+            if (par == null || par == body) continue;
+            par.addClass("rss-url");
+        }
     }
 
     /** v5.0: drop leading divider / empty paragraphs that would otherwise block top-of-body scans. */
@@ -1974,7 +1995,8 @@ public final class RssLayout {
         String strongCol = night ? "#e6e6e6" : "#222222";
         String quoteCol = night ? "#a0a0a0" : "#6b6b6b";
         String accent = night ? "#7fa3f0" : "#4c75da";
-        String faint = night ? "#808080" : "#999999";
+        // v5.6.11: auxiliary text (byline, captions) raised to meet WCAG AA contrast in both modes
+        String faint = night ? "#9a9a9a" : "#6f6f6f";
         String borderCol = night ? "#3a3a3a" : "#e8e8e8";
 
         StringBuilder sb = new StringBuilder(2048);
@@ -1984,6 +2006,13 @@ public final class RssLayout {
         if (ff.length() > 0) {
             sb.append("body,.rss-wrapper .content,.rss-wrapper .content p,.rss-wrapper .content div,")
                     .append(".rss-wrapper .content li,.rss-wrapper .content blockquote{font-family:").append(ff).append(" !important;}");
+            // v5.6.6: Source Han CJK glyphs advance exactly 1em and feel cramped in Chinese text;
+            // add a touch of tracking to body copy and headings so the page breathes.
+            sb.append(".rss-wrapper .content,.rss-wrapper .content p,.rss-wrapper .content div,")
+                    .append(".rss-wrapper .content li,.rss-wrapper .content blockquote,")
+                    .append(".rss-wrapper .content figcaption{letter-spacing:0.04em;}");
+            sb.append(".rss-wrapper .content h1,.rss-wrapper .content h2,")
+                    .append(".rss-wrapper .content h3{letter-spacing:0.02em;}");
         }
         int fw = fontWeight > 0 ? fontWeight : 400;
         if (fw != 400) {
@@ -2016,6 +2045,13 @@ public final class RssLayout {
         sb.append(".rss-wrapper .content li{font-size:").append(px(p)).append("px !important;line-height:")
                 .append(px(lh)).append("px !important;margin:").append(listGap).append("px 0 !important;color:")
                 .append(textCol).append(" !important;}");
+        if (!latin) {
+            // v5.6.11: CJK paragraphs align to both edges — with uniform-width glyphs ragged
+            // right edges look untidy; Latin articles keep natural left alignment.
+            sb.append(".rss-wrapper .content p,.rss-wrapper .content li,.rss-wrapper .content blockquote p")
+                    .append("{text-align:justify !important;text-justify:inter-ideograph !important;}")
+                    .append(".rss-wrapper .content p.rss-url{text-align:left !important;}");
+        }
         sb.append(".rss-wrapper .content strong,.rss-wrapper .content b{color:").append(strongCol).append(" !important;}");
         // title block: centered title, centered author line, then body
         sb.append(".rss-wrapper .content h1{font-size:").append(px(21f * fontScale))
@@ -2057,12 +2093,13 @@ public final class RssLayout {
                 .append(px(26f * fontScale)).append("px !important;margin:24px 0 10px !important;"
                         + "padding-left:10px !important;border-left:2.5px solid ").append(headAccent)
                 .append(" !important;letter-spacing:0.1px !important;}");
-        sb.append(".rss-wrapper .content h4{font-size:").append(px(16.5f * fontScale)).append("px !important;line-height:")
-                .append(px(24f * fontScale)).append("px !important;margin:20px 0 8px !important;"
+        // v5.6.11: lower heading levels stay at or above body size (16px) so the hierarchy never inverts
+        sb.append(".rss-wrapper .content h4{font-size:").append(px(17f * fontScale)).append("px !important;line-height:")
+                .append(px(25f * fontScale)).append("px !important;margin:20px 0 8px !important;"
                         + "padding-left:9px !important;border-left:2px solid ").append(headAccent)
                 .append(" !important;}");
-        sb.append(".rss-wrapper .content h5,.rss-wrapper .content h6{font-size:").append(px(15.5f * fontScale)).append("px !important;line-height:")
-                .append(px(23f * fontScale)).append("px !important;margin:18px 0 8px !important;"
+        sb.append(".rss-wrapper .content h5,.rss-wrapper .content h6{font-size:").append(px(16.5f * fontScale)).append("px !important;line-height:")
+                .append(px(24f * fontScale)).append("px !important;margin:18px 0 8px !important;"
                         + "padding-left:9px !important;border-left:2px solid ").append(headAccent)
                 .append(" !important;}");
         // v5.3.1: a bold-only paragraph acts as a section lead-in, never as body copy
@@ -2099,9 +2136,9 @@ public final class RssLayout {
         // v5.4.1: every caption is a full-width centered block: the caption text is always
         // centered under the picture (never left-aligned by the p{text-align:left} base rule),
         // the block itself spans the column and its inner paragraph drops its body margins.
-        sb.append(capSel).append("{display:block !important;width:auto !important;font-size:11.5px !important;line-height:17px !important;color:")
+        sb.append(capSel).append("{display:block !important;width:auto !important;font-size:12px !important;line-height:18px !important;color:")
                 .append(faint).append(" !important;margin:6px 0 0 !important;padding:0 !important;text-align:center !important;text-indent:0 !important;}")
-                .append(capSel.replace(",", " *,")).append(" *{font-size:11.5px !important;line-height:17px !important;text-align:center !important;margin:0 !important;padding:0 !important;}")
+                .append(capSel.replace(",", " *,")).append(" *{font-size:12px !important;line-height:18px !important;text-align:center !important;margin:0 !important;padding:0 !important;}")
                 .append(".rss-wrapper .content p.caption:empty,.rss-wrapper .content figcaption:empty,.rss-wrapper .content .rss-cap:empty{display:none !important;}")
                 // an image directly followed by its caption keeps the caption tight under it
                 .append(".rss-wrapper .content img + .rss-cap,.rss-wrapper .content figure + .rss-cap{margin-top:4px !important;}")
@@ -2118,7 +2155,13 @@ public final class RssLayout {
         // v5.0: scrollable table / code wrappers (narrow screens scroll horizontally instead of squashing)
         sb.append(".rss-wrapper .content .rss-table-wrap{overflow-x:auto !important;-webkit-overflow-scrolling:touch;margin:")
                 .append(margin + 2).append("px 0 !important;}");
+        // v5.6.11: app.css turned thead/tbody/tr into fixed-width display:table blocks, which made
+        // every row its own table and let a nowrap cell paint over the next column. Restore the
+        // real row groups inside the scroll wrapper so columns align and cells stay separate.
         sb.append(".rss-wrapper .content .rss-table-wrap table{display:table !important;width:auto !important;min-width:100% !important;margin:0 !important;table-layout:auto !important;}")
+                .append(".rss-wrapper .content .rss-table-wrap thead{display:table-header-group !important;width:auto !important;table-layout:auto !important;}")
+                .append(".rss-wrapper .content .rss-table-wrap tbody{display:table-row-group !important;width:auto !important;table-layout:auto !important;}")
+                .append(".rss-wrapper .content .rss-table-wrap tr{display:table-row !important;width:auto !important;table-layout:auto !important;}")
                 .append(".rss-wrapper .content .rss-table-wrap th,.rss-wrapper .content .rss-table-wrap td{white-space:nowrap !important;word-break:normal !important;overflow-wrap:normal !important;}");
         sb.append(".rss-wrapper .content .rss-code-wrap{overflow-x:auto !important;-webkit-overflow-scrolling:touch;margin:")
                 .append(margin + 2).append("px 0 !important;background:").append(night ? "#242424" : "#f5f5f5").append(" !important;border-radius:6px !important;}")
@@ -2142,7 +2185,8 @@ public final class RssLayout {
         String trText = night ? "#c2c2c2" : "#4a4a4a";
         String trBar = night ? "#4b6cb0" : "#4c75da";
         String trBg = night ? "#22262e" : "#f3f6fc";
-        String trLabel = night ? "#7fa3f0" : "#4c75da";
+        // v5.6.7: the "AI 译文" caption was dropped; the tinted block and accent hairline are
+        // enough to set the translation apart from the source text.
         sb.append(".rss-wrapper .content .rss-tr{font-size:").append(px(Math.max(13f, p - 1f)))
                 .append("px !important;line-height:").append(px(Math.max(22f, lh - 2f)))
                 .append("px !important;color:").append(trText)
@@ -2150,9 +2194,6 @@ public final class RssLayout {
                 .append("padding:8px 12px 8px 13px !important;border-left:2px solid ").append(trBar)
                 .append(" !important;background:").append(trBg).append(" !important;border-radius:0 6px 6px 0 !important;")
                 .append("text-align:left !important;text-indent:0 !important;}")
-                .append(".rss-wrapper .content .rss-tr:before{content:\"AI 译文\";display:block;font-size:10.5px !important;")
-                .append("line-height:14px !important;letter-spacing:0.4px !important;color:").append(trLabel)
-                .append(" !important;margin:0 0 3px 0 !important;font-weight:600 !important;}")
                 .append(".rss-wrapper .content .rss-tr.rss-tr-pending{color:").append(faint).append(" !important;}")
                 .append(".rss-wrapper .content .rss-tr.rss-tr-error{color:").append(night ? "#e57373" : "#c0392b").append(" !important;}")
                 .append(".rss-wrapper .content .rss-tr p{margin:0 !important;padding:0 !important;font-size:")

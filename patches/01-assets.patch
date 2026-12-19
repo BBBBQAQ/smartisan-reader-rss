@@ -1,6 +1,16 @@
 --- a/assets/css/app.css
 +++ b/assets/css/app.css
-@@ -144,7 +144,9 @@
+@@ -136,6 +136,9 @@
+ }
+ .rss-wrapper {
+     padding: 0 20px;
++    /* v5.6.11: cap the measure on tablets / landscape (about 38em) and centre the column */
++    max-width: 608px;
++    margin: 0 auto;
+ }
+ .rss-wrapper .content h1 {
+     margin: 10px 0 24px;
+@@ -144,7 +147,9 @@
  }
  .rss-wrapper .content img {
      margin: 0 0 10px 0;
@@ -11,11 +21,15 @@
  }
  .rss-wrapper .content div {
     line-height: 26px;
-@@ -356,4 +358,301 @@
-         width: 740px;
-         margin: 0 auto;
+@@ -351,9 +356,300 @@
+         padding: 0px 12px 0 0;
      }
-+}
+ }
+-@media screen and (min-width:1024px) {
+-    .rss-wrapper {
+-        width: 740px;
+-        margin: 0 auto;
+-    }
 +
 +/*************************************************************************
 + * v4.3: 正文排版规范化
@@ -95,7 +109,7 @@
 +    font-weight: bold !important;
 +    line-height: 1.45 !important;
 +    text-align: left !important;
- }
++}
 +.rss-wrapper .content h2 { font-size: 19px !important; }
 +.rss-wrapper .content h3 { font-size: 17px !important; }
 +.rss-wrapper .content h4,
@@ -161,7 +175,7 @@
 +    font-size: 15px !important;
 +    line-height: 24px !important;
 +    text-align: left !important;
-+}
+ }
 +.rss-wrapper .content blockquote p {
 +    margin: 6px 0 !important;
 +    color: #6b6b6b !important;
