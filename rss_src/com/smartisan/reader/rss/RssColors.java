@@ -252,4 +252,14 @@ public final class RssColors {
     public static int loadingBg(Context ctx) {
         return color(ctx, 0xffffffff, 0xff1b1b1b);
     }
+
+    /** v5.6.21: home tab label, unselected (same tone the original tab layout used: #666666 / #B3B3B3). */
+    public static int tabText(Context ctx) {
+        return titleRead(ctx);
+    }
+
+    /** v5.6.21: home tab label, selected (accent text on the stock chip: 5.21:1 / 4.55:1). */
+    public static int tabSelectedText(Context ctx) {
+        return accentText(ctx);
+    }
 }

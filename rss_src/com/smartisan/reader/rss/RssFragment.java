@@ -48,7 +48,8 @@ public class RssFragment extends a implements RssBus.Listener {
     private static final long REFRESH_WATCHDOG_MS = 60000L;
 
     private View root;
-    private RadioGroup tabs;
+    /** v5.6.21: quiet sliding selection highlight (extends RadioGroup, same id / params). */
+    private RssTabStrip tabs;
     private HorizontalScrollView headerScroll;
     private PullToRefreshListView listView;
     private StateView stateView;
@@ -189,7 +190,8 @@ public class RssFragment extends a implements RssBus.Listener {
         listBaseBottomPad = -1;
         stateBaseBottomPad = -1;
         root = inflater.inflate(R.layout.fragment_explorer, container, false);
-        tabs = (RadioGroup) root.findViewById(R.id.interest_radiogroup);
+        RadioGroup originalTabs = (RadioGroup) root.findViewById(R.id.interest_radiogroup);
+        tabs = replaceTabStrip(originalTabs);
         headerScroll = (HorizontalScrollView) root.findViewById(R.id.explorer_header_scrollview);
         setupUnreadToggle(inflater.getContext());
 
@@ -319,6 +321,8 @@ public class RssFragment extends a implements RssBus.Listener {
                                 if (searchCleared) buildTabs();
                                 loadData(false);
                             }
+                            // v5.6.21: glide the stock chip to the new tab, cross-fade label colours.
+                            if (!searchCleared) tabs.onSelectionChanged(true);
                         }
                         break;
                     }
@@ -567,6 +571,22 @@ public class RssFragment extends a implements RssBus.Listener {
         }
     }
 
+    /**
+     * v5.6.21: swaps the plain RadioGroup for RssTabStrip in place, keeping the same id and
+     * layout params so the rest of the fragment (and the resource tree) stays compatible.
+     */
+    private RssTabStrip replaceTabStrip(RadioGroup original) {
+        ViewGroup parent = (ViewGroup) original.getParent();
+        int index = parent.indexOfChild(original);
+        ViewGroup.LayoutParams lp = original.getLayoutParams();
+        parent.removeViewAt(index);
+        RssTabStrip strip = new RssTabStrip(original.getContext());
+        strip.setId(R.id.interest_radiogroup);
+        strip.setLayoutParams(lp);
+        parent.addView(strip, index);
+        return strip;
+    }
+
     private void buildTabs() {
         if (tabs == null) return;
         tabs.removeAllViews();
@@ -584,6 +604,8 @@ public class RssFragment extends a implements RssBus.Listener {
             View v = tabs.findViewById(checked);
             if (v instanceof RadioButton) ((RadioButton) v).setChecked(true);
         }
+        // v5.6.21: rebuilt tabs start with the chip already on the checked item (no slide).
+        tabs.onTabsRebuilt();
     }
 
     private int addTab(String name, String tag, boolean bold) {
@@ -596,6 +618,11 @@ public class RssFragment extends a implements RssBus.Listener {
         rb.setTag(tag);
         rb.setContentDescription(name);
         rb.setSingleLine(true);
+        // v5.6.21: the strip paints the stock chip; labels carry the colour.
+        rb.setBackground(null);
+        int pad = (int) (getResources().getDisplayMetrics().density * 12 + 0.5f);
+        rb.setPadding(pad, 0, pad, 0);
+        rb.setTextColor(RssColors.tabText(getActivity()));
         tabs.addView(rb);
         return rb.getId();
     }

@@ -10,7 +10,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Android-5.0%2B%20(API%2017)-3ddc84?logo=android&logoColor=white" alt="Android 5.0+">
-  <a href="https://github.com/BBBBQAQ/smartisan-reader-rss/releases/latest"><img src="https://img.shields.io/badge/version-5.6.19%20(3048)-4c75da" alt="v5.6.19"></a>
+  <a href="https://github.com/BBBBQAQ/smartisan-reader-rss/releases/latest"><img src="https://img.shields.io/badge/version-5.6.21%20(3050)-4c75da" alt="v5.6.21"></a>
   <img src="https://img.shields.io/badge/package-com.bbbbqaq.smartisan.reader-8a8072" alt="package">
   <img src="https://img.shields.io/badge/license-MIT-b25b3c" alt="MIT">
 </p>
@@ -48,16 +48,16 @@
 
 ### 下载安装
 
-前往 [Releases](https://github.com/BBBBQAQ/smartisan-reader-rss/releases/latest) 下载最新安装包（如 `smartisan-reader-rss-5.6.19.apk`）：
+前往 [Releases](https://github.com/BBBBQAQ/smartisan-reader-rss/releases/latest) 下载最新安装包（如 `smartisan-reader-rss-5.6.21.apk`）：
 
 - 支持 **Android 5.0+**（minSdk 17）；首次安装直接安装即可，若之前装过不同签名版本需先卸载
   （会清空本地数据，可先在「设置 → 订阅数据」导出 OPML 备份）。
-- 校验：`shasum -a 1 smartisan-reader-rss-5.6.19.apk` 应与 Release 说明中的 SHA-1 一致。
+- 校验：`shasum -a 1 smartisan-reader-rss-5.6.21.apk` 应与 Release 说明中的 SHA-1 一致。
 - 也可以按下方[「构建指南」](#构建指南)从源码自行构建。
 
 ### 与原版的差异与升级
 
-| 维度 | 原版 锤子阅读 2.0.2 | 锤子阅读 · RSS 版 5.6.19 |
+| 维度 | 原版 锤子阅读 2.0.2 | 锤子阅读 · RSS 版 5.6.21 |
 |---|---|---|
 | 定位 | 资讯聚合 + 账号 + 推送 + 商城 | **纯 RSS 阅读器** |
 | 账号 | 需要登录 | 无需登录，零账户、零云端 |
@@ -90,7 +90,7 @@
 
 ### 阅读体验
 
-- **首页**：分类标签带未读角标（`全部 (4)` / `文学 (3)` …），「只看未读」开关，文章搜索，下拉刷新，分页加载，从文章返回保持滚动位置。
+- **首页**：分类标签带未读角标（`全部 (4)` / `文学 (3)` …），切换时原版 9-patch 选中块平滑滑动、文字颜色渐变、按压层缓入缓出（手指滑出即释放，外观与原版一致）；「只看未读」开关，文章搜索，下拉刷新，分页加载，从文章返回保持滚动位置。
 - **排版引擎**：规则驱动、无 AI 也能用。自动提取正文、保留全部图片与图注、清理广告与分享噪音、统一字号行高与段落间距，支持代码块、表格自适应不重叠、中文段落两端对齐、引用、小标题层级；针对**机核（Gcores）**文章 / 电台通过公开 JSON:API 还原 Draft.js 结构化正文、图集逐图与图注，针对 **Discourse 论坛**（如发现频道）帖子规范列表项、压平 onebox 链接卡片并清理尾部模板与空标题。
 - **字体与字号**：主页列表字号、文章页字号各自五档（特小 → 特大）；文章字体可选跟随系统 / 思源黑体 / 思源宋体（思源字体下自动优化中文字距）；文章字重可调；设置页预览实时联动；文章页右上「更多 → 字号」可原地切换。
 - **深色模式**：跟随系统 / 浅色 / 深色，全界面夜间配色；设置、管理、文章与首页均采用 edge-to-edge 沉浸系统栏（透明状态栏 / 导航栏，图标深浅随主题），设计令牌统一对比度（WCAG 2.1）与圆角 / 阴影层级。
@@ -103,7 +103,7 @@
 
 - 本地 SQLite 单文件数据库，纯离线可用（除订阅刷新与 AI 请求外不联网）。
 - 设置页：主题、字体设置（含实时预览）、AI 总结、AI 翻译、订阅数据（OPML）、存储管理、后台刷新、关于。
-- 关于卡片：圆角应用图标、产品名「锤子阅读 · RSS 版」、「版本 5.6.19」独立成行、slogan「优雅阅读永不过时」，以及可点击打开的 GitHub 仓库地址。
+- 关于卡片：圆角应用图标、产品名「锤子阅读 · RSS 版」、「版本 5.6.21」独立成行、slogan「优雅阅读永不过时」，以及可点击打开的 GitHub 仓库地址。
 
 ---
 
@@ -157,10 +157,10 @@
    ▼
 apktool b → 注入 classes3.dex → zipalign → apksigner
    ▼
-build/out/锤子阅读-RSS版-5.6.19.apk
+build/out/锤子阅读-RSS版-5.6.21.apk
 ```
 
-- `rss_src/`：本项目编写的全部 Java 源码（`com.smartisan.reader.rss`，30 个文件，约 1.7 万行）。
+- `rss_src/`：本项目编写的全部 Java 源码（`com.smartisan.reader.rss`，32 个文件，约 1.7 万行）。
 - `overlay/`：写入反编译工程的配置与资源 —— 精简后的 `AndroidManifest.xml`、`apktool.yml`、
   新增的选择器与图标（含夜间版、自适应应用图标）、`layout-night` / `values-night`、思源字体、桌面小部件布局与资源、一个新增 smali 内部类，
   以及 11 枚重新绘制的标题栏图标。
@@ -191,7 +191,7 @@ bash scripts/build.sh
 
 脚本会依次完成：反编译原版 APK → 打补丁 → 生成引用 jar → 编译 `rss_src` → `d8` →
 `apktool b` → 注入 `classes3.dex` → `zipalign` → 签名，并输出
-`build/out/锤子阅读-RSS版-5.6.19.apk`。
+`build/out/锤子阅读-RSS版-5.6.21.apk`。
 
 - 首次构建若 `keystore/rss.keystore` 不存在，会自动用 `keytool` 生成一个（不入库）；
   也可用环境变量 `KEYSTORE` 指定已有密钥，`KEY_ALIAS` / `KEY_PASS` 默认 `rss` / `android`。
@@ -271,6 +271,8 @@ apksigner sign --ks keystore/rss.keystore --ks-pass pass:android --key-pass pass
 │       ├── RssArticleActivity.java   # 文章页（WebView 排版、AI 面板）
 │       ├── RssSystemBars.java        # edge-to-edge 系统栏与 inset 监听
 │       ├── RssColors.java            # 浅 / 深色令牌与 WCAG 对比度计算
+│       ├── RssTabStrip.java          # 分类标签栏：选中块滑动、文字渐变、按压缓动
+│       ├── RssMotion.java            # 克制缓动曲线（easeOutCubic / easeLerp / blendColor）
 │       ├── RssWidgetProvider.java    # 桌面小部件「锤子阅读 · 未读」
 │       ├── RssManageActivity.java    # 订阅管理
 │       ├── RssSettingsActivity.java  # 设置页
@@ -296,19 +298,19 @@ apksigner sign --ks keystore/rss.keystore --ks-pass pass:android --key-pass pass
 │   └── design-notes-v5.md    # v5.0 重排版引擎设计评审
 └── eval/
     ├── README.md             # 验收说明
-    └── report.md             # 逐版本验收报告（v5.3 – v5.6.19）
+    └── report.md             # 逐版本验收报告（v5.3 – v5.6.21）
 ```
 
 ---
 
 ## 版本历史
 
-当前版本 **v5.6.19（3048）**。完整逐版本记录见 [`CHANGELOG.md`](CHANGELOG.md)，
+当前版本 **v5.6.21（3050）**。完整逐版本记录见 [`CHANGELOG.md`](CHANGELOG.md)，
 逐版本验收记录见 [`eval/report.md`](eval/report.md)。
 
 近期亮点：
 
-- **v5.6.x**：桌面小部件「锤子阅读 · 未读」、全界面 edge-to-edge 沉浸系统栏与 WCAG 对比度 / 圆角阴影统一、文章渐进加载与原文抓取限时、文章图片磁盘缓存与懒加载、文章排版升级（表格、两端对齐、对比度与标题层级）、机核文章 / 电台结构化正文适配、Discourse 论坛帖子排版修复、AI 翻译覆盖标题、思源中文字距优化、字体预览实时联动、新应用图标与自适应图标、关于卡片改版、菜单顺序调整、空态按钮统一、包名更换
+- **v5.6.x**：首页分类标签克制动效（原版 9-patch 选中块平滑滑动 + 文字渐变 + 按压缓动 / 单帧泵 / 滑出即释放）、桌面小部件「锤子阅读 · 未读」、全界面 edge-to-edge 沉浸系统栏与 WCAG 对比度 / 圆角阴影统一、文章渐进加载与原文抓取限时、文章图片磁盘缓存与懒加载、文章排版升级（表格、两端对齐、对比度与标题层级）、机核文章 / 电台结构化正文适配、Discourse 论坛帖子排版修复、AI 翻译覆盖标题、思源中文字距优化、字体预览实时联动、新应用图标与自适应图标、关于卡片改版、菜单顺序调整、空态按钮统一、包名更换
 - **v5.5.x**：OPML 导入导出、分类未读角标、后台定时刷新、文章页快捷字号、只看未读、存储管理、条件请求与并发刷新
 - **v5.4.x**：订阅分类文件夹、AI 翻译、预览图比例修正
 - **v5.3.x**：统一订阅源排版风格的规则排版引擎

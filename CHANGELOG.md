@@ -1,10 +1,26 @@
 # 更新日志 · CHANGELOG
 
-版本号规则：`versionName` 随功能迭代递增，`versionCode` 从 3000 起逐版 +1（当前 `5.6.19 / 3048`）。
+版本号规则：`versionName` 随功能迭代递增，`versionCode` 从 3000 起逐版 +1（当前 `5.6.21 / 3050`）。
 
 > 说明：v1–v5.2 是项目的早期探索阶段（RSS 解析、首页列表、文章页、AI 重排版规则引擎、
 > 字号拆分、内置思源字体、图注居中、深色模式等），本文件自 v5.3 起逐版记录。
 > 更详细的逐版本验收记录见 [`eval/report.md`](eval/report.md)。
+
+## v5.6.21 / 3050（2026-12-19）
+
+- 分类标签按压反馈细化（承接 v5.6.20 克制版，外观与原版 9-patch 保持一致）：
+  - **缓动**：`RssMotion` 新增 `easeLerp(from, to, t)`；按压透明度由线性插值改为 `easeOutCubic`，淡入 90ms / 淡出 160ms，与选中块滑动共用同一条曲线。
+  - **单帧泵**：`RssTabStrip` 新增 `frameScheduled` + `scheduleFrame()`，避免多处直接投递帧造成同帧多次推进；`onDetachedFromWindow` 同步复位。
+  - **按压状态机**：新增 `touchIndex` 与 `insideTab(index, x, y)`（6dp slop）；手指滑出标签即按取消释放、滑回标签内恢复淡入，`UP` / `CANCEL` 清状态并淡出，标签内轻微抖动不打断按压层。
+- 回归：Unit50 新增 29 项断言，**pass=665 fail=0**；Compare 前 74 行仅版本号差异、`v50/*.jsonl` 字节一致；模拟器浅 / 深色按压态、滑出释放、滑回恢复、抬手淡出与切换均实测通过，`FATAL EXCEPTION = 0`。
+
+## v5.6.20 / 3049（2026-12-19）
+
+- 首页分类标签：克制的滑动选中动效（外观与原版一致，只加过渡，不新造渐变 / 描边 / 投影 / 弹跳）：
+  - 新增 `RssMotion`（纯 JVM：`clamp01` / `easeOutCubic` / `lerp` / `blendColor`）与 `RssTabStrip extends RadioGroup`；`RssFragment.replaceTabStrip()` 原位替换 `RadioGroup`，保留 `R.id.interest_radiogroup` 与布局参数，构造时显式横向排列。
+  - `dispatchDraw` 在文字下方绘制原版 9-patch 选中块（`explore_category_btn_selected`，夜间 `#3A3A3A`）与按压层（`explore_category_btn_press`）；切换时选中块 220ms `easeOutCubic` 平滑滑动（无过冲），离开 / 进入标签文字 180ms 颜色渐变（浅 `#4067CC` ↔ `#666666`、深 `#7FA3F0` ↔ `#B3B3B3`）；重建后直接对齐不播放动画。
+  - `RssColors` 新增 `tabText(ctx)` / `tabSelectedText(ctx)`；标签项 `rb.setBackground(null)`，去除旧 selector。
+- 回归：Unit50 新增 25 项断言，**pass=636 fail=0**；Compare 前 74 行仅版本号差异、`v50/*.jsonl` 字节一致；模拟器浅 / 深几何、文字色、切换中间帧与按压态实测通过。
 
 ## v5.6.19 / 3048（2026-12-19）
 
