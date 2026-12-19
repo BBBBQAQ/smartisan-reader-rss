@@ -69,12 +69,10 @@ public final class RssColors {
             if (RssPrefs.THEME_LIGHT.equals(mode)) return false;
         } catch (Throwable ignored) {
         }
-        try {
-            int mode = ctx.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
-            return mode == Configuration.UI_MODE_NIGHT_YES;
-        } catch (Throwable t) {
-            return false;
-        }
+        // v5.6.27: "follow system" reads the real system night mode (Resources.getSystem())
+        // instead of ctx's Resources, whose configuration can be stale after an in-place
+        // theme switch on the same Activity instance.
+        return RssPrefs.systemNight();
     }
 
     private static int color(Context ctx, int light, int dark) {
@@ -105,6 +103,11 @@ public final class RssColors {
     /** Title text (unread). */
     public static int title(Context ctx) {
         return color(ctx, 0xcc000000, 0xfff2f2f2);
+    }
+
+    /** v5.6.27: title bar text (#99000000 light / #d9ffffff night, mirrors title_or_btn_text_color). */
+    public static int titleBarText(Context ctx) {
+        return color(ctx, 0x99000000, 0xd9ffffff);
     }
 
     /** Title text (read). Light 0x99000000 -> #666666 (5.74:1 on white); night #B3B3B3 (6.03:1 on the track). */

@@ -1,19 +1,19 @@
-# v4.7 → v5.6.26 重排版验收报告（规则引擎，统一排版风格）
+# v4.7 → v5.6.27 重排版验收报告（规则引擎，统一排版风格）
 
-同一份冻结 RSS 原文（eval/corpus）分别跑 v4.7 基线代码与 v5.6.26 当前代码（仅规则方案）。
+同一份冻结 RSS 原文（eval/corpus）分别跑 v4.7 基线代码与 v5.6.27 当前代码（仅规则方案）。
 
 ## 一、汇总对比
 
 | 源 | 版本 | 空正文/危险残留 | 文本保留(默认/规则) | 图片 原文→默认/规则 | 噪音 原文→清理后 | 方案类型 |
 |---|---|---|---|---|---|---|
 | gcores | v4.7 | — | 96% / 96% | 132 → 132/107 | 1 → 0 | 规则
-| gcores | **v5.6.26** | 0 / 0 | 96% / 96% | 132 → 132/132 | 1 → 0 | 规则 + article
+| gcores | **v5.6.27** | 0 / 0 | 96% / 96% | 132 → 132/132 | 1 → 0 | 规则 + article
 | sspai | v4.7 | — | 90% / 90% | 0 → 0/0 | 11 → 1 | 规则
-| sspai | **v5.6.26** | 0 / 0 | 77% / 77% | 0 → 0/0 | 11 → 0 | 规则 + news
+| sspai | **v5.6.27** | 0 / 0 | 77% / 77% | 0 → 0/0 | 11 → 0 | 规则 + news
 | engadget | v4.7 | — | 100% / 100% | 20 → 19/0 | 0 → 0 | 规则
-| engadget | **v5.6.26** | 0 / 0 | 100% / 100% | 20 → 19/19 | 0 → 0 | 规则 + news
+| engadget | **v5.6.27** | 0 / 0 | 100% / 100% | 20 → 19/19 | 0 → 0 | 规则 + news
 | sspai_full | v4.7 | — | 94% | 13 → 13/13 | 4 → 0 | 规则
-| sspai_full | **v5.6.26** | 0 | 94% / 94% | 13 → 13/13 | 4 → 0 | 规则 + article
+| sspai_full | **v5.6.27** | 0 | 94% / 94% | 13 → 13/13 | 4 → 0 | 规则 + article
 
 
 > sspai 有 2 条为纯平台导语摘要（整条 description 即 Matrix 平台固定导语，RSS 未提供正文）；裁掉导语句并保留剩余摘要文本（不白屏、无导语噪音）。剔除这 2 条后文本保留率：默认 89% / 规则 89%。空正文=0。
@@ -32,7 +32,7 @@
 
 ## 四、验收对照
 
-| 指标 | 目标 | v5.6.26 实测 | 结论 |
+| 指标 | 目标 | v5.6.27 实测 | 结论 |
 |---|---|---|---|
 | gcores 图片保全 | 132/132 | 132 | ✅ |
 | sspai_full 图片保全 | 13/13 | 13 | ✅ |
@@ -64,14 +64,14 @@
 - 图注净增（清理后 − 原文）：0
 
 ### sspai_full（extractArticle 全文 + 单篇 apply）
-- 原文 plain=4569 → v5.6.26 默认 4298 / 规则 4298（v4.7 默认 4298 / 规则 4298）
+- 原文 plain=4569 → v5.6.27 默认 4298 / 规则 4298（v4.7 默认 4298 / 规则 4298）
 - 图片 13 → 默认 13 / 规则 13；图注 0 → 0
 - 开头残留分隔线：否；表格横滚容器：无；代码块横滚容器：无
 - 内容类型识别：article（普通文章）
 
 ## 六、原始数据
 
-- `v50/<feed>.jsonl`：v5.6.26 逐条结果（与 baseline 同结构，便于逐篇 diff）
+- `v50/<feed>.jsonl`：v5.6.27 逐条结果（与 baseline 同结构，便于逐篇 diff）
 
 
 ### 改了什么
@@ -1203,3 +1203,33 @@
     - **卡内分组**：字体卡 label → 分段控件 ≈ 6dp（旧 8）；控件 / 预览 → 下一 label ≈ 12dp（旧 16）；分隔线 → label ≈ 10dp（旧 12）；翻译卡「翻译模式」→ 分段 6dp、分段 → 提示 6dp、提示 → 分隔线 12dp。
     - **整体高度**：整页滚动由 v5.6.25 约 4 屏减为约 3.5 屏（关于卡底距页面底部 20dp，旧 24dp）；夜间模式（卡片 `(35,35,35)`、页底 `(18,18,18)`）间距与浅色一致、光晕柔和；关于卡显示「版本 5.6.26」；`adb logcat -d | grep -cE "too large|FATAL"` = 0（浅色 / 夜间各一次）；测后恢复基线：浅色、首页、4 订阅 / 62 篇 / 58 已读、`article_img_cache` 0 文件。
 - 构建产物：`build/rss_signed_v5626.apk` = `../锤子阅读-RSS版.apk`（19,898,049 字节，`versionCode 3055 / versionName 5.6.26`，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481…` 不变，sha1 `594788a2c0a35ebee21bde03d48b34d359fb8af9`）。
+
+---
+
+## 五十二、v5.6.27 主题切换原地重建消除抖动、关于卡片新版本更新提示（2026-12-20）
+
+- 背景：v5.6.26 交付后用户反馈两件事：① 设置页切换主题时会抖动（闪黑/白帧、滚动位置先回顶再跳回，返回首页时旧主题内容闪入并再次重建）；② 希望版本号处增加「发现新版本」更新提示，并可点击查看。
+- 改动：
+  - **主题切换改原地重建（不再 `Activity.recreate()`）**
+    - 新增 `RssTheme`（`refreshInPlace` / `refreshHome` / `rethemeTitleBar` / `drawable`）：设置页走 `rebuildPageKeepingScroll()`；首页重新应用系统栏、标题栏背景/文字色与三个图标（反射 `TitleBar` 私有左右图标列表）、`RssFragment.applyTheme()`、`RssAdapter` 按 `night` 标记重建行背景；其余页回退 `recreate` 并 `overridePendingTransition(0, 0)`。
+    - 新增 `RssScrollView`：`restoreScrollY(y)` 在首次 `onLayout` 内容高度可用时直接 `scrollTo`，首帧前完成定位（不会先回顶再跳回）。
+    - `RssPrefs` 新增 `themedContext(base)`（按 `theme_mode` 生成对应 night 的 ConfigurationContext）、`noteThemeApplied(activity)`（更新快照，避免 `BaseActivity.onResume → syncTheme` 再次 recreate）及更新缓存读写；`syncTheme` 优先 `refreshInPlace`；`RssColors.isNight` 跟随系统时改读 `RssPrefs.systemNight()`，避免 Activity 旧 Resources 的陈旧配置。
+    - `RssSettingsActivity`：`onCreate` → `showPage(0)`；点击主题时仅当 `isNight` 实际变化才原地重建，否则只刷新选项样式；原 AI / 翻译提示词的 `rememberScrollAndRecreate` 统一改为原地重建并保留滚动位置。
+    - 标题栏、返回键、Tab 指示条、列表行背景、设置页根背景等主题资源改用 `themedContext` / `RssTheme.drawable` 解析，避免沿用旧 Configuration 的 drawable。
+  - **状态栏图标随主题同步修复**（`RssSystemBars.updateLightStatusBar`）：Android 11+ 在调用 `WindowInsetsController.setSystemBarsAppearance` 的同时同步 decor 的 `SYSTEM_UI_FLAG_LIGHT_STATUS_BAR / LIGHT_NAVIGATION_BAR`，修复深色模式状态栏图标仍为深色（深底深字）的问题（该问题在 v5.6.26 夜间截图中已存在）。
+  - **关于卡片新增新版本更新提示（`RssUpdate` + `RssFetcher.fetchJson`）**
+    - `RssFetcher.fetchJson(url)`：以 `Accept: application/json` 请求 GitHub API（`application/vnd.api+json` 返回 415）。
+    - `RssUpdate.check`：请求 `https://api.github.com/repos/BBBBQAQ/smartisan-reader-rss/releases/latest`，解析 `tag_name` / `html_url`，与 `CURRENT_VERSION = "5.6.27"` 按数值分段比较（`compareVersions`，如 `v5.10.0 > v5.9.9`）；成功写入 `RssPrefs` 缓存（6 小时内直接用缓存不联网），失败 60 秒冷却并回退旧缓存。
+    - 关于卡片版本行下方新增提示 TextView（`accentText` 蓝色、居中）：有新版本显示「发现新版本 vX.Y.Z · 点击查看」，点击以 `ACTION_VIEW` 打开对应 Release 页；无更新、请求失败或当前已是最新时隐藏。
+    - 版本号四处同步为 **3056 / 5.6.27**（`apktool.yml`、`AndroidManifest.xml`、`RssSettingsActivity` `aboutVersion.setText("版本 5.6.27")`、`eval/Compare.java` 全部 8 处标签含 `v4.7 → v5.6.27`）。
+- 验证：
+  - Unit50：更新旧版本断言为 5.6.27 / 3056，新增 `testV5627()`（设置页原地重建、`RssScrollView`、`RssTheme`、`RssAdapter` night 重建、`RssTabStrip` themedContext、`RssPrefs.themedContext / noteThemeApplied / setUpdateInfo`、`RssUpdate` 常量与 `isNewer / compareVersions` 边界（当前版本不提示、`v5.6.28` 提示、`v5.10.0 > v5.9.9`、`v5.6.27-beta` 视为 5.6.27）、`RssSystemBars` 同步 decor 标志、四处版本号），**RESULT pass=798 fail=0**。
+  - Compare：`v50/*.jsonl` 3 个文件（gcores / sspai / engadget）与上版字节一致；报告前 74 行规范化版本号后 diff=0；`eval/report.md` 头部替换为 v5.6.27 输出并追加本节（共 1235 行）。
+  - 模拟器实测（emulator-5554，1080×2160，Android 11；截图 `shots/v527/`，录屏 `theme_switch_dark_light_dark.mp4`）：
+    - **切换无抖动**：设置页滚动 150px 后录屏切换 深色→浅色→深色（19 帧），平均亮度 46.2 → 235.6（单帧直达）→ 45.6（单帧直达），无黑帧 / 白帧过渡；切换后帧与切换前截图垂直对齐 dy=0（滚动位置保持）；动画结束后帧间差 ≤ 1.0。
+    - **返回首页无旧主题闪入**：深色首页 → 设置 → 返回首页录屏 39 帧，全程亮度 29–30（深色），仅页面滑动过渡，无浅色帧、无二次 recreate。
+    - **列表主题刷新**：订阅少数派 10 篇后，首页列表在深色 / 浅色下背景、标题、摘要、来源行、未读点随主题切换正确重建。
+    - **状态栏图标**：深色（首页 / 设置页）状态栏像素最大亮度 255（白色图标），浅色为深色图标（最小 102），切换即时生效。
+    - **更新提示**：真实请求 GitHub latest（当时 v5.6.26）→ 缓存 `update_latest_tag=v5.6.26`，关于卡不显示提示；注入缓存 `v5.99.0`（新鲜时间）→ 关于卡在「版本 5.6.27」下方显示「发现新版本 v5.99.0 · 点击查看」，点击后 `START VIEW https://github.com/BBBBQAQ/smartisan-reader-rss/releases/tag/v5.99.0` 打开浏览器；浅色 / 深色均正常。发布 v5.6.27 后最新版本等于当前版本，`isNewer` 为 false，提示自动隐藏。
+    - 日志 `adb logcat -d | grep -cE "FATAL EXCEPTION|too large"` = 0。
+- 构建产物：`build/rss_signed_v5627.apk` = `../锤子阅读-RSS版.apk`（19,902,145 字节，`versionCode 3056 / versionName 5.6.27`，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481…` 不变，sha1 `4422158c3d6e8ab536a4bc696df1f77fd25d08b3`）。

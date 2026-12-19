@@ -9,6 +9,7 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Shader;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
@@ -104,10 +105,10 @@ public class RssSettingsActivity extends BaseActivity {
     private boolean aiSectionExpanded;
     private boolean trSectionExpanded;
 
-    // v5.5.3: scroll offset kept across recreate() so toggling a collapsible section (or
-    // switching the theme) leaves the page at the same place instead of jumping to the top.
+    // v5.5.3: scroll offset kept across rebuilds so toggling a collapsible section or
+    // switching the theme leaves the page at the same place instead of jumping to the top.
+    // v5.6.27: rebuilds happen in place (no Activity.recreate), so no static hand-off is needed.
     private ScrollView scrollRef;
-    private static int sRestoreScrollY = -1;
 
     // v5.6.17: unified design tokens — one radius scale + one card shadow for the page.
     // v5.6.23: one padding value for all four card sides (12dp) and a soft, even ambient
@@ -168,7 +169,37 @@ public class RssSettingsActivity extends BaseActivity {
         super.onCreate(savedInstanceState);
         RssPrefs.cleanupLegacy(this);
         RssAutoRefresh.schedule(this);
+        showPage(0);
+        refreshAsyncLabels();
+    }
 
+    /** v5.6.27: builds the page for the current theme and installs it in the existing window. */
+    private void showPage(int restoreY) {
+        View built = buildPage(restoreY);
+        setContentView(built);
+        RssSystemBars.apply(this, RssColors.settingsBg(this));
+    }
+
+    /**
+     * v5.6.27: re-themes the page in place — no Activity.recreate(), so there is no black
+     * frame, no transition animation, and the scroll offset is restored before the first draw.
+     */
+    void rebuildPageKeepingScroll() {
+        int y = scrollRef != null ? scrollRef.getScrollY() : 0;
+        showPage(y);
+        RssPrefs.noteThemeApplied(this);
+        refreshAsyncLabels();
+    }
+
+    /** Reflects background model fetches after a (re)build. */
+    private void refreshAsyncLabels() {
+        refreshModelLabel();
+        if (sModelsLoading) fetchModels(false, false);
+        refreshTrModelLabel();
+        if (sTrModelsLoading) fetchTrModels(false, false);
+    }
+
+    private View buildPage(final int restoreY) {
         final RelativeLayout root = new RelativeLayout(this);
         root.setBackgroundColor(RssColors.settingsBg(this));
         root.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
@@ -184,7 +215,10 @@ public class RssSettingsActivity extends BaseActivity {
         root.addView(statusBg, lpStatusBg);
 
         // Same title bar layout as the subscription management page (height, style, shadow).
-        final View titleRoot = LayoutInflater.from(this).inflate(R.layout.titlebar, root, false);
+        // v5.6.27: inflate with the current theme context so the title colour and back icon
+        // resolve to the night/day resources even after an in-place theme switch.
+        final Context ui = RssPrefs.themedContext(this);
+        final View titleRoot = LayoutInflater.from(ui).inflate(R.layout.titlebar, root, false);
         titleRoot.setId(0x7e500103);
         root.addView(titleRoot);
         // v5.6.17: the legacy hairline above the title bar would draw a stray line between the
@@ -193,8 +227,11 @@ public class RssSettingsActivity extends BaseActivity {
         if (aboveLine != null) aboveLine.setVisibility(View.GONE);
         TitleBar tb = (TitleBar) titleRoot.findViewById(R.id.title_bar);
         tb.setCenterText("设置");
+        tb.setCenterTextColor(RssColors.titleBarText(this));
         tb.setShadowVisible(false);
         ImageView back = tb.a(R.drawable.back);
+        Drawable backDrawable = RssTheme.drawable(this, R.drawable.back);
+        if (backDrawable != null) back.setImageDrawable(backDrawable);
         back.setContentDescription("返回");
         back.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -203,7 +240,7 @@ public class RssSettingsActivity extends BaseActivity {
             }
         });
 
-        final ScrollView scroll = new ScrollView(this);
+        final RssScrollView scroll = new RssScrollView(this);
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(false);
         // v5.6.17: let the page background run under the transparent navigation bar; the
@@ -251,9 +288,21 @@ public class RssSettingsActivity extends BaseActivity {
                     String curSel = (cur == null || RssPrefs.THEME_SYSTEM.equals(cur))
                             ? RssPrefs.THEME_SYSTEM : cur;
                     if (themeModes[idx].equals(curSel)) return;
+                    boolean wasNight = RssColors.isNight(RssSettingsActivity.this);
                     RssPrefs.setThemeMode(RssSettingsActivity.this, themeModes[idx]);
-                    rememberScroll();
-                    RssPrefs.recreateForTheme(RssSettingsActivity.this);
+                    boolean nowNight = RssColors.isNight(RssSettingsActivity.this);
+                    if (wasNight == nowNight) {
+                        // e.g. light -> follow-system while the system is light: only the
+                        // selected segment style changes, the palette stays the same.
+                        for (int j = 0; j < themeOpts.length; j++) {
+                            styleOption(themeOpts[j], j == idx);
+                        }
+                        RssPrefs.noteThemeApplied(RssSettingsActivity.this);
+                        return;
+                    }
+                    // v5.6.27: rebuild in place instead of Activity.recreate() — no black
+                    // frame, no flash, scroll position kept.
+                    rebuildPageKeepingScroll();
                 }
             });
         }
@@ -952,7 +1001,7 @@ public class RssSettingsActivity extends BaseActivity {
         aboutBox.addView(aboutName, lpName);
 
         TextView aboutVersion = new TextView(this);
-        aboutVersion.setText("版本 5.6.26");
+        aboutVersion.setText("版本 5.6.27");
         aboutVersion.setTextSize(12.5f);
         aboutVersion.setTextColor(RssColors.meta(this));
         aboutVersion.setGravity(Gravity.CENTER);
@@ -960,6 +1009,41 @@ public class RssSettingsActivity extends BaseActivity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lpVersion.topMargin = dp(4);
         aboutBox.addView(aboutVersion, lpVersion);
+
+        // v5.6.27: new-version hint right below the version line (hidden unless GitHub has a
+        // release newer than this build). Tapping it opens that release page.
+        final TextView aboutUpdate = new TextView(this);
+        aboutUpdate.setTextSize(12.5f);
+        aboutUpdate.setTextColor(RssColors.accentText(this));
+        aboutUpdate.setGravity(Gravity.CENTER);
+        aboutUpdate.setPadding(dp(4), dp(4), dp(4), dp(4));
+        aboutUpdate.setIncludeFontPadding(false);
+        aboutUpdate.setVisibility(View.GONE);
+        LinearLayout.LayoutParams lpUpdate = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpUpdate.topMargin = dp(2);
+        aboutBox.addView(aboutUpdate, lpUpdate);
+        RssUpdate.check(this, new RssUpdate.Callback() {
+            @Override
+            public void onUpdate(boolean hasUpdate, final String tag, final String url) {
+                if (!hasUpdate || tag == null || url == null) {
+                    aboutUpdate.setVisibility(View.GONE);
+                    return;
+                }
+                aboutUpdate.setText("发现新版本 " + tag + " · 点击查看");
+                aboutUpdate.setContentDescription("发现新版本 " + tag + "，点击查看");
+                aboutUpdate.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        try {
+                            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                });
+                aboutUpdate.setVisibility(View.VISIBLE);
+            }
+        });
 
         TextView aboutSlogan = new TextView(this);
         aboutSlogan.setText("优雅阅读永不过时");
@@ -1000,8 +1084,6 @@ public class RssSettingsActivity extends BaseActivity {
         lpAboutCard.bottomMargin = dp(SPACE_PAGE_BOTTOM);
         content.addView(aboutCard, lpAboutCard);
 
-        setContentView(root);
-        RssSystemBars.apply(this, RssColors.settingsBg(this));
         RssSystemBars.listen(root, new RssSystemBars.InsetsListener() {
             @Override
             public void onInsets(int left, int top, int right, int bottom) {
@@ -1022,52 +1104,20 @@ public class RssSettingsActivity extends BaseActivity {
                 }
             }
         });
-
-        // v5.5.3: restore the scroll offset saved before the last recreate() so toggling a
-        // collapsible section or switching the theme keeps the page where the user was.
-        if (sRestoreScrollY >= 0) {
-            final int restoreY = sRestoreScrollY;
-            sRestoreScrollY = -1;
-            restoreScroll(scroll, restoreY, 0);
-        }
-
-        // reflect a background model fetch that finished while we were away / before recreate
-        refreshModelLabel();
-        if (sModelsLoading) fetchModels(false, false);
-        refreshTrModelLabel();
-        if (sTrModelsLoading) fetchTrModels(false, false);
+        // v5.6.27: restore the scroll offset in the ScrollView's first layout pass (before
+        // the first frame is drawn) so a rebuilt page never flashes at the top.
+        if (restoreY > 0) scroll.restoreScrollY(restoreY);
+        return root;
     }
 
-    // ---- v5.5.3: keep scroll position across recreate() ----
-
-    /** Records the current scroll offset so the recreated page can return to it. */
-    private void rememberScroll() {
-        sRestoreScrollY = scrollRef != null ? scrollRef.getScrollY() : -1;
-    }
-
-    private void rememberScrollAndRecreate() {
-        rememberScroll();
-        recreate();
-    }
+    // ---- v5.5.3: keep scroll position across page rebuilds ----
 
     /**
-     * Applies the saved scroll offset once the content has been measured. Before the first
-     * layout pass the ScrollView clamps scrollTo() to 0, so retry on the next frame until the
-     * content height is known (a handful of frames at most).
+     * v5.6.27: prompt saves used to call recreate() (black frame + scroll jump). The page is
+     * now rebuilt in place inside the same Activity and keeps its scroll offset.
      */
-    private void restoreScroll(final ScrollView scroll, final int y, final int attempt) {
-        if (scroll == null || y <= 0) return;
-        scroll.post(new Runnable() {
-            @Override
-            public void run() {
-                int contentH = scroll.getChildCount() > 0 ? scroll.getChildAt(0).getHeight() : 0;
-                if (contentH <= 0 && attempt < 10) {
-                    restoreScroll(scroll, y, attempt + 1);
-                    return;
-                }
-                scroll.scrollTo(0, y);
-            }
-        });
+    private void rememberScrollAndRecreate() {
+        rebuildPageKeepingScroll();
     }
 
     // ---- v4.3: model list fetch ----

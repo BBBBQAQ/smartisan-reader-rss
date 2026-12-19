@@ -108,6 +108,14 @@ public class RssFetcher {
         return fetchInternal(url, null, null, 8000, 12000, 15000L, "application/vnd.api+json");
     }
 
+    /**
+     * v5.6.27: bounded GET for plain JSON endpoints (GitHub REST API rejects the JSON:API
+     * Accept header with 415). Same deadline model as {@link #fetchQuick(String)}.
+     */
+    public static Response fetchJson(String url) throws FetchException {
+        return fetchInternal(url, null, null, 8000, 12000, 15000L, "application/json");
+    }
+
     private static Response fetchInternal(String url, String etag, String lastModified,
                                           int connectTimeout, int readTimeout, long totalTimeoutMs,
                                           String accept) throws FetchException {

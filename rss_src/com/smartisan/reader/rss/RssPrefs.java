@@ -25,6 +25,10 @@ public final class RssPrefs {
 
     public static final String PREFS = "rss_prefs";
     public static final String KEY_THEME = "theme_mode";
+    // v5.6.27: cached GitHub "latest release" result for the About card update hint.
+    public static final String KEY_UPDATE_TAG = "update_latest_tag";
+    public static final String KEY_UPDATE_URL = "update_latest_url";
+    public static final String KEY_UPDATE_AT = "update_checked_at";
     /** Legacy shared size key (pre-v5.4). New installs store the list and article sizes separately. */
     public static final String KEY_FONT = "font_class";
     public static final String KEY_LIST_FONT = "list_font_class";
@@ -132,6 +136,44 @@ public final class RssPrefs {
         String v = THEME_DARK.equals(mode) ? THEME_DARK
                 : (THEME_LIGHT.equals(mode) ? THEME_LIGHT : THEME_SYSTEM);
         sp(ctx).edit().putString(KEY_THEME, v).commit();
+    }
+
+    // ---- v5.6.27: cached latest-release info for the update hint ----
+
+    public static String updateLatestTag(Context ctx) {
+        if (ctx == null) return null;
+        try {
+            return sp(ctx).getString(KEY_UPDATE_TAG, null);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    public static String updateLatestUrl(Context ctx) {
+        if (ctx == null) return null;
+        try {
+            return sp(ctx).getString(KEY_UPDATE_URL, null);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    public static long updateCheckedAt(Context ctx) {
+        if (ctx == null) return 0L;
+        try {
+            return sp(ctx).getLong(KEY_UPDATE_AT, 0L);
+        } catch (Throwable t) {
+            return 0L;
+        }
+    }
+
+    public static void setUpdateInfo(Context ctx, String tag, String url, long checkedAt) {
+        if (ctx == null) return;
+        sp(ctx).edit()
+                .putString(KEY_UPDATE_TAG, tag)
+                .putString(KEY_UPDATE_URL, url)
+                .putLong(KEY_UPDATE_AT, checkedAt)
+                .commit();
     }
 
     // ---- AI summary settings ----
@@ -702,6 +744,28 @@ public final class RssPrefs {
     }
 
     /**
+     * v5.6.27: a Context whose Resources match the current in-app theme. Unlike
+     * {@link #wrapContext(Context)} (which only runs at attachBaseContext time), this also
+     * works after the theme changed in place — the Activity's own Resources still carry the
+     * configuration it was created with, so it returns a fresh configuration context when
+     * they disagree. With no mismatch it returns {@code base} unchanged.
+     */
+    public static Context themedContext(Context base) {
+        if (base == null) return null;
+        try {
+            Configuration cfg = new Configuration(base.getResources().getConfiguration());
+            boolean night = wantNight(themeMode(base));
+            int want = night ? Configuration.UI_MODE_NIGHT_YES : Configuration.UI_MODE_NIGHT_NO;
+            int cur = cfg.uiMode & Configuration.UI_MODE_NIGHT_MASK;
+            if (cur == want) return base;
+            cfg.uiMode = (cfg.uiMode & ~Configuration.UI_MODE_NIGHT_MASK) | want;
+            return base.createConfigurationContext(cfg);
+        } catch (Throwable t) {
+            return base;
+        }
+    }
+
+    /**
      * Per-activity theme snapshot taken the first time the activity resumes. syncTheme compares
      * it with the current preference instead of the activity's Resources configuration: the old
      * implementation flipped the process-wide Resources with updateConfiguration(), which made
@@ -709,6 +773,15 @@ public final class RssPrefs {
      * recreate — leaving a dark page with freshly inflated light tabs (or vice versa).
      */
     private static final WeakHashMap<Activity, Boolean> sThemeSnapshot = new WeakHashMap<Activity, Boolean>();
+
+    /** v5.6.27: records that {@code activity} already displays the current theme (in-place refresh). */
+    public static void noteThemeApplied(Activity activity) {
+        if (activity == null) return;
+        try {
+            sThemeSnapshot.put(activity, Boolean.valueOf(wantNight(themeMode(activity))));
+        } catch (Throwable ignored) {
+        }
+    }
 
     // v4.7: theme-switch debounce. The previous static boolean was reset from the OLD decor
     // view's postDelayed callback, which never runs once the activity is recreated, leaving the
@@ -733,6 +806,9 @@ public final class RssPrefs {
             long now = android.os.SystemClock.uptimeMillis();
             if (activity == sLastRecreatedActivity && now - sLastRecreateAt < 450L) return;
             sThemeSnapshot.put(activity, Boolean.valueOf(want));
+            // v5.6.27: refresh the RSS pages in place instead of recreating the Activity
+            // (recreate produced a black frame and, on the home page, an old-theme flash).
+            if (RssTheme.refreshInPlace(activity)) return;
             recreateForTheme(activity);
         } catch (Throwable ignored) {
         }
@@ -762,6 +838,10 @@ public final class RssPrefs {
         try {
             applyTheme(activity);
             applyWindowBg(activity);
+            try {
+                activity.overridePendingTransition(0, 0);
+            } catch (Throwable ignored2) {
+            }
             activity.recreate();
         } catch (Throwable ignored) {
         }
@@ -773,7 +853,9 @@ public final class RssPrefs {
         try {
             Window window = activity.getWindow();
             if (window == null) return;
-            int color = RssColors.pageBg(activity);
+            // v5.6.27: the settings page sits on the light-gray / near-black settings canvas.
+            int color = (activity instanceof RssSettingsActivity)
+                    ? RssColors.settingsBg(activity) : RssColors.pageBg(activity);
             window.setBackgroundDrawable(new ColorDrawable(color));
         } catch (Throwable ignored) {
         }

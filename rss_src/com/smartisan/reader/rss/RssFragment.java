@@ -162,6 +162,7 @@ public class RssFragment extends a implements RssBus.Listener {
     private void updateUnreadToggle() {
         if (unreadToggle == null) return;
         Context ctx = unreadToggle.getContext();
+        unreadToggle.setBackgroundColor(RssColors.pageBg(ctx));
         if (unreadOnly) {
             unreadToggle.setTextColor(RssColors.accentText(ctx));
             unreadToggle.getPaint().setFakeBoldText(true);
@@ -172,6 +173,28 @@ public class RssFragment extends a implements RssBus.Listener {
         unreadToggle.setSelected(unreadOnly);
         unreadToggle.setContentDescription(unreadOnly ? "只看未读：已开启" : "只看未读：关闭");
         unreadToggle.invalidate();
+    }
+
+    /**
+     * v5.6.27: re-applies the current theme to the existing home list without rebuilding the
+     * view tree, so the theme switch keeps the list scroll position and loaded pages.
+     */
+    public void applyTheme() {
+        Activity act = getActivity();
+        if (act == null || viewDestroyed || root == null) return;
+        try {
+            android.graphics.drawable.Drawable bg =
+                    RssTheme.drawable(act, R.drawable.activity_content_background);
+            if (bg != null) root.setBackgroundDrawable(bg);
+        } catch (Throwable ignored) {
+        }
+        if (headerScroll != null) {
+            headerScroll.setBackgroundColor(RssColors.titleBarBg(act));
+        }
+        if (tabs != null) tabs.refreshPalette();
+        if (unreadToggle != null) updateUnreadToggle();
+        if (adapter != null) adapter.notifyDataSetChanged();
+        styleStateActionButton();
     }
 
     @Override

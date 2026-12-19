@@ -75,14 +75,17 @@ public class RssAdapter extends BaseAdapter {
     @Override
     public View getView(int position, View convertView, ViewGroup parent) {
         float scale = RssPrefs.listFontScale(RssPrefs.listFontClass(context));
+        boolean night = RssColors.isNight(context);
         Holder h;
         if (convertView == null) {
-            convertView = buildView(scale);
+            convertView = buildView(scale, night);
             h = (Holder) convertView.getTag();
         } else {
             h = (Holder) convertView.getTag();
-            if (h.scale != scale) {
-                convertView = buildView(scale);
+            // v5.6.27: rebuild the row when the font size OR the theme changed, since the
+            // summary / meta colours, dot and row background are baked in at build time.
+            if (h.scale != scale || h.night != night) {
+                convertView = buildView(scale, night);
                 h = (Holder) convertView.getTag();
             }
         }
@@ -136,10 +139,20 @@ public class RssAdapter extends BaseAdapter {
         return convertView;
     }
 
-    private View buildView(float scale) {
+    private View buildView(float scale, boolean night) {
         RelativeLayout root = new RelativeLayout(context);
         root.setLayoutParams(new AbsListView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        root.setBackgroundResource(R.drawable.list_background_selector);
+        // v5.6.27: resolve the row selector with the current theme (works after in-place switch)
+        android.graphics.drawable.Drawable rowBg = RssTheme.drawable(context, R.drawable.list_background_selector);
+        if (rowBg != null) {
+            root.setBackgroundDrawable(rowBg);
+        } else {
+            android.graphics.drawable.StateListDrawable sd = new android.graphics.drawable.StateListDrawable();
+            sd.addState(new int[]{android.R.attr.state_pressed},
+                    new android.graphics.drawable.ColorDrawable(RssColors.pressedBg(context)));
+            sd.addState(new int[]{}, new android.graphics.drawable.ColorDrawable(RssColors.pageBg(context)));
+            root.setBackgroundDrawable(sd);
+        }
 
         RelativeLayout body = new RelativeLayout(context);
         body.setPadding(marginLeft, dp(16), 0, dp(16));
@@ -220,6 +233,7 @@ public class RssAdapter extends BaseAdapter {
         h.thumb = thumb;
         h.dot = dot;
         h.scale = scale;
+        h.night = night;
         root.setTag(h);
         return root;
     }
@@ -231,6 +245,7 @@ public class RssAdapter extends BaseAdapter {
         ImageView thumb;
         View dot;
         float scale;
+        boolean night;
     }
 
     private int dp(float v) {

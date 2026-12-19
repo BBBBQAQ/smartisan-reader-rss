@@ -104,13 +104,18 @@ public class RssTabStrip extends RadioGroup {
         refreshPalette();
     }
 
-    /** Loads the theme drawables and colours (also re-run when the view is attached). */
+    /** Loads the theme drawables and colours (also re-run when the view is attached or rethemed). */
     public void refreshPalette() {
         Context ctx = getContext();
-        chip = ctx.getResources().getDrawable(R.drawable.explore_category_btn_selected);
-        press = ctx.getResources().getDrawable(R.drawable.explore_category_btn_press);
+        // v5.6.27: resolve the stock chip / press drawables against the current app theme so
+        // this also works after an in-place theme switch (Activity Resources stay stale).
+        Context ui = RssPrefs.themedContext(ctx);
+        chip = ui.getResources().getDrawable(R.drawable.explore_category_btn_selected);
+        press = ui.getResources().getDrawable(R.drawable.explore_category_btn_press);
         textNormal = RssColors.tabText(ctx);
         textSelected = RssColors.tabSelectedText(ctx);
+        if (getChildCount() > 0) snapColors();
+        invalidate();
     }
 
     /** Jumps the chip onto the checked tab without animating. */

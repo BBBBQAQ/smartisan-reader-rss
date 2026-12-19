@@ -263,7 +263,11 @@ public final class RssSystemBars {
                             | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
                     c.setSystemBarsAppearance(night ? 0 : mask, mask);
                 }
-            } else if (Build.VERSION.SDK_INT >= 23) {
+            }
+            if (Build.VERSION.SDK_INT >= 23) {
+                // v5.6.27: keep the legacy decor flags in sync with the controller. The theme's
+                // windowLightStatusBar left LIGHT_STATUS_BAR set on the decor, so clearing the
+                // appearance alone still produced dark-on-dark status bar icons in dark mode.
                 View decor = window.getDecorView();
                 if (decor == null) return;
                 int flags = decor.getSystemUiVisibility();

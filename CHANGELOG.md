@@ -1,10 +1,24 @@
 # 更新日志 · CHANGELOG
 
-版本号规则：`versionName` 随功能迭代递增，`versionCode` 从 3000 起逐版 +1（当前 `5.6.26 / 3055`）。
+版本号规则：`versionName` 随功能迭代递增，`versionCode` 从 3000 起逐版 +1（当前 `5.6.27 / 3056`）。
 
 > 说明：v1–v5.2 是项目的早期探索阶段（RSS 解析、首页列表、文章页、AI 重排版规则引擎、
 > 字号拆分、内置思源字体、图注居中、深色模式等），本文件自 v5.3 起逐版记录。
 > 更详细的逐版本验收记录见 [`eval/report.md`](eval/report.md)。
+
+## v5.6.27 / 3056（2026-12-20）
+
+- 主题切换消除抖动（原地重建，不再 `Activity.recreate()`）：
+  - 新增 `RssTheme`：设置页 `rebuildPageKeepingScroll()` 重新 setContentView 并保留滚动位置；首页原地刷新系统栏、标题栏背景 / 文字色与左右图标（反射 `TitleBar` 私有图标列表）、`RssFragment.applyTheme()`、`RssAdapter` 按 `night` 重建行背景；其余页回退 recreate 且 `overridePendingTransition(0, 0)`。
+  - 新增 `RssScrollView.restoreScrollY(y)`：首个 `onLayout` 内容高度可用时直接 `scrollTo`，首帧即定位到原滚动位置；`BaseActivity.onResume → syncTheme` 优先原地刷新并通过 `RssPrefs.noteThemeApplied` 防止返回首页时二次重建。
+  - `RssPrefs.themedContext(base)` 按 `theme_mode` 生成对应夜间配置的 Context，标题栏、返回键、Tab 指示条、列表行背景、设置页根背景等资源统一按目标主题解析；`RssColors.isNight` 在「跟随系统」时改读 `RssPrefs.systemNight()`，避免旧 Resources 配置。
+  - 设置页点击主题：仅当昼夜状态实际变化才原地重建，否则只更新选中样式；AI / 翻译提示词编辑同样改为原地重建并保留滚动位置。
+- 状态栏图标随主题同步：`RssSystemBars.updateLightStatusBar` 在 Android 11+ 同时同步 decor 的 `SYSTEM_UI_FLAG_LIGHT_STATUS_BAR / LIGHT_NAVIGATION_BAR`，修复深色模式深底深字（v5.6.26 已存在）。
+- 关于卡片新增新版本更新提示：
+  - 新增 `RssUpdate`：请求 GitHub `releases/latest`（`RssFetcher.fetchJson`，`Accept: application/json`），解析 `tag_name` / `html_url`，按数值分段与 `CURRENT_VERSION = "5.6.27"` 比较（如 `v5.10.0 > v5.9.9`）；成功缓存 6 小时，失败 60 秒冷却并回退旧缓存。
+  - 有新版本时在「版本 5.6.27」下方显示蓝色「发现新版本 vX.Y.Z · 点击查看」，点击 `ACTION_VIEW` 打开 Release 页；无更新 / 请求失败 / 当前为最新时隐藏。
+- 版本号四处同步为 **3056 / 5.6.27**（`apktool.yml`、`AndroidManifest.xml`、`RssSettingsActivity`、`eval/Compare.java`）。
+- 回归：Unit50 **pass=798 fail=0**（旧版本断言更新为 5.6.27 / 3056，新增 `testV5627`）；Compare `v50/*.jsonl` 字节一致、前 74 行仅版本号差异；模拟器实测：设置页滚动 150px 后 深色→浅色→深色 录屏 19 帧单帧直达无黑 / 白帧、切换前后对齐 dy=0，返回首页 39 帧全程深色无浅色闪入；深浅色状态栏图标与列表行背景正确；真实 GitHub 请求缓存 v5.6.26 不提示，注入 v5.99.0 后提示出现且点击打开浏览器；`FATAL EXCEPTION / too large = 0`。
 
 ## v5.6.26 / 3055（2026-12-19）
 
