@@ -5,8 +5,11 @@ import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.LayoutInflater;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.Interpolator;
 import android.widget.AbsListView;
 import android.widget.AdapterView;
 import android.widget.HorizontalScrollView;
@@ -48,7 +51,8 @@ public class RssFragment extends a implements RssBus.Listener {
     private static final long REFRESH_WATCHDOG_MS = 60000L;
 
     private View root;
-    private RadioGroup tabs;
+    /** v5.6.20: custom strip with a sliding tactile capsule (replaces the flat RadioGroup). */
+    private RssTabStrip tabs;
     private HorizontalScrollView headerScroll;
     private PullToRefreshListView listView;
     private StateView stateView;
@@ -70,6 +74,8 @@ public class RssFragment extends a implements RssBus.Listener {
     /** v5.6.18: original bottom padding of the list / state view before the nav-bar inset is added. */
     private int listBaseBottomPad = -1;
     private int stateBaseBottomPad = -1;
+    /** v5.6.20: suppresses selection slide while tabs are being rebuilt. */
+    private boolean buildingTabs;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private AbsListView.OnScrollListener scrollListener;
@@ -139,7 +145,20 @@ public class RssFragment extends a implements RssBus.Listener {
         tv.setSingleLine(true);
         tv.setClickable(true);
         tv.setFocusable(true);
-        tv.setBackgroundColor(RssColors.pageBg(ctx));
+        // v5.6.20: inset debossed capsule matching the raised tab pill; flips to accent when on.
+        tv.setBackground(RssTabStrip.toggleBackground(ctx, false));
+        tv.setOnTouchListener(new View.OnTouchListener() {
+            @Override
+            public boolean onTouch(View v, MotionEvent ev) {
+                int action = ev.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN) {
+                    pressChip(v, true);
+                } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    pressChip(v, false);
+                }
+                return false;
+            }
+        });
         RelativeLayout.LayoutParams tlp = new RelativeLayout.LayoutParams(w, h);
         tlp.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
         tlp.addRule(RelativeLayout.ALIGN_TOP, R.id.explorer_header_scrollview);
@@ -150,6 +169,15 @@ public class RssFragment extends a implements RssBus.Listener {
                 updateUnreadToggle();
                 resetListAnchor();
                 loadData(false);
+                // soft rebound after the state flips, echoing the tab press spring
+                v.animate().cancel();
+                v.animate().scaleX(1f).scaleY(1f).setDuration(280L)
+                        .setInterpolator(new Interpolator() {
+                            @Override
+                            public float getInterpolation(float t) {
+                                return RssMotion.easeOutBack(t, 1.35f);
+                            }
+                        }).start();
             }
         });
         if (root instanceof ViewGroup) ((ViewGroup) root).addView(tv, tlp);
@@ -157,17 +185,36 @@ public class RssFragment extends a implements RssBus.Listener {
         updateUnreadToggle();
     }
 
+    /** v5.6.20: shared press dip / spring release for the pinned "未读" chip. */
+    private static void pressChip(View v, boolean down) {
+        v.animate().cancel();
+        if (down) {
+            v.animate().scaleX(0.93f).scaleY(0.93f).translationY(1f)
+                    .setDuration(90L).setInterpolator(new DecelerateInterpolator()).start();
+        } else {
+            v.animate().scaleX(1f).scaleY(1f).translationY(0f)
+                    .setDuration(300L).setInterpolator(new Interpolator() {
+                        @Override
+                        public float getInterpolation(float t) {
+                            return RssMotion.easeOutBack(t, 1.35f);
+                        }
+                    }).start();
+        }
+    }
+
     /** v5.5.8: accent + bold while the unread-only filter is on; muted label otherwise. */
     private void updateUnreadToggle() {
         if (unreadToggle == null) return;
         Context ctx = unreadToggle.getContext();
         if (unreadOnly) {
-            unreadToggle.setTextColor(RssColors.accentText(ctx));
+            // white on the accent capsule stays >= 4.5:1 in both themes
+            unreadToggle.setTextColor(RssColors.onAccent(ctx));
             unreadToggle.getPaint().setFakeBoldText(true);
         } else {
-            unreadToggle.setTextColor(RssColors.titleRead(ctx));
+            unreadToggle.setTextColor(RssColors.summary(ctx));
             unreadToggle.getPaint().setFakeBoldText(false);
         }
+        unreadToggle.setBackground(RssTabStrip.toggleBackground(ctx, unreadOnly));
         unreadToggle.setSelected(unreadOnly);
         unreadToggle.setContentDescription(unreadOnly ? "只看未读：已开启" : "只看未读：关闭");
         unreadToggle.invalidate();
@@ -189,8 +236,14 @@ public class RssFragment extends a implements RssBus.Listener {
         listBaseBottomPad = -1;
         stateBaseBottomPad = -1;
         root = inflater.inflate(R.layout.fragment_explorer, container, false);
-        tabs = (RadioGroup) root.findViewById(R.id.interest_radiogroup);
+        RadioGroup originalTabs = (RadioGroup) root.findViewById(R.id.interest_radiogroup);
+        tabs = replaceTabStrip(originalTabs);
         headerScroll = (HorizontalScrollView) root.findViewById(R.id.explorer_header_scrollview);
+        if (headerScroll != null) {
+            headerScroll.setBackground(RssTabStrip.barBackground(inflater.getContext()));
+            headerScroll.setClipChildren(false);
+            headerScroll.setClipToPadding(false);
+        }
         setupUnreadToggle(inflater.getContext());
 
         // fragment_explorer has no list container: inflate fragment_timeline_list and host it.
@@ -318,6 +371,10 @@ public class RssFragment extends a implements RssBus.Listener {
                                 resetListAnchor();
                                 if (searchCleared) buildTabs();
                                 loadData(false);
+                            }
+                            // v5.6.20: slide the tactile capsule and cross-fade label colours.
+                            if (!buildingTabs && !searchCleared) {
+                                tabs.onTabSelected(child, true);
                             }
                         }
                         break;
@@ -569,29 +626,61 @@ public class RssFragment extends a implements RssBus.Listener {
 
     private void buildTabs() {
         if (tabs == null) return;
-        tabs.removeAllViews();
-        int checked = addTab(RssStore.tabLabel("全部", totalUnread), TAB_ALL, true);
-        List<String> cats = collectCategories();
-        for (String c : cats) {
-            String name = RssStore.displayCategory(c);
-            int id = addTab(RssStore.tabLabel(name, unreadIn(c)), c, false);
-            if (currentCategory != null && currentCategory.equals(c)) checked = id;
-        }
-        if (currentCategory == null && keyword != null && keyword.length() > 0) {
-            checked = addTab("搜索: " + keyword, TAB_SEARCH, false);
-        }
-        if (checked != 0) {
-            View v = tabs.findViewById(checked);
-            if (v instanceof RadioButton) ((RadioButton) v).setChecked(true);
+        buildingTabs = true;
+        try {
+            tabs.removeAllViews();
+            int checked = addTab(RssStore.tabLabel("全部", totalUnread), TAB_ALL, true);
+            List<String> cats = collectCategories();
+            for (String c : cats) {
+                String name = RssStore.displayCategory(c);
+                int id = addTab(RssStore.tabLabel(name, unreadIn(c)), c, false);
+                if (currentCategory != null && currentCategory.equals(c)) checked = id;
+            }
+            if (currentCategory == null && keyword != null && keyword.length() > 0) {
+                checked = addTab("搜索: " + keyword, TAB_SEARCH, false);
+            }
+            if (checked != 0) {
+                View v = tabs.findViewById(checked);
+                if (v instanceof RadioButton) ((RadioButton) v).setChecked(true);
+                if (v != null) tabs.jumpTo(v);
+            }
+        } finally {
+            buildingTabs = false;
         }
     }
 
+    /**
+     * v5.6.20: swaps the original flat RadioGroup for {@link RssTabStrip} while keeping the
+     * same id / layout params, so the fragment and the resource tree stay compatible.
+     */
+    private RssTabStrip replaceTabStrip(RadioGroup original) {
+        Activity act = getActivity();
+        Context ctx = act != null ? act : original.getContext();
+        ViewGroup parent = (ViewGroup) original.getParent();
+        int index = parent.indexOfChild(original);
+        ViewGroup.LayoutParams lp = original.getLayoutParams();
+        parent.removeViewAt(index);
+        RssTabStrip strip = new RssTabStrip(ctx);
+        strip.setId(R.id.interest_radiogroup);
+        strip.setLayoutParams(lp);
+        parent.addView(strip, index);
+        return strip;
+    }
+
     private int addTab(String name, String tag, boolean bold) {
+        Activity act = getActivity();
+        Context ctx = act != null ? act : root.getContext();
         GestureDetectorRadioButton rb = (GestureDetectorRadioButton)
-                LayoutInflater.from(getActivity()).inflate(R.layout.explorer_bar_radio, tabs, false);
-        int min = (int) (getResources().getDisplayMetrics().density * 48 + 0.5f);
+                LayoutInflater.from(ctx).inflate(R.layout.explorer_bar_radio, tabs, false);
+        float d = ctx.getResources().getDisplayMetrics().density;
+        int min = (int) (d * 48 + 0.5f);
         rb.setMinHeight(min);
         rb.setMinWidth(min);
+        // v5.6.20: padding replaces the old 9-patch padding; the strip paints the capsule.
+        int padH = (int) (d * 15 + 0.5f);
+        rb.setPadding(padH, 0, padH, 0);
+        rb.setBackground(null);
+        rb.setTextColor(RssColors.tabText(ctx));
         rb.setText(name);
         rb.setTag(tag);
         rb.setContentDescription(name);

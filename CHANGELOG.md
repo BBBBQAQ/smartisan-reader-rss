@@ -1,10 +1,19 @@
 # 更新日志 · CHANGELOG
 
-版本号规则：`versionName` 随功能迭代递增，`versionCode` 从 3000 起逐版 +1（当前 `5.6.19 / 3048`）。
+版本号规则：`versionName` 随功能迭代递增，`versionCode` 从 3000 起逐版 +1（当前 `5.6.20 / 3049`）。
 
 > 说明：v1–v5.2 是项目的早期探索阶段（RSS 解析、首页列表、文章页、AI 重排版规则引擎、
 > 字号拆分、内置思源字体、图注居中、深色模式等），本文件自 v5.3 起逐版记录。
 > 更详细的逐版本验收记录见 [`eval/report.md`](eval/report.md)。
+
+## v5.6.20 / 3049（2026-12-19）
+
+- 首页分类标签改为拟物胶囊，并加入弹簧滑动与按压回弹动效：
+  - **新增 `RssMotion`**（纯 JVM，便于单测）：`clamp01`、`easeOutCubic`、`easeOutBack(t, overshoot)`、`lerp`、`blendColor`（ARGB 四通道插值）。
+  - **新增 `RssTabStrip extends RadioGroup`**：由 `RssFragment.replaceTabStrip()` 原位替换原分类栏，保留 `R.id.interest_radiogroup` 与布局参数。自绘 37dp 高选中胶囊（垂直光泽渐变 + 1dp 倒角描边 + 3 层柔和投影 + 深色顶部内高光）；切换时 280ms `easeOutBack(0.85)` 弹簧滑动并附加 0.8dp 中段垂直挤压，220ms 逐帧插值所有标签文字颜色（未选中 `titleRead` ↔ 选中 `accentText`）；按下 90ms 缩放 0.94 + 下沉 1dp，松手 300ms `easeOutBack(1.35)` 回弹，按住时胶囊切换为凹陷渐变并内缩 1dp。
+  - **分类栏表面与「未读」开关**：`barBackground()` 自绘垂直渐变（浅 `#FFFFFF→#F4F6F9`，深 `#212121→#161616`）+ 1dp 发丝线 + 深色顶部轮廓光；`toggleBackground(ctx, on)` 将「未读」开关统一为 30dp 胶囊（关 = 凹陷白胶囊，开 = 强调色凸起胶囊配白字），并加按压缩放与状态切换回弹。标签项去掉原平面 9-patch（`setBackground(null)`），左右 padding 15dp，最小高度仍 48dp。
+  - **`RssColors` 新增 TAB_BAR_* / TAB_PILL_* 令牌**：选中文字在浅 / 深胶囊底 4.52:1 / 6.21:1，未选中文字在浅 / 深栏底 5.30:1 / 8.47:1，「未读」开启白字 5.21:1 / 4.65:1，均 ≥ 4.5:1。
+- 回归：Unit50 新增 57 项断言（缓动、插值、20 项配色对比度与明暗方向、源码回归守卫），**pass=662 fail=0**；Compare 前 74 行仅版本号差异，`v50/*.jsonl` 字节一致。
 
 ## v5.6.19 / 3048（2026-12-19）
 

@@ -36,6 +36,39 @@ public final class RssColors {
     /** v5.6.19: pressed state of the night accent fill (#3D66C8: white text 5.34:1). */
     public static final int DARK_ACCENT_PRESSED = 0xff3d66c8;
 
+    // ---- v5.6.20: home category bar & tactile capsule tokens ----
+    /** Category strip surface: a soft vertical gradient with a hairline bottom edge. */
+    public static final int TAB_BAR_TOP_LIGHT = 0xffffffff;
+    public static final int TAB_BAR_BOTTOM_LIGHT = 0xfff4f6f9;
+    public static final int TAB_BAR_LINE_LIGHT = 0xffdde1e8;
+    public static final int TAB_BAR_TOP_DARK = 0xff212121;
+    public static final int TAB_BAR_BOTTOM_DARK = 0xff161616;
+    public static final int TAB_BAR_LINE_DARK = 0xff2e2e2e;
+
+    /** Raised selected pill: glossy top, slightly cooler bottom, hairline bevel border. */
+    public static final int TAB_PILL_TOP_LIGHT = 0xffffffff;
+    public static final int TAB_PILL_BOTTOM_LIGHT = 0xffecf0f5;
+    public static final int TAB_PILL_BORDER_LIGHT = 0xffc2cad6;
+    public static final int TAB_PILL_TOP_DARK = 0xff303030;
+    public static final int TAB_PILL_BOTTOM_DARK = 0xff242424;
+    public static final int TAB_PILL_BORDER_DARK = 0xff454545;
+
+    /** Pressed pill: recessed shading (darker top edge, lighter body) with a softer border. */
+    public static final int TAB_PILL_PRESS_TOP_LIGHT = 0xffdfe4ec;
+    public static final int TAB_PILL_PRESS_BOTTOM_LIGHT = 0xffeaeef4;
+    public static final int TAB_PILL_PRESS_BORDER_LIGHT = 0xffb8c1cf;
+    public static final int TAB_PILL_PRESS_TOP_DARK = 0xff242424;
+    public static final int TAB_PILL_PRESS_BOTTOM_DARK = 0xff2c2c2c;
+    public static final int TAB_PILL_PRESS_BORDER_DARK = 0xff3a3a3a;
+
+    /** Inner top highlight of the raised pill (light pill is already white, so no-op there). */
+    public static final int TAB_PILL_HIGHLIGHT_LIGHT = 0x00ffffff;
+    public static final int TAB_PILL_HIGHLIGHT_DARK = 0x24ffffff;
+
+    /** Soft drop shadow under the raised pill. */
+    public static final int TAB_SHADOW_LIGHT = 0x26000000;
+    public static final int TAB_SHADOW_DARK = 0x80000000;
+
     private RssColors() {
     }
 
@@ -251,5 +284,66 @@ public final class RssColors {
     /** Loading overlay background. */
     public static int loadingBg(Context ctx) {
         return color(ctx, 0xffffffff, 0xff1b1b1b);
+    }
+
+    // ---- v5.6.20: home category strip / tactile capsule palette ----
+
+    public static int tabBarTop(Context ctx) {
+        return color(ctx, TAB_BAR_TOP_LIGHT, TAB_BAR_TOP_DARK);
+    }
+
+    public static int tabBarBottom(Context ctx) {
+        return color(ctx, TAB_BAR_BOTTOM_LIGHT, TAB_BAR_BOTTOM_DARK);
+    }
+
+    public static int tabBarLine(Context ctx) {
+        return color(ctx, TAB_BAR_LINE_LIGHT, TAB_BAR_LINE_DARK);
+    }
+
+    /** Thin top highlight line of the bar (dark only; the light bar already starts at white). */
+    public static int tabBarHighlight(Context ctx) {
+        return color(ctx, 0x00ffffff, 0x0fffffff);
+    }
+
+    public static int tabPillTop(Context ctx) {
+        return color(ctx, TAB_PILL_TOP_LIGHT, TAB_PILL_TOP_DARK);
+    }
+
+    public static int tabPillBottom(Context ctx) {
+        return color(ctx, TAB_PILL_BOTTOM_LIGHT, TAB_PILL_BOTTOM_DARK);
+    }
+
+    public static int tabPillBorder(Context ctx) {
+        return color(ctx, TAB_PILL_BORDER_LIGHT, TAB_PILL_BORDER_DARK);
+    }
+
+    public static int tabPillPressTop(Context ctx) {
+        return color(ctx, TAB_PILL_PRESS_TOP_LIGHT, TAB_PILL_PRESS_TOP_DARK);
+    }
+
+    public static int tabPillPressBottom(Context ctx) {
+        return color(ctx, TAB_PILL_PRESS_BOTTOM_LIGHT, TAB_PILL_PRESS_BOTTOM_DARK);
+    }
+
+    public static int tabPillPressBorder(Context ctx) {
+        return color(ctx, TAB_PILL_PRESS_BORDER_LIGHT, TAB_PILL_PRESS_BORDER_DARK);
+    }
+
+    public static int tabPillHighlight(Context ctx) {
+        return color(ctx, TAB_PILL_HIGHLIGHT_LIGHT, TAB_PILL_HIGHLIGHT_DARK);
+    }
+
+    public static int tabShadow(Context ctx) {
+        return color(ctx, TAB_SHADOW_LIGHT, TAB_SHADOW_DARK);
+    }
+
+    /** Unselected category label (titleRead: 5.4:1 on the light bar, 8.5:1 on the night bar). */
+    public static int tabText(Context ctx) {
+        return titleRead(ctx);
+    }
+
+    /** Selected category label on the raised pill (light #4067CC 4.73:1; night #7FA3F0 5.28:1). */
+    public static int tabSelectedText(Context ctx) {
+        return accentText(ctx);
     }
 }
