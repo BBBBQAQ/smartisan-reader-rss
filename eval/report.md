@@ -1,19 +1,19 @@
-# v4.7 → v5.6.21 重排版验收报告（规则引擎，统一排版风格）
+# v4.7 → v5.6.24 重排版验收报告（规则引擎，统一排版风格）
 
-同一份冻结 RSS 原文（eval/corpus）分别跑 v4.7 基线代码与 v5.6.21 当前代码（仅规则方案）。
+同一份冻结 RSS 原文（eval/corpus）分别跑 v4.7 基线代码与 v5.6.24 当前代码（仅规则方案）。
 
 ## 一、汇总对比
 
 | 源 | 版本 | 空正文/危险残留 | 文本保留(默认/规则) | 图片 原文→默认/规则 | 噪音 原文→清理后 | 方案类型 |
 |---|---|---|---|---|---|---|
 | gcores | v4.7 | — | 96% / 96% | 132 → 132/107 | 1 → 0 | 规则
-| gcores | **v5.6.21** | 0 / 0 | 96% / 96% | 132 → 132/132 | 1 → 0 | 规则 + article
+| gcores | **v5.6.24** | 0 / 0 | 96% / 96% | 132 → 132/132 | 1 → 0 | 规则 + article
 | sspai | v4.7 | — | 90% / 90% | 0 → 0/0 | 11 → 1 | 规则
-| sspai | **v5.6.21** | 0 / 0 | 77% / 77% | 0 → 0/0 | 11 → 0 | 规则 + news
+| sspai | **v5.6.24** | 0 / 0 | 77% / 77% | 0 → 0/0 | 11 → 0 | 规则 + news
 | engadget | v4.7 | — | 100% / 100% | 20 → 19/0 | 0 → 0 | 规则
-| engadget | **v5.6.21** | 0 / 0 | 100% / 100% | 20 → 19/19 | 0 → 0 | 规则 + news
+| engadget | **v5.6.24** | 0 / 0 | 100% / 100% | 20 → 19/19 | 0 → 0 | 规则 + news
 | sspai_full | v4.7 | — | 94% | 13 → 13/13 | 4 → 0 | 规则
-| sspai_full | **v5.6.21** | 0 | 94% / 94% | 13 → 13/13 | 4 → 0 | 规则 + article
+| sspai_full | **v5.6.24** | 0 | 94% / 94% | 13 → 13/13 | 4 → 0 | 规则 + article
 
 
 > sspai 有 2 条为纯平台导语摘要（整条 description 即 Matrix 平台固定导语，RSS 未提供正文）；裁掉导语句并保留剩余摘要文本（不白屏、无导语噪音）。剔除这 2 条后文本保留率：默认 89% / 规则 89%。空正文=0。
@@ -32,7 +32,7 @@
 
 ## 四、验收对照
 
-| 指标 | 目标 | v5.6.21 实测 | 结论 |
+| 指标 | 目标 | v5.6.24 实测 | 结论 |
 |---|---|---|---|
 | gcores 图片保全 | 132/132 | 132 | ✅ |
 | sspai_full 图片保全 | 13/13 | 13 | ✅ |
@@ -64,14 +64,15 @@
 - 图注净增（清理后 − 原文）：0
 
 ### sspai_full（extractArticle 全文 + 单篇 apply）
-- 原文 plain=4569 → v5.6.21 默认 4298 / 规则 4298（v4.7 默认 4298 / 规则 4298）
+- 原文 plain=4569 → v5.6.24 默认 4298 / 规则 4298（v4.7 默认 4298 / 规则 4298）
 - 图片 13 → 默认 13 / 规则 13；图注 0 → 0
 - 开头残留分隔线：否；表格横滚容器：无；代码块横滚容器：无
 - 内容类型识别：article（普通文章）
 
 ## 六、原始数据
 
-- `v50/<feed>.jsonl`：v5.6.21 逐条结果（与 baseline 同结构，便于逐篇 diff）
+- `v50/<feed>.jsonl`：v5.6.24 逐条结果（与 baseline 同结构，便于逐篇 diff）
+
 
 ### 改了什么
 
@@ -1088,3 +1089,62 @@
     - 夜间：栏底 `(27,27,27)`、选中块 `(58,58,58)`；按住未选中标签按压层 `(75,75,75)`（原版夜间 9% 白叠加），滑出释放回 `(58,58,58)`、滑回恢复 `(75,75,75)`、抬手回 `(58,58,58)`。
     - 日志 `FATAL EXCEPTION = 0`；测后恢复基线 4 订阅 / 62 篇 / 58 已读、浅色、清 `article_img_cache`。
 - 构建产物：`build/rss_signed_v5621.apk` = `../锤子阅读-RSS版.apk`（19,898,049 字节，`versionCode 3050 / versionName 5.6.21`，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481…` 不变，sha1 `cfacf3c556689c5990abf2b3337d6e5ba1dec066`）。GitHub 仓库仍停在 v5.6.19（`456c534`），v5.6.20 / v5.6.21 未同步。
+
+---
+
+## 四十七、v5.6.22 设置页卡片收紧上下留白、阴影调淡（2026-12-19）
+
+- 背景：用户反馈设置页卡片「上下边距有点大」，且卡片阴影偏重，希望调淡一点点、整体统一协调。
+- 改动（仅动 `RssSettingsActivity` 的卡片令牌与内部节奏，配色、圆角、控件样式、功能逻辑均不变）：
+  - **卡片内边距令牌化**：新增 `CARD_PAD_H = 14f` / `CARD_PAD_V = 10f`；`card(int pad)` 改为无参 `card()`，内部 `box.setPadding(dp(CARD_PAD_H), dp(CARD_PAD_V), dp(CARD_PAD_H), dp(CARD_PAD_V))`；删去 `cardPad = dp(16)` 与旧的 16dp 全向内边距。全部 8 张卡片（主题 / 字体设置 / AI 总结 / AI 翻译 / 订阅数据 / 存储管理 / 后台刷新 / 关于）统一走同一工厂方法。
+  - **阴影调淡**：`CARD_ELEVATION` 由 `2f` 降为 `1f`（`dp(1f)`，模拟器 2.75 密度下 3px），仍是全页卡片共享的同一令牌；圆角令牌 `RADIUS_CARD 14 / RADIUS_PANEL 10 / RADIUS_CONTROL 8` 不变。
+  - **行与分隔线节奏**：`settingRow` 最小高度由 50dp 收至 48dp（仍为 48dp 最小触控目标）；OPML / 存储两张双行卡片内分隔线的上边距由 4dp 收到 2dp，与 AI 总结 / AI 翻译各行分隔线的 2dp 节奏统一。
+  - **关于卡片**：外层卡片内边距收紧后，`aboutBox` 内边距由 `8/16/8/18` 改为 `8/8/8/10`，避免与卡片内边距叠加造成底部留白过大。
+  - 版本号四处同步为 **3051 / 5.6.22**（`apktool.yml`、`AndroidManifest.xml`、`RssSettingsActivity`、`eval/Compare.java`）；`RssSettingsActivity` 令牌注释与 `card()` 文档注释同步为 v5.6.22。
+- 验证：
+  - Unit50 新增 34 项 v5.6.22 断言（阴影 1f 且旧 2f 已移除、`CARD_PAD_H = 14f` / `CARD_PAD_V = 10f` 且垂直 < 水平 < 16、`card()` 无参且 `card(cardPad)` / `card(int pad)` / `int cardPad` 均已移除、8 张卡片全部 `= card();` 且调用点计数为 8、行高 48dp 且旧 50dp 已移除且 ≥ 48dp 触控下限、关于卡片内边距、两张双行卡片分隔线 2dp 且无 4dp 残留、圆角令牌未变、注释守卫、四处版本号），并修正 v5.6.21 版本断言为通用当前版本，**RESULT pass=699 fail=0**。
+  - Compare：`v50/*.jsonl` 3 个文件与上版字节一致；前 74 行规范化版本号后与旧报告完全相等。
+  - 模拟器（emulator-5554，1080×2160，density 2.75，Android 11；截图 `shots/v522/`）：
+    - 浅色单行卡片（后台定时刷新）高 187px ≈ 68dp（旧 82dp：10 + 48 + 10），卡片内文字顶距卡顶 75px ≈ 27dp（旧 31dp）、底距 73px ≈ 26.5dp；两行卡片（存储管理）高 327px ≈ 119dp，两行文字间 `749-647=102px` ≈ 37dp（含 2dp 分隔线上边距与行内居中留白），上下留白对称。
+    - 主题卡片：白区 x 44..1035（左右外边距 16dp 不变）、y 371..531 高 161px；卡片左右内边距由 16dp 收至 14dp（内部分段控件 `x 89..991`，卡内可用宽 948px = 1080 − 2×(44+38.5)）。
+    - 阴影：卡片底边下方由 `(242,243,245)` 底色起 1px `(217,218,220)` → 2px `(230,231,233)` → 3px `(236,237,239)` → 4px `(240,241,243)` → 5px 回底色，渐隐约 5px；侧边 1px `(218,219,220)` → 3px 回底色；较 v5.6.21 的 2dp 阴影（底边最深 Δ36、渐隐约 11px；侧边 Δ28、约 9px）明显更淡更窄。
+    - 夜间：卡片底色 `(35,35,35)` 不变，底边阴影仅 1px `(16,16,16)` 即回 `(18,18,18)`，几乎不可见；卡片高度与浅色一致（单行 186px、双行 326px、关于卡 581px）。
+    - 关于卡片版本行显示「版本 5.6.22」；日志 `FATAL EXCEPTION = 0`；测后恢复基线 4 订阅 / 62 篇 / 58 已读、浅色、清 `article_img_cache`。
+- 构建产物：`build/rss_signed_v5622.apk` = `../锤子阅读-RSS版.apk`（19,898,049 字节，`versionCode 3051 / versionName 5.6.22`，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481…` 不变，sha1 `3ee2b765f89aa10f0b76fff3de7082fdb236ae63`）。GitHub 仓库停在 v5.6.21（`fa947fe`），v5.6.22 待同步。
+
+---
+
+## 四十八、v5.6.23 设置页卡片：四边统一内边距 + 柔和均匀光晕（2026-12-19）
+
+- 背景：v5.6.22 把卡片内边距拆成「左右 14dp / 上下 10dp」且把阴影降到 1dp，用户反馈「效果不好」——内边距四边不一致、1dp 平台阴影退化成一条硬线，要求：**所有设置项卡片内文字与卡片的内边距统一，左右与上下一致；卡片外阴影浓度统一且不能太硬，要柔和**。
+- 改动（仅动 `RssSettingsActivity`，配色、圆角、控件样式、功能逻辑不变）：
+  - **四边统一内边距**：删除 `CARD_PAD_H / CARD_PAD_V`，新增单一令牌 `CARD_PAD = 12f`；`card()` 改为两层结构——外层 `CardBox`（为光晕预留 `CARD_SHADOW_PAD = 12f` 的内边距，本身不绘制卡片表面），内层 `LinearLayout` 统一 `setPadding(pad, pad, pad, pad)`（四边同为 12dp），并通过 `box.setTag(inner)` + `cardBody(card)` 取回；全部 8 张卡片的子视图（主题、字体设置、AI 总结、AI 翻译、订阅数据、存储管理、后台刷新、关于）都改为添加到 `cardBody(...)` 这一内层容器。`aboutBox` 自身内边距归零（`0,0,0,0`），不再与卡片内边距叠加。`settingRow` 最小行高抽为令牌 `CARD_ROW_MIN = 48f`。
+  - **柔和均匀光晕**：删除 `setElevation` 与 `CARD_ELEVATION`，改为 `CardBox.onDraw()` 用 `Paint.setShadowLayer` 在卡片矩形上绘制一层模糊阴影（`CARD_SHADOW_RADIUS = 12f` 模糊半径、`CARD_SHADOW_DY = 2f` 轻微下偏、浅色 `CARD_SHADOW_LIGHT = 0x0f000000` 6% 黑、夜间 `CARD_SHADOW_DARK = 0x40000000` 25% 黑），所有卡片共用同一组参数；`CardBox` 设 `setLayerType(LAYER_TYPE_SOFTWARE)`（`shadowLayer` 需要软件绘制）、`setClipChildren(false)` / `setClipToPadding(false)`，光晕在预留的 12dp 内边距内完整绘制（软件层按视图边界裁剪，因此预留空间必须落在视图内），卡片表面仍位于页面 16dp 栏距（`cardLp` 边距改为 `padH - dp(CARD_SHADOW_PAD)`）。
+  - 版本号四处同步为 **3052 / 5.6.23**（`apktool.yml`、`AndroidManifest.xml`、`RssSettingsActivity`、`eval/Compare.java`）；令牌注释、`card()` 文档注释与 `CardBox` 类注释同步为 v5.6.23。
+- 验证：
+  - Unit50 新增 34 项 v5.6.23 断言（单一 `CARD_PAD = 12f`、旧 `CARD_PAD_H/V` 已删除、`inner.setPadding(pad, pad, pad, pad)`、`cardBody()` 取回内层、8 张卡片子视图全部走 `cardBody`、`aboutBox` 内边距归零、无 `setElevation` / `CARD_ELEVATION`、光晕令牌值（半径 12 / 下偏 2 / 浅色 6% 黑 / 夜间 25% 黑）、`haloPaint.setShadowLayer`、`CardBox` 自绘与软件层、光晕模糊半径 ≥ 4× 下偏、光晕颜色半透明、圆角令牌未变、四处版本号），并调整 v5.6.22 断言适配新令牌，**RESULT pass=723 fail=0**。
+  - Compare：`v50/*.jsonl` 3 个文件与上版字节一致；前 74 行规范化版本号后 diff=0。
+  - 模拟器（emulator-5554，1080×2160，density 2.75，Android 11；截图 `shots/v523/`）：
+    - **四边内边距实测一致**（卡片表面边界 ↔ 内部行/控件边界，density 2.75 下 12dp ≈ 33px）：主题卡片左 33 / 右 33 / 上 26 / 下 25px（分段轨道 106px 高，内部 2dp inset）；订阅数据卡片左 33 / 右 32 / 上 33 / 下 32px；存储管理卡片左 33 / 右 32 / 上 33 / 下 32px；后台定时刷新单行卡片左 33 / 右 32 / 上 33 / 下 32px；关于卡片上 33 / 下 32px（图标 64dp 与文字块左右居中）。四边误差 ≤ 1px（抗锯齿取整）。
+    - **柔和光晕**：卡片表面 x 44..1035（仍为 16dp 栏距），光晕自卡片边缘向四周平滑衰减、无硬边——浅色下方从 `(233,234,236)`（底色 `(242,243,245)`，最深 Δ9）在约 33px（12dp）内渐隐回底色；上方 `(237,238,240)`→底色；左右两侧 `(235,236,238)`→底色；夜间卡片底色 `(35,35,35)`、页底 `(18,18,18)`，光晕 `(15,15,15)`→`(16,16,16)`→`(17,17,17)` 平滑过渡后回 `(18,18,18)`，同样柔和无硬线。所有卡片（主题 / 订阅数据 / 存储管理 / 后台刷新 / 关于）阴影参数与衰减曲线一致。
+    - 关于卡片版本行显示「版本 5.6.23」；日志 `FATAL EXCEPTION = 0`；测后恢复基线 4 订阅 / 62 篇 / 58 已读、浅色、清 `article_img_cache`。
+- 构建产物：`build/rss_signed_v5623.apk` = `../锤子阅读-RSS版.apk`（19,898,049 字节，`versionCode 3052 / versionName 5.6.23`，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481…` 不变，sha1 `5bd5a7b57d92c000667e636f1365382a684148d7`）。GitHub 仓库停在 v5.6.21（`fa947fe`），v5.6.22 / v5.6.23 待同步。
+
+---
+
+## 四十九、v5.6.24 设置页：文字到卡片四边统一 12dp，光晕改半分辨率位图（修复字体卡消失）（2026-12-19）
+
+- 背景：v5.6.23 交付后用户反馈「该改的没改，边距一点没优化，字体设置模块还消失了」，并澄清边距指的是**文字墨迹到卡片四边的距离**（截图中「导出订阅 / 导入订阅」等行文字到卡片上/下边缘远大于到左右边缘）；同时确认「光晕效果还可以」，要求保留光晕观感。v5.6.23 的 12dp 只作用于内层容器 padding，行仍以 48dp 最小高度垂直居中，文字上下各多出约 17dp 空白；且整卡软件层在字体卡（高度超一屏）上超出系统软件层像素上限，导致整张字体卡被丢弃。
+- 改动（仅动 `RssSettingsActivity`，配色、圆角、控件样式、功能逻辑不变）：
+  - **字体卡消失根因与修复**：v5.6.23 的 `CardBox` 设 `setLayerType(LAYER_TYPE_SOFTWARE)` 以支持 `Paint.setShadowLayer`，字体设置卡片高度超过一屏，所需软件层像素 12666376 B > 系统上限 9331200 B，logcat 报 `View: CardBox not displayed because it is too large to fit into a software layer (or drawing cache)`，系统直接丢弃整卡。v5.6.24 彻底移除 `LAYER_TYPE_SOFTWARE`：`CardBox.onDraw()` 先把光晕用软件画布 `buildHalo(w, h)` 画进一张**半分辨率 ARGB_8888 位图**（`p.setShadowLayer(blur, 0f, drop, shadowColor)` 画圆角矩形），再在硬件画布上 `c.drawBitmap(haloCache, null, new RectF(0, 0, w, h), haloPaint)`（`FILTER_BITMAP_FLAG`）缩放绘制；位图按视图尺寸缓存（`haloCache / cacheW / cacheH`），`onDetachedFromWindow()` 回收；卡片表面用独立 `surfacePaint` 再画 `c.drawRoundRect(rect, radius, radius, surfacePaint)`。光晕令牌值未改（模糊 12dp / 下偏 2dp / 浅色 `0x0f000000` / 夜间 `0x40000000` / 预留 12dp），观感与 v5.6.23 一致。
+  - **文字到四边统一 12dp**：`settingRow` 删除 48dp 最小高度（`CARD_ROW_MIN` 与 `setMinimumHeight`），改为行自身 `setPadding(0, pad, 0, pad)`，新增令牌 `CARD_ROW_PAD_V = 12f`；行内标题与右侧值两个 TextView 均 `setIncludeFontPadding(false)`，使字形墨迹紧贴行内边距。卡片主体 `inner.setPadding(pad, 0, pad, 0)` 只负责左右 12dp，垂直 12dp 由首/尾子项承担：行卡片（AI 总结 / 订阅数据 / 存储管理 / 后台刷新）首尾均为 `settingRow` 自带上下 12dp；主题 / 字体设置 / 关于卡片 body 自身四边 12dp（`aboutBox` 内边距仍为 0）；翻译卡 `trBody.setPadding(12dp, 12dp, 12dp, 0)`（首子项 `subLabel` 无自带 padding，尾子项 `settingRow` 自带底 12dp）。分隔线、hint 外边距、预览面板内边距、圆角与光晕参数均未改。
+  - 版本号四处同步为 **3053 / 5.6.24**（`apktool.yml`、`AndroidManifest.xml`、`RssSettingsActivity`、`eval/Compare.java`）；令牌注释、`card()` / `CardBox` / `settingRow` 注释与翻译卡、关于卡注释同步为 v5.6.24。
+- 验证：
+  - Unit50 新增 v5.6.24 断言（无 `LAYER_TYPE_SOFTWARE`、`buildHalo(int,int)` 位图光晕、`Bitmap.createBitmap(bw, bh, ARGB_8888)`、半分辨率 `float s = 0.5f`、`drawBitmap(haloCache, ...)` + `FILTER_BITMAP_FLAG`、缓存与 `onDetachedFromWindow` 回收、`surfacePaint` 独立画圆角表面、`inner.setPadding(pad, 0, pad, 0)`、`CARD_ROW_PAD_V = 12f` 且无 `setMinimumHeight`、两处 `setIncludeFontPadding(false)`、四张行卡片 body 无垂直 padding、主题/字体/关于 body 四边 12dp、翻译卡 `(12,12,12,0)`、版本号 3053/5.6.24 等），并修正 v5.6.22 / v5.6.23 旧断言，**RESULT pass=732 fail=0**。
+  - Compare：`v50/*.jsonl` 3 个文件（gcores / sspai / engadget）与上版字节一致；报告前 74 行规范化版本号后 diff=0。
+  - 模拟器（emulator-5554，1080×2160，density 2.75，Android 11；截图 `shots/v524/`）：
+    - **字体设置卡片完整恢复**：浅色顶部截图中主题卡 y 404..575、字体卡从 y 796 起持续绘制到预览区与底部，无软件层告警（`adb logcat -d | grep -cE "too large|FATAL"` = 0）；uiautomator 转储中字体卡及其首行「主页列表字号」、分段控件、列表预览、文章页面字号 / 字体 / 字重等全部在位。
+    - **文字墨迹到卡片四边一致（12dp ≈ 33px，density 2.75）**：订阅数据卡 ink L 36 / R 34 / T 36 / B 38 px；存储管理卡 L 35 / R 35 / T 36 / B 39 px；后台定时刷新单行卡 L 35 / R 36 / T 36 / B 39 px（对应 TextView 边界 77..1003、行容器 239..342，左右内边距 33px、上下 33px）；关于卡图标顶距 33px、仓库地址 TextView 底距 32px；翻译卡首行「翻译模式」墨迹顶距 41px（含字形上升空间）、左 35px。主题卡分段轨道 x 77..1002（左 33 / 右 33 px），轨道顶 y 437（上距 33px）、底 y 542（下距 33px）。字体卡首行墨迹左 35px、顶 41px。v5.6.23 的「行高 48dp 垂直居中 → 文字到上下边约 29dp」问题已消除。
+    - **光晕保留**：浅色卡片下沿 `(242,243,244)` 起向 `(235,236,238)` 渐隐约 33px（12dp）平滑回底色 `(242,243,245)`；夜间卡片底色 `(35,35,35)`、页底 `(18,18,18)`，光晕 `(16,16,16)`→`(17,17,17)`→`(18,18,18)` 柔和过渡，无硬线；夜间模式顶部与关于卡均正常绘制。
+    - 关于卡片版本行显示「版本 5.6.24」；日志 `FATAL EXCEPTION = 0`；测后恢复基线 4 订阅 / 62 篇 / 58 已读、浅色、首页、`article_img_cache` 0 文件。
+- 构建产物：`build/rss_signed_v5624.apk` = `../锤子阅读-RSS版.apk`（19,898,049 字节，`versionCode 3053 / versionName 5.6.24`，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481…` 不变，sha1 `233890bd5340fe3740d0cb652ac3e3919657e98d`）。GitHub 仓库停在 v5.6.21（`fa947fe`），v5.6.22–v5.6.24 待同步。

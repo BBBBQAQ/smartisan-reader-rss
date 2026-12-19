@@ -109,11 +109,22 @@ public class RssSettingsActivity extends BaseActivity {
     private ScrollView scrollRef;
     private static int sRestoreScrollY = -1;
 
-    // v5.6.17: unified design tokens — one radius scale + one card elevation for the page.
+    // v5.6.17: unified design tokens — one radius scale + one card shadow for the page.
+    // v5.6.23: one padding value for all four card sides (12dp) and a soft, even ambient
+    // shadow painted by the card itself instead of the harsh 1dp platform elevation.
+    // v5.6.24: the 12dp is measured from the text ink to the card edge on all four sides:
+    // row-based cards carry no vertical body padding, each row pads itself 12dp top/bottom
+    // (a 48dp min-height row centred the text, leaving ~31dp above/below vs 12dp at the sides).
     private static final float RADIUS_CARD = 14f;    // cards, launcher icon
     private static final float RADIUS_PANEL = 10f;   // inset preview panels, segment track
     private static final float RADIUS_CONTROL = 8f;  // selected segment pill, thumbnails
-    private static final float CARD_ELEVATION = 2f;  // soft shadow shared by every card
+    private static final float CARD_PAD = 12f;       // inner padding on all four card sides
+    private static final float CARD_ROW_PAD_V = 12f; // row vertical padding, same 12dp as the card
+    private static final float CARD_SHADOW_RADIUS = 12f;  // soft halo spread around each card
+    private static final float CARD_SHADOW_DY = 2f;       // slight downward bias
+    private static final float CARD_SHADOW_PAD = 12f;     // dp reserved inside the card wrapper for the halo
+    private static final int CARD_SHADOW_LIGHT = 0x0f000000;  // light theme halo (6% black)
+    private static final int CARD_SHADOW_DARK = 0x40000000;   // night theme halo (25% black)
 
     // v5.5.7: OPML file pickers (Storage Access Framework)
     private static final int REQ_EXPORT_OPML = 0x5501;
@@ -185,13 +196,14 @@ public class RssSettingsActivity extends BaseActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         int padH = dp(16);
-        int cardPad = dp(16);
 
         // ---- theme (v4.3: follow system / light / dark) ----
         content.addView(sectionHeader("主题", padH, dp(18), dp(10)));
-        LinearLayout themeCard = card(cardPad);
+        LinearLayout themeCard = card();
         final LinearLayout themeSeg = segment();
-        themeCard.addView(themeSeg, matchWrap(0));
+        LinearLayout themeBody = cardBody(themeCard);
+        themeBody.setPadding(dp(CARD_PAD), dp(CARD_PAD), dp(CARD_PAD), dp(CARD_PAD));
+        themeBody.addView(themeSeg, matchWrap(0));
         content.addView(themeCard, cardLp(padH, 0));
 
         final String curMode = RssPrefs.themeMode(this);
@@ -221,13 +233,15 @@ public class RssSettingsActivity extends BaseActivity {
 
         // ---- v5.4: 字体设置 — 主页列表字号 / 文章页面字号 · 字体 · 字重 ----
         content.addView(sectionHeader("字体设置", padH, dp(26), dp(10)));
-        LinearLayout fontCard = card(cardPad);
+        LinearLayout fontCard = card();
         content.addView(fontCard, cardLp(padH, 0));
+        LinearLayout fontBody = cardBody(fontCard);
+        fontBody.setPadding(dp(CARD_PAD), dp(CARD_PAD), dp(CARD_PAD), dp(CARD_PAD));
 
         // 1) home list font size (5 levels, live preview in the real list-row style)
-        fontCard.addView(subLabel("主页列表字号"));
+        fontBody.addView(subLabel("主页列表字号"));
         final LinearLayout listFontSeg = segment();
-        fontCard.addView(listFontSeg, matchWrap(dp(8)));
+        fontBody.addView(listFontSeg, matchWrap(dp(8)));
         final String curListFont = RssPrefs.listFontClass(this);
         final int curListIdx = RssPrefs.fontIndex(curListFont);
         final TextView[] listFontOpts = new TextView[RssPrefs.FONT_LABELS.length];
@@ -238,7 +252,7 @@ public class RssSettingsActivity extends BaseActivity {
         }
         // live preview: a real home-list row (thumbnail on the right, title / summary / meta on the left)
         final ListPreview listPreview = buildListPreview();
-        fontCard.addView(listPreview.row, matchWrap(dp(12)));
+        fontBody.addView(listPreview.row, matchWrap(dp(12)));
         applyListPreview(listPreview, curListFont);
         for (int i = 0; i < listFontOpts.length; i++) {
             final int idx = i;
@@ -256,12 +270,12 @@ public class RssSettingsActivity extends BaseActivity {
             });
         }
 
-        fontCard.addView(divider(), dividerLp(dp(16)));
+        fontBody.addView(divider(), dividerLp(dp(16)));
 
         // 2) article page font size (same 5-level ladder, independent value, live preview)
-        fontCard.addView(subLabelTop("文章页面字号", dp(16)));
+        fontBody.addView(subLabelTop("文章页面字号", dp(16)));
         final LinearLayout artFontSeg = segment();
-        fontCard.addView(artFontSeg, matchWrap(dp(8)));
+        fontBody.addView(artFontSeg, matchWrap(dp(8)));
         final String curArtFont = RssPrefs.articleFontClass(this);
         final int curArtIdx = RssPrefs.fontIndex(curArtFont);
         final TextView[] artFontOpts = new TextView[RssPrefs.FONT_LABELS.length];
@@ -272,9 +286,9 @@ public class RssSettingsActivity extends BaseActivity {
         }
 
         // 3) font family / weight (article page only) — no divider above 文章字体
-        fontCard.addView(subLabelTop("文章字体", dp(18)));
+        fontBody.addView(subLabelTop("文章字体", dp(18)));
         final LinearLayout familySeg = segment();
-        fontCard.addView(familySeg, matchWrap(dp(8)));
+        fontBody.addView(familySeg, matchWrap(dp(8)));
         final String curFamily = RssPrefs.articleFontFamily(this);
         final int curFamilyIdx = RssPrefs.fontFamilyIndex(curFamily);
         final TextView[] familyOpts = new TextView[RssPrefs.FONT_FAMILY_LABELS.length];
@@ -284,9 +298,9 @@ public class RssSettingsActivity extends BaseActivity {
             addSegmentOption(familySeg, familyOpts[i]);
         }
 
-        fontCard.addView(subLabelTop("文章字重", dp(14)));
+        fontBody.addView(subLabelTop("文章字重", dp(14)));
         final LinearLayout weightSeg = segment();
-        fontCard.addView(weightSeg, matchWrap(dp(8)));
+        fontBody.addView(weightSeg, matchWrap(dp(8)));
         final String curWeight = RssPrefs.articleFontWeight(this);
         final int curWeightIdx = RssPrefs.fontWeightIndex(curWeight);
         final TextView[] weightOpts = new TextView[RssPrefs.FONT_WEIGHT_LABELS.length];
@@ -298,7 +312,7 @@ public class RssSettingsActivity extends BaseActivity {
 
         // article live preview (real bundled Source Han fonts via assets, sample = Smartisan T1 launch)
         final ArticlePreview preview = buildArticlePreview();
-        fontCard.addView(preview.panel, matchWrap(dp(14)));
+        fontBody.addView(preview.panel, matchWrap(dp(14)));
 
         final String[] state = new String[]{curArtFont, curFamily, curWeight};
         applyPreview(preview, state[0], state[1], state[2]);
@@ -373,10 +387,11 @@ public class RssSettingsActivity extends BaseActivity {
         final boolean aiShow = aiSectionExpanded;
 
         {
-            LinearLayout aiCard = card(cardPad);
+            LinearLayout aiCard = card();
             content.addView(aiCard, cardLp(padH, 0));
             aiCardRef = aiCard;
             aiCard.setVisibility(aiShow ? View.VISIBLE : View.GONE);
+            LinearLayout aiBody = cardBody(aiCard);
 
             // 1) show/hide switch
             final LinearLayout aiSwitchRow = settingRow("在文章页显示 AI 总结卡片", null);
@@ -390,10 +405,10 @@ public class RssSettingsActivity extends BaseActivity {
                     updateSwitchLabel(aiSwitchVal, next);
                 }
             });
-            aiCard.addView(aiSwitchRow, matchWrap(0));
+            aiBody.addView(aiSwitchRow, matchWrap(0));
 
             // 2) endpoint
-            aiCard.addView(divider(), dividerLp(dp(2)));
+            aiBody.addView(divider(), dividerLp(dp(2)));
             final LinearLayout aiUrlRow = settingRow("接口地址", RssPrefs.aiUrl(this));
             aiUrlVal = (TextView) aiUrlRow.getTag();
             aiUrlRow.setOnClickListener(new View.OnClickListener() {
@@ -419,10 +434,10 @@ public class RssSettingsActivity extends BaseActivity {
                             });
                 }
             });
-            aiCard.addView(aiUrlRow, matchWrap(0));
+            aiBody.addView(aiUrlRow, matchWrap(0));
 
             // 3) API key
-            aiCard.addView(divider(), dividerLp(dp(2)));
+            aiBody.addView(divider(), dividerLp(dp(2)));
             final LinearLayout aiKeyRow = settingRow("API Key", maskKey(RssPrefs.aiKey(this)));
             aiKeyVal = (TextView) aiKeyRow.getTag();
             aiKeyRow.setOnClickListener(new View.OnClickListener() {
@@ -450,10 +465,10 @@ public class RssSettingsActivity extends BaseActivity {
                             });
                 }
             });
-            aiCard.addView(aiKeyRow, matchWrap(0));
+            aiBody.addView(aiKeyRow, matchWrap(0));
 
             // 4) model (v4.3: chosen from the model list fetched from the endpoint)
-            aiCard.addView(divider(), dividerLp(dp(2)));
+            aiBody.addView(divider(), dividerLp(dp(2)));
             final LinearLayout aiModelRow = settingRow("模型", RssPrefs.aiModel(this));
             aiModelVal = (TextView) aiModelRow.getTag();
             aiModelRow.setOnClickListener(new View.OnClickListener() {
@@ -462,10 +477,10 @@ public class RssSettingsActivity extends BaseActivity {
                     onModelRowClicked();
                 }
             });
-            aiCard.addView(aiModelRow, matchWrap(0));
+            aiBody.addView(aiModelRow, matchWrap(0));
 
             // 5) system prompt (v4.3, user editable, defaults filled in)
-            aiCard.addView(divider(), dividerLp(dp(2)));
+            aiBody.addView(divider(), dividerLp(dp(2)));
             final LinearLayout aiPromptRow = settingRow("总结提示词", RssPrefs.aiPrompt(this));
             aiPromptRow.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -489,7 +504,7 @@ public class RssSettingsActivity extends BaseActivity {
                             });
                 }
             });
-            aiCard.addView(aiPromptRow, matchWrap(0));
+            aiBody.addView(aiPromptRow, matchWrap(0));
         }
 
         TextView aiHint = new TextView(this);
@@ -523,16 +538,20 @@ public class RssSettingsActivity extends BaseActivity {
         final boolean trShow = trSectionExpanded;
 
         {
-            LinearLayout trCard = card(cardPad);
+            LinearLayout trCard = card();
             content.addView(trCard, cardLp(padH, 0));
             trCardRef = trCard;
             trCard.setVisibility(trShow ? View.VISIBLE : View.GONE);
+            LinearLayout trBody = cardBody(trCard);
+            // v5.6.24: first child is the 翻译模式 label (no padding of its own) -> 12dp top;
+            // the last child is a settingRow that already pads 12dp bottom.
+            trBody.setPadding(dp(CARD_PAD), dp(CARD_PAD), dp(CARD_PAD), 0);
 
             // 1) v5.5.4: translation mode — "翻译常开" (auto translate every article on open)
             //    or "手动启用" (default; the reader taps the title-bar button on the article page).
-            trCard.addView(subLabel("翻译模式"));
+            trBody.addView(subLabel("翻译模式"));
             final LinearLayout trModeSeg = segment();
-            trCard.addView(trModeSeg, matchWrap(dp(8)));
+            trBody.addView(trModeSeg, matchWrap(dp(8)));
             final String[] trModes = {RssPrefs.TR_MODE_ALWAYS, RssPrefs.TR_MODE_MANUAL};
             final String[] trModeLabels = {"翻译常开", "手动启用"};
             final TextView[] trModeOpts = new TextView[2];
@@ -559,10 +578,10 @@ public class RssSettingsActivity extends BaseActivity {
             trModeHint.setTextSize(12f);
             trModeHint.setTextColor(RssColors.meta(this));
             trModeHint.setLineSpacing(dp(2), 1f);
-            trCard.addView(trModeHint, matchWrap(dp(8)));
+            trBody.addView(trModeHint, matchWrap(dp(8)));
 
             // 2) endpoint (blank follows the AI summary endpoint)
-            trCard.addView(divider(), dividerLp(dp(12)));
+            trBody.addView(divider(), dividerLp(dp(12)));
             final LinearLayout trUrlRow = settingRow("接口地址", trUrlLabel());
             trUrlVal = (TextView) trUrlRow.getTag();
             trUrlRow.setOnClickListener(new View.OnClickListener() {
@@ -588,10 +607,10 @@ public class RssSettingsActivity extends BaseActivity {
                             });
                 }
             });
-            trCard.addView(trUrlRow, matchWrap(0));
+            trBody.addView(trUrlRow, matchWrap(0));
 
             // 3) API key (blank follows the AI summary key)
-            trCard.addView(divider(), dividerLp(dp(2)));
+            trBody.addView(divider(), dividerLp(dp(2)));
             final LinearLayout trKeyRow = settingRow("API Key", trKeyLabel());
             trKeyVal = (TextView) trKeyRow.getTag();
             trKeyRow.setOnClickListener(new View.OnClickListener() {
@@ -618,10 +637,10 @@ public class RssSettingsActivity extends BaseActivity {
                             });
                 }
             });
-            trCard.addView(trKeyRow, matchWrap(0));
+            trBody.addView(trKeyRow, matchWrap(0));
 
             // 4) model
-            trCard.addView(divider(), dividerLp(dp(2)));
+            trBody.addView(divider(), dividerLp(dp(2)));
             final LinearLayout trModelRow = settingRow("模型", trModelLabel());
             trModelVal = (TextView) trModelRow.getTag();
             trModelRow.setOnClickListener(new View.OnClickListener() {
@@ -630,10 +649,10 @@ public class RssSettingsActivity extends BaseActivity {
                     onTrModelRowClicked();
                 }
             });
-            trCard.addView(trModelRow, matchWrap(0));
+            trBody.addView(trModelRow, matchWrap(0));
 
             // 5) translation prompt
-            trCard.addView(divider(), dividerLp(dp(2)));
+            trBody.addView(divider(), dividerLp(dp(2)));
             final LinearLayout trPromptRow = settingRow("翻译提示词", RssPrefs.aiTrPrompt(this));
             trPromptRow.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -656,7 +675,7 @@ public class RssSettingsActivity extends BaseActivity {
                             });
                 }
             });
-            trCard.addView(trPromptRow, matchWrap(0));
+            trBody.addView(trPromptRow, matchWrap(0));
         }
 
         TextView trHint = new TextView(this);
@@ -677,7 +696,8 @@ public class RssSettingsActivity extends BaseActivity {
 
         // ---- v5.5.7: 订阅数据（OPML 导出 / 导入） ----
         content.addView(sectionHeader("订阅数据", padH, dp(26), dp(10)));
-        LinearLayout opmlCard = card(cardPad);
+        LinearLayout opmlCard = card();
+        LinearLayout opmlBody = cardBody(opmlCard);
         LinearLayout exportRow = settingRow("导出订阅", "全部订阅与分类 → OPML");
         exportRow.setContentDescription("导出订阅");
         exportRow.setOnClickListener(new View.OnClickListener() {
@@ -696,8 +716,8 @@ public class RssSettingsActivity extends BaseActivity {
                 }
             }
         });
-        opmlCard.addView(exportRow, matchWrap(0));
-        opmlCard.addView(divider(), dividerLp(dp(4)));
+        opmlBody.addView(exportRow, matchWrap(0));
+        opmlBody.addView(divider(), dividerLp(dp(2)));
         LinearLayout importRow = settingRow("导入订阅", "从 .opml 文件恢复订阅");
         importRow.setContentDescription("导入订阅");
         importRow.setOnClickListener(new View.OnClickListener() {
@@ -713,7 +733,7 @@ public class RssSettingsActivity extends BaseActivity {
                 }
             }
         });
-        opmlCard.addView(importRow, matchWrap(0));
+        opmlBody.addView(importRow, matchWrap(0));
         content.addView(opmlCard, cardLp(padH, 0));
 
         TextView opmlHint = new TextView(this);
@@ -730,7 +750,8 @@ public class RssSettingsActivity extends BaseActivity {
 
         // ---- v5.5.8: 存储管理（图片缓存体积 / 已读文章清理） ----
         content.addView(sectionHeader("存储管理", padH, dp(26), dp(10)));
-        LinearLayout storageCard = card(cardPad);
+        LinearLayout storageCard = card();
+        LinearLayout storageBody = cardBody(storageCard);
         LinearLayout imgCacheRow = settingRow("图片缓存", "…");
         final TextView imgCacheVal = (TextView) imgCacheRow.getTag();
         imgCacheRow.setContentDescription("图片缓存");
@@ -769,8 +790,8 @@ public class RssSettingsActivity extends BaseActivity {
                         });
             }
         });
-        storageCard.addView(imgCacheRow, matchWrap(0));
-        storageCard.addView(divider(), dividerLp(dp(4)));
+        storageBody.addView(imgCacheRow, matchWrap(0));
+        storageBody.addView(divider(), dividerLp(dp(2)));
         LinearLayout readCleanRow = settingRow("清理已读文章", "…");
         final TextView readCleanVal = (TextView) readCleanRow.getTag();
         readCleanRow.setContentDescription("清理已读文章");
@@ -811,7 +832,7 @@ public class RssSettingsActivity extends BaseActivity {
                         });
             }
         });
-        storageCard.addView(readCleanRow, matchWrap(0));
+        storageBody.addView(readCleanRow, matchWrap(0));
         content.addView(storageCard, cardLp(padH, 0));
 
         // storage stats are read off the UI thread (disk walk + DB count)
@@ -846,7 +867,8 @@ public class RssSettingsActivity extends BaseActivity {
 
         // ---- v5.5.7: 后台刷新（定时自动检查更新） ----
         content.addView(sectionHeader("后台刷新", padH, dp(26), dp(10)));
-        LinearLayout autoCard = card(cardPad);
+        LinearLayout autoCard = card();
+        LinearLayout autoBody = cardBody(autoCard);
         LinearLayout autoRow = settingRow("后台定时刷新",
                 RssAutoRefresh.labelForMinutes(RssPrefs.autoRefreshMinutes(this)));
         final TextView autoVal = (TextView) autoRow.getTag();
@@ -872,7 +894,7 @@ public class RssSettingsActivity extends BaseActivity {
                         });
             }
         });
-        autoCard.addView(autoRow, matchWrap(0));
+        autoBody.addView(autoRow, matchWrap(0));
         content.addView(autoCard, cardLp(padH, 0));
 
         TextView autoHint = new TextView(this);
@@ -889,11 +911,12 @@ public class RssSettingsActivity extends BaseActivity {
 
         // ---- v5.6.0: 关于（产品图标 / 产品名 / slogan） ----
         content.addView(sectionHeader("关于", padH, dp(26), dp(10)));
-        LinearLayout aboutCard = card(cardPad);
+        LinearLayout aboutCard = card();
         LinearLayout aboutBox = new LinearLayout(this);
         aboutBox.setOrientation(LinearLayout.VERTICAL);
         aboutBox.setGravity(Gravity.CENTER_HORIZONTAL);
-        aboutBox.setPadding(dp(8), dp(16), dp(8), dp(18));
+        // v5.6.24: the about card body pads itself 12dp on all four sides; the box adds none.
+        aboutBox.setPadding(0, 0, 0, 0);
 
         int iconSize = dp(64);
         ImageView aboutIcon = new ImageView(this);
@@ -915,7 +938,7 @@ public class RssSettingsActivity extends BaseActivity {
         aboutBox.addView(aboutName, lpName);
 
         TextView aboutVersion = new TextView(this);
-        aboutVersion.setText("版本 5.6.21");
+        aboutVersion.setText("版本 5.6.24");
         aboutVersion.setTextSize(12.5f);
         aboutVersion.setTextColor(RssColors.meta(this));
         aboutVersion.setGravity(Gravity.CENTER);
@@ -956,7 +979,9 @@ public class RssSettingsActivity extends BaseActivity {
         lpRepo.topMargin = dp(4);
         aboutBox.addView(aboutRepo, lpRepo);
 
-        aboutCard.addView(aboutBox, matchWrap(0));
+        LinearLayout aboutBody = cardBody(aboutCard);
+        aboutBody.setPadding(dp(CARD_PAD), dp(CARD_PAD), dp(CARD_PAD), dp(CARD_PAD));
+        aboutBody.addView(aboutBox, matchWrap(0));
         LinearLayout.LayoutParams lpAboutCard = cardLp(padH, 0);
         lpAboutCard.bottomMargin = dp(24);
         content.addView(aboutCard, lpAboutCard);
@@ -1399,28 +1424,121 @@ public class RssSettingsActivity extends BaseActivity {
     }
 
     private LinearLayout.LayoutParams cardLp(int padH, int topMargin) {
+        // v5.6.23: the card surface keeps the page's 16dp gutter; the soft halo is drawn
+        // outside the card rect (clipping disabled) and fades out into that gutter and
+        // into the gap below each card.
+        int inset = Math.max(0, padH - dp(CARD_SHADOW_PAD));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.leftMargin = padH;
-        lp.rightMargin = padH;
+        lp.leftMargin = inset;
+        lp.rightMargin = inset;
         lp.topMargin = topMargin;
         return lp;
     }
 
     /** v5.4: white rounded card that groups the controls of one section.
-     *  v5.6.17: every card shares the same 14dp radius and 2dp soft elevation shadow. */
-    private LinearLayout card(int pad) {
-        LinearLayout box = new LinearLayout(this);
+     *  v5.6.17: every card shares the same 14dp radius and shadow.
+     *  v5.6.23: one 12dp inner padding on all four sides; the card surface paints a soft
+     *  ambient halo itself (blurred, no hard edge) instead of platform elevation.
+     *  v5.6.24: the card body only pads left/right (12dp); vertical 12dp is carried by the
+     *  first/last child (a row pads itself top/bottom, panels get a 12dp margin) so the
+     *  text ink sits 12dp from the card edge on all four sides instead of ~31dp top/bottom. */
+    private LinearLayout card() {
+        CardBox box = new CardBox(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(RssColors.cardBg(this));
-        bg.setCornerRadius(dp(RADIUS_CARD));
-        box.setBackgroundDrawable(bg);
-        if (android.os.Build.VERSION.SDK_INT >= 21) {
-            box.setElevation(dp(CARD_ELEVATION));
-        }
-        box.setPadding(pad, pad, pad, pad);
+        int sp = dp(CARD_SHADOW_PAD);
+        box.setPadding(sp, sp, sp, sp);          // room for the halo inside the wrapper
+        LinearLayout inner = new LinearLayout(this);
+        inner.setOrientation(LinearLayout.VERTICAL);
+        int pad = dp(CARD_PAD);
+        inner.setPadding(pad, 0, pad, 0);        // left/right 12dp; vertical is per-child
+        box.addView(inner, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        box.setTag(inner);
         return box;
+    }
+
+    /** v5.6.23: wrapper that paints the card surface plus a soft, even halo.
+     *  v5.6.24: the halo is rendered once into a half-resolution bitmap (software canvas
+     *  where setShadowLayer works) and drawn scaled on the hardware canvas. The old
+     *  full-view software layer dropped any card taller than one screen — the font
+     *  settings card needs ~12.7 MB of layer pixels while the limit is ~9.3 MB — so the
+     *  card disappeared entirely. A bitmap has no such limit and the blurred halo loses
+     *  nothing at half resolution. */
+    private final class CardBox extends LinearLayout {
+        private final Paint surfacePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint haloPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private final RectF rect = new RectF();
+        private final float radius;
+        private final float inset;
+        private final int surfaceColor;
+        private final int shadowColor;
+        private final float blur;
+        private final float drop;
+        private Bitmap haloCache;
+        private int cacheW, cacheH;
+
+        CardBox(Context ctx) {
+            super(ctx);
+            radius = dp(RADIUS_CARD);
+            inset = dp(CARD_SHADOW_PAD);
+            surfaceColor = RssColors.cardBg(ctx);
+            surfacePaint.setColor(surfaceColor);
+            shadowColor = RssColors.isNight(ctx) ? CARD_SHADOW_DARK : CARD_SHADOW_LIGHT;
+            blur = dp(CARD_SHADOW_RADIUS);
+            drop = dp(CARD_SHADOW_DY);
+            setWillNotDraw(false);
+            setClipChildren(false);
+            setClipToPadding(false);
+        }
+
+        private Bitmap buildHalo(int w, int h) {
+            float s = 0.5f;
+            int bw = Math.max(1, (int) Math.ceil(w * s));
+            int bh = Math.max(1, (int) Math.ceil(h * s));
+            Bitmap bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(bmp);
+            c.scale(bw / (float) w, bh / (float) h);
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            p.setColor(surfaceColor);
+            if (android.os.Build.VERSION.SDK_INT >= 21) {
+                p.setShadowLayer(blur, 0f, drop, shadowColor);
+            }
+            rect.set(inset, inset, w - inset, h - inset);
+            c.drawRoundRect(rect, radius, radius, p);
+            return bmp;
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            super.onDetachedFromWindow();
+            if (haloCache != null) {
+                haloCache.recycle();
+                haloCache = null;
+            }
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            super.onDraw(c);
+            int w = getWidth(), h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            if (haloCache == null || cacheW != w || cacheH != h) {
+                if (haloCache != null) haloCache.recycle();
+                haloCache = buildHalo(w, h);
+                cacheW = w;
+                cacheH = h;
+            }
+            c.drawBitmap(haloCache, null, new RectF(0, 0, w, h), haloPaint);
+            rect.set(inset, inset, w - inset, h - inset);
+            c.drawRoundRect(rect, radius, radius, surfacePaint);
+        }
+    }
+
+    /** v5.6.23: the inner surface of a card (tagged in {@link #card()}); all card children are
+     *  added here so they share the same 12dp inner padding on all four sides. */
+    private LinearLayout cardBody(LinearLayout card) {
+        return (LinearLayout) card.getTag();
     }
 
     /** v5.6.0: launcher icon scaled to sizePx with rounded corners for the About card. */
@@ -1495,12 +1613,16 @@ public class RssSettingsActivity extends BaseActivity {
         return row;
     }
 
-    /** Single-line setting row: title on the left, value on the right. Tag holds the value TextView. */
+    /** Single-line setting row: title on the left, value on the right. Tag holds the value TextView.
+     *  v5.6.24: the row pads itself 12dp on all four sides (same value as the card), so the text
+     *  ink sits 12dp from the card edge top/bottom as well as left/right. The old 48dp
+     *  min-height centred the text and left ~17dp of blank above and below it. */
     private LinearLayout settingRow(String title, String value) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(50));
+        int pad = dp(CARD_ROW_PAD_V);
+        row.setPadding(0, pad, 0, pad);           // 12dp top/bottom, left/right comes from the card body
         row.setClickable(true);
         row.setFocusable(true);
 
@@ -1508,6 +1630,7 @@ public class RssSettingsActivity extends BaseActivity {
         t.setText(title);
         t.setTextSize(15f);
         t.setTextColor(RssColors.dialogTitle(this));
+        t.setIncludeFontPadding(false);   // v5.6.24: ink sits right at the 12dp row padding
         row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         // long values (e.g. the default prompt) wrap to two lines instead of being cut off
@@ -1515,6 +1638,7 @@ public class RssSettingsActivity extends BaseActivity {
         v.setText(value == null ? "" : value);
         v.setTextSize(13.5f);
         v.setTextColor(RssColors.meta(this));
+        v.setIncludeFontPadding(false);   // v5.6.24: same vertical metric as the title
         if (title != null && title.contains("提示词")) {
             v.setSingleLine(false);
             v.setMaxLines(2);

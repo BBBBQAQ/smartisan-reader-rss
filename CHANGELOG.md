@@ -1,10 +1,30 @@
 # 更新日志 · CHANGELOG
 
-版本号规则：`versionName` 随功能迭代递增，`versionCode` 从 3000 起逐版 +1（当前 `5.6.21 / 3050`）。
+版本号规则：`versionName` 随功能迭代递增，`versionCode` 从 3000 起逐版 +1（当前 `5.6.24 / 3053`）。
 
 > 说明：v1–v5.2 是项目的早期探索阶段（RSS 解析、首页列表、文章页、AI 重排版规则引擎、
 > 字号拆分、内置思源字体、图注居中、深色模式等），本文件自 v5.3 起逐版记录。
 > 更详细的逐版本验收记录见 [`eval/report.md`](eval/report.md)。
+
+## v5.6.24 / 3053（2026-12-19）
+
+- 设置页卡片：文字到四边统一 12dp + 光晕改半分辨率位图（修复字体设置卡片消失）：
+  - **字体卡消失根因**：v5.6.23 的 `CardBox` 整卡 `LAYER_TYPE_SOFTWARE`，字体卡高度超一屏，软件层需 12,666,376 B > 系统上限 9,331,200 B，系统丢弃整卡（logcat `too large to fit into a software layer`）。
+  - **光晕**：移除软件层；`CardBox.onDraw()` 先由 `buildHalo(w,h)` 把光晕画进半分辨率 ARGB_8888 位图（软件画布 `setShadowLayer`），再在硬件画布 `drawBitmap(haloCache, ..., FILTER_BITMAP_FLAG)` 缩放绘制；位图按尺寸缓存并在 `onDetachedFromWindow()` 回收；卡片表面由独立 `surfacePaint` 绘制。光晕令牌（模糊 12dp / 下偏 2dp / 浅色 `0x0f000000` / 夜间 `0x40000000` / 预留 12dp）与圆角值未改。
+  - **文字到四边 12dp**：`settingRow` 删除 48dp 最小高度与垂直居中，行自身 `setPadding(0, pad, 0, pad)`（新增 `CARD_ROW_PAD_V = 12f`），标题与值 `setIncludeFontPadding(false)`；卡片主体 `inner.setPadding(pad, 0, pad, 0)` 只负责左右 12dp，上下 12dp 由首 / 尾子项承担：行卡片首尾行自带、主题 / 字体 / 关于 body 四边 12dp、翻译卡 `trBody.setPadding(12,12,12,0)`。
+- 回归：Unit50 新增 v5.6.24 断言并修正旧断言，**pass=732 fail=0**；Compare `v50/*.jsonl` 字节一致、前 74 行仅版本号差异；模拟器实测字体卡完整恢复、`too large / FATAL = 0`，行卡片文字墨迹到四边 35–39px（12dp ≈ 33px）、主题轨道四边 33px，光晕浅 / 深色观感保留。
+
+## v5.6.23 / 3052（2026-12-19）
+
+- 设置页卡片：四边统一内边距 + 柔和均匀光晕（后被 v5.6.24 修正：行垂直居中未改、整卡软件层导致字体卡消失）：
+  - 删除 `CARD_PAD_H / CARD_PAD_V` 与 `CARD_ELEVATION / setElevation`，新增单一令牌 `CARD_PAD = 12f`；`card()` 改为外层 `CardBox`（预留 `CARD_SHADOW_PAD = 12f` 光晕空间）+ 内层 `LinearLayout`（四边 12dp，`box.setTag(inner)` + `cardBody(card)` 取回）；`aboutBox` 内边距归零。
+  - 光晕：`CardBox.onDraw()` 以 `Paint.setShadowLayer` 画模糊阴影（半径 12dp / 下偏 2dp / 浅色 6% 黑 / 夜间 25% 黑），全部卡片共用同一组参数。
+
+## v5.6.22 / 3051（2026-12-19）
+
+- 设置页卡片收紧上下留白、阴影调淡（后被 v5.6.23 取代）：
+  - 新增 `CARD_PAD_H = 14f` / `CARD_PAD_V = 10f`；`card()` 无参统一 8 张卡片内边距；`CARD_ELEVATION` 2f → 1f；`settingRow` 最小高度 50dp → 48dp；OPML / 存储双行卡片内分隔线上边距 4dp → 2dp；`aboutBox` 内边距改为 `8/8/8/10`。
+- 回归：Unit50 **pass=699 fail=0**；Compare `v50/*.jsonl` 字节一致。
 
 ## v5.6.21 / 3050（2026-12-19）
 
