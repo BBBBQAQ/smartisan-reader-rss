@@ -2088,7 +2088,7 @@ public final class RssLayout {
     private static void appendBaseTypography(StringBuilder sb, boolean night, float fontScale) {
         String headCol = night ? "#ededed" : "#343434";
         String strongCol = night ? "#e6e6e6" : "#222222";
-        String accent = night ? "#7fa3f0" : "#4c75da";
+        String accent = night ? "#7fa3f0" : "#4067cc";
         sb.append("body{font-family:-apple-system,\"HarmonyOS Sans SC\",\"Noto Sans SC\",\"PingFang SC\",\"Helvetica Neue\",Roboto,sans-serif;}")
                 .append("body{font-weight:400;-webkit-font-smoothing:antialiased;}")
                 .append(".rss-wrapper .content{font-weight:400;letter-spacing:0.1px;}")
@@ -2144,7 +2144,7 @@ public final class RssLayout {
         String headCol = night ? "#ededed" : "#343434";
         String strongCol = night ? "#e6e6e6" : "#222222";
         String quoteCol = night ? "#a0a0a0" : "#6b6b6b";
-        String accent = night ? "#7fa3f0" : "#4c75da";
+        String accent = night ? "#7fa3f0" : "#4067cc";
         // v5.6.11: auxiliary text (byline, captions) raised to meet WCAG AA contrast in both modes
         String faint = night ? "#9a9a9a" : "#6f6f6f";
         String borderCol = night ? "#3a3a3a" : "#e8e8e8";
@@ -2234,7 +2234,7 @@ public final class RssLayout {
         // headings: one canonical step down per level (no per-feed accent / serif variants)
         // v5.3.1: section headings must stand clearly apart from body copy — larger type, heavier
         // weight, tighter tracking and an accent bar on the left of every heading level.
-        String headAccent = night ? "#7fa3f0" : "#4c75da";
+        String headAccent = night ? "#7fa3f0" : "#4067cc";
         sb.append(".rss-wrapper .content h2{font-size:").append(px(20f * fontScale)).append("px !important;line-height:")
                 .append(px(28f * fontScale)).append("px !important;margin:30px 0 12px !important;"
                         + "padding-left:11px !important;border-left:3px solid ").append(headAccent)
@@ -2333,7 +2333,7 @@ public final class RssLayout {
         // They read as a distinct but quiet layer: slightly smaller type, a 2px accent
         // hairline on the left and a faint tinted background, tuned for both day and night.
         String trText = night ? "#c2c2c2" : "#4a4a4a";
-        String trBar = night ? "#4b6cb0" : "#4c75da";
+        String trBar = night ? "#4b6cb0" : "#4067cc";
         String trBg = night ? "#22262e" : "#f3f6fc";
         // v5.6.7: the "AI 译文" caption was dropped; the tinted block and accent hairline are
         // enough to set the translation apart from the source text.

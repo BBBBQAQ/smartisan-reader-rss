@@ -85,17 +85,17 @@ public final class RssDialog {
     }
 
     /**
-     * Card background: rounded rect (12dp) + hairline border. Shadow is drawn by the dialog's
-     * outer FrameLayout via a platform elevation on the card, see {@link #wrapInMargin}.
+     * Card background: rounded rect (v5.6.19: shared 14dp card radius) + hairline border from
+     * the dialog surface / divider tokens. Shadow is drawn by the dialog's outer FrameLayout
+     * via a platform elevation on the card, see {@link #wrapInMargin}.
      */
     private static Drawable cardBg(Context ctx) {
         float d = ctx.getResources().getDisplayMetrics().density;
-        boolean night = RssColors.isNight(ctx);
         GradientDrawable gd = new GradientDrawable();
         gd.setShape(GradientDrawable.RECTANGLE);
-        gd.setCornerRadius(12f * d);
-        gd.setColor(night ? 0xff242424 : 0xffffffff);
-        gd.setStroke(Math.max(1, Math.round(0.5f * d)), night ? 0xff3a3a3a : 0xffececec);
+        gd.setCornerRadius(14f * d);
+        gd.setColor(RssColors.dialogBg(ctx));
+        gd.setStroke(Math.max(1, Math.round(0.5f * d)), RssColors.divider(ctx));
         return gd;
     }
 
@@ -149,7 +149,7 @@ public final class RssDialog {
         et.setHintTextColor(RssColors.dialogInputHint(ctx));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(RssColors.dialogInputBg(ctx));
-        bg.setCornerRadius(dp(ctx, 4));
+        bg.setCornerRadius(dp(ctx, 8));
         et.setBackgroundDrawable(bg);
         et.setPadding(dp(ctx, 12), dp(ctx, 11), dp(ctx, 12), dp(ctx, 11));
         if (Build.VERSION.SDK_INT >= 21) {
@@ -176,7 +176,7 @@ public final class RssDialog {
         b.setMinHeight(dp(ctx, 36));
         b.setClickable(true);
         b.setFocusable(true);
-        b.setBackgroundDrawable(pressBg(ctx, 4));
+        b.setBackgroundDrawable(pressBg(ctx, 8));
         return b;
     }
 
@@ -478,7 +478,7 @@ public final class RssDialog {
             checkRow.setPadding(dp(activity, 10), dp(activity, 6), dp(activity, 8), dp(activity, 12));
             checkRow.setClickable(true);
             checkRow.setFocusable(true);
-            checkRow.setBackgroundDrawable(pressBg(activity, 6));
+            checkRow.setBackgroundDrawable(pressBg(activity, 8));
 
             final TextView box = new TextView(activity);
             box.setTextSize(15f);
@@ -489,7 +489,7 @@ public final class RssDialog {
                 @Override
                 public void run() {
                     GradientDrawable g = new GradientDrawable();
-                    g.setCornerRadius(dp(activity, 6));
+                    g.setCornerRadius(dp(activity, 8));
                     if (checked[0]) {
                         g.setColor(RssColors.accent(activity));
                         box.setText("✓");

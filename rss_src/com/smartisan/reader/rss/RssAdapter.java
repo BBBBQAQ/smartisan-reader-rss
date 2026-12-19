@@ -148,10 +148,11 @@ public class RssAdapter extends BaseAdapter {
         ImageView thumb = new ImageView(context);
         thumb.setId(R.id.big_thumbnail);
         thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        // v5.3.4: rounded corners on list thumbnails (same 10dp radius as article images);
-        // the placeholder is rounded too so the loading state matches the final look.
-        ImgLoader.round(thumb, dp(10));
-        ImgLoader.roundPlaceholder(thumb, dp(10), RssColors.thumbPlaceholder(context));
+        // v5.3.4: rounded corners on list thumbnails; the placeholder is rounded too so the
+        // loading state matches the final look. v5.6.19: 8dp (shared control radius).
+        // v5.6.19: shared 8dp control radius (matches the settings preview thumbnails).
+        ImgLoader.round(thumb, dp(8));
+        ImgLoader.roundPlaceholder(thumb, dp(8), RssColors.thumbPlaceholder(context));
         RelativeLayout.LayoutParams lpThumb = new RelativeLayout.LayoutParams(thumbW, thumbH);
         lpThumb.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
         lpThumb.addRule(RelativeLayout.ALIGN_PARENT_TOP);
@@ -237,8 +238,12 @@ public class RssAdapter extends BaseAdapter {
     }
 
     public static String formatTime(long t) {
+        return formatTime(t, System.currentTimeMillis());
+    }
+
+    /** v5.6.16: explicit "now" overload so the home screen widget (and tests) can format deterministically. */
+    public static String formatTime(long t, long now) {
         if (t <= 0) return "";
-        long now = System.currentTimeMillis();
         long diff = now - t;
         if (diff < 0) diff = 0;
         long min = diff / 60000L;

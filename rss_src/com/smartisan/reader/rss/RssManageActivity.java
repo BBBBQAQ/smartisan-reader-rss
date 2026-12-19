@@ -85,14 +85,24 @@ public class RssManageActivity extends BaseActivity implements RssBus.Listener {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        RelativeLayout root = new RelativeLayout(this);
+        final RelativeLayout root = new RelativeLayout(this);
         root.setBackgroundColor(RssColors.pageBg(this));
         root.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
 
-        View titleRoot = LayoutInflater.from(this).inflate(R.layout.titlebar, root, false);
+        // v5.6.17: edge-to-edge — title bar surface continues behind the status bar.
+        final View statusBg = new View(this);
+        statusBg.setBackgroundColor(RssColors.titleBarBg(this));
+        RelativeLayout.LayoutParams lpStatusBg = new RelativeLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0);
+        lpStatusBg.addRule(RelativeLayout.ALIGN_PARENT_TOP);
+        root.addView(statusBg, lpStatusBg);
+
+        final View titleRoot = LayoutInflater.from(this).inflate(R.layout.titlebar, root, false);
         titleRoot.setId(0x7e500102);
         root.addView(titleRoot);
+        View aboveLine = titleRoot.findViewById(R.id.line_above_titlebar);
+        if (aboveLine != null) aboveLine.setVisibility(View.GONE);
         TitleBar tb = (TitleBar) titleRoot.findViewById(R.id.title_bar);
         tb.setCenterText("订阅管理");
         tb.setShadowVisible(false);
@@ -137,6 +147,7 @@ public class RssManageActivity extends BaseActivity implements RssBus.Listener {
         listView.setSelector(R.drawable.list_background_selector);
         listView.setCacheColorHint(0);
         listView.setItemsCanFocus(true);
+        listView.setClipToPadding(false);
         listView.setBackgroundColor(RssColors.pageBg(this));
         content.addView(listView, new RelativeLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -187,7 +198,30 @@ public class RssManageActivity extends BaseActivity implements RssBus.Listener {
         emptyView.setVisibility(View.GONE);
 
         setContentView(root);
-        RssSystemBars.apply(this);
+        RssSystemBars.apply(this, RssColors.pageBg(this));
+        RssSystemBars.listen(root, new RssSystemBars.InsetsListener() {
+            @Override
+            public void onInsets(int left, int top, int right, int bottom) {
+                ViewGroup.LayoutParams slp = statusBg.getLayoutParams();
+                if (slp.height != top) {
+                    slp.height = top;
+                    statusBg.setLayoutParams(slp);
+                }
+                statusBg.setVisibility(top > 0 ? View.VISIBLE : View.GONE);
+                RelativeLayout.LayoutParams tlp = (RelativeLayout.LayoutParams) titleRoot.getLayoutParams();
+                if (tlp != null && tlp.topMargin != top) {
+                    tlp.topMargin = top;
+                    titleRoot.setLayoutParams(tlp);
+                }
+                if (listView.getPaddingLeft() != left || listView.getPaddingRight() != right
+                        || listView.getPaddingBottom() != bottom) {
+                    listView.setPadding(left, 0, right, bottom);
+                }
+                if (emptyView.getPaddingBottom() != bottom) {
+                    emptyView.setPadding(0, 0, 0, bottom);
+                }
+            }
+        });
         load();
     }
 

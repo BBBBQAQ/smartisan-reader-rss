@@ -1,19 +1,19 @@
-# v4.7 → v5.6.15 重排版验收报告（规则引擎，统一排版风格）
+# v4.7 → v5.6.19 重排版验收报告（规则引擎，统一排版风格）
 
-同一份冻结 RSS 原文（eval/corpus）分别跑 v4.7 基线代码与 v5.6.15 当前代码（仅规则方案）。
+同一份冻结 RSS 原文（eval/corpus）分别跑 v4.7 基线代码与 v5.6.19 当前代码（仅规则方案）。
 
 ## 一、汇总对比
 
 | 源 | 版本 | 空正文/危险残留 | 文本保留(默认/规则) | 图片 原文→默认/规则 | 噪音 原文→清理后 | 方案类型 |
 |---|---|---|---|---|---|---|
 | gcores | v4.7 | — | 96% / 96% | 132 → 132/107 | 1 → 0 | 规则
-| gcores | **v5.6.15** | 0 / 0 | 96% / 96% | 132 → 132/132 | 1 → 0 | 规则 + article
+| gcores | **v5.6.19** | 0 / 0 | 96% / 96% | 132 → 132/132 | 1 → 0 | 规则 + article
 | sspai | v4.7 | — | 90% / 90% | 0 → 0/0 | 11 → 1 | 规则
-| sspai | **v5.6.15** | 0 / 0 | 77% / 77% | 0 → 0/0 | 11 → 0 | 规则 + news
+| sspai | **v5.6.19** | 0 / 0 | 77% / 77% | 0 → 0/0 | 11 → 0 | 规则 + news
 | engadget | v4.7 | — | 100% / 100% | 20 → 19/0 | 0 → 0 | 规则
-| engadget | **v5.6.15** | 0 / 0 | 100% / 100% | 20 → 19/19 | 0 → 0 | 规则 + news
+| engadget | **v5.6.19** | 0 / 0 | 100% / 100% | 20 → 19/19 | 0 → 0 | 规则 + news
 | sspai_full | v4.7 | — | 94% | 13 → 13/13 | 4 → 0 | 规则
-| sspai_full | **v5.6.15** | 0 | 94% / 94% | 13 → 13/13 | 4 → 0 | 规则 + article
+| sspai_full | **v5.6.19** | 0 | 94% / 94% | 13 → 13/13 | 4 → 0 | 规则 + article
 
 
 > sspai 有 2 条为纯平台导语摘要（整条 description 即 Matrix 平台固定导语，RSS 未提供正文）；裁掉导语句并保留剩余摘要文本（不白屏、无导语噪音）。剔除这 2 条后文本保留率：默认 89% / 规则 89%。空正文=0。
@@ -32,7 +32,7 @@
 
 ## 四、验收对照
 
-| 指标 | 目标 | v5.6.15 实测 | 结论 |
+| 指标 | 目标 | v5.6.19 实测 | 结论 |
 |---|---|---|---|
 | gcores 图片保全 | 132/132 | 132 | ✅ |
 | sspai_full 图片保全 | 13/13 | 13 | ✅ |
@@ -64,14 +64,14 @@
 - 图注净增（清理后 − 原文）：0
 
 ### sspai_full（extractArticle 全文 + 单篇 apply）
-- 原文 plain=4569 → v5.6.15 默认 4298 / 规则 4298（v4.7 默认 4298 / 规则 4298）
+- 原文 plain=4569 → v5.6.19 默认 4298 / 规则 4298（v4.7 默认 4298 / 规则 4298）
 - 图片 13 → 默认 13 / 规则 13；图注 0 → 0
 - 开头残留分隔线：否；表格横滚容器：无；代码块横滚容器：无
 - 内容类型识别：article（普通文章）
 
 ## 六、原始数据
 
-- `v50/<feed>.jsonl`：v5.6.15 逐条结果（与 baseline 同结构，便于逐篇 diff）
+- `v50/<feed>.jsonl`：v5.6.19 逐条结果（与 baseline 同结构，便于逐篇 diff）
 ## 七、v5.3 变更与回归（统一订阅源排版风格）
 
 ### 改了什么
@@ -906,3 +906,135 @@
   - 测后恢复基线 4 订阅 / 62 篇 / 58 已读，清 `article_img_cache`，`ai_tr_mode=manual`。
 - 回归：Unit50 新增 13 项断言（列表项混合标记不拆、有序列表 strong 不拆、扫码登录保留、扫码关注仍删、空标题删除、onebox 压平 / 描述保留 / 头像删除、密码文本保留、帖子参与者模板删除、阅读完整话题删除、嵌套列表保留），**RESULT pass=529 fail=0**；Compare 前 74 行唯一实质差异为 `sspai_full` 默认 / 规则 plain 4299→4298（li 合并后块间换行少 1 字符，diff 确认文本无缺失，仅把 `<strong>…</strong>` 与后续说明合入同一 `<p>`），其余一致，已更新报告顶部。
 - 构建产物：`build/rss_signed_v5615.apk` = `../锤子阅读-RSS版.apk`（19,848,159 字节，sha1 `a511464a8fec16dcf53328f6e7494f6128653b6d`，`package='com.bbbbqaq.smartisan.reader' versionCode='3044' versionName='5.6.15'`，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481…` 不变）。
+
+
+---
+
+## 四十一、v5.6.16 桌面小部件「锤子阅读 · 未读」（2026-12-19）
+
+- 需求：「能不能给它增加一个符合锤子审美的，简洁有质感的桌面小部件」。
+- 设计：4×2 卡片（可水平 / 垂直缩放）：18dp 圆角、1dp 发丝描边（浅色白底 `#FFFFFF` / `#0F000000`；深色炭黑 `#232323` / `#1FFFFFFF`），不使用位图与多余装饰；内容自上而下为品牌行（6dp 主题蓝圆点 +「锤子阅读 · RSS」+ 右侧未读数「N 篇未读」，读完后切换为「已读完」）、发丝分隔线、头条未读（16sp 中等字重、最多 2 行）、来源 · 相对时间（11sp 灰）、第二条未读紧凑行（13sp 单行省略 + 右侧 10sp 来源）。内容块垂直居中，并按小部件高度自适应：`OPTION_APPWIDGET_MIN_HEIGHT/MAX_HEIGHT` 最大值 ≥ 165dp 才显示第二条，较矮时仅保留头条并居中；无文章时显示「优雅阅读永不过时 / 还没有文章，点击从这里开始」。配色随主题模式（跟随系统 / 浅色 / 深色）动态切换：强调色 `#4C75DA` / `#5B86E5`，文字复用 `RssColors.title / titleRead / meta / accent`。
+- 交互：点击头条或元信息直达对应文章（`RssArticleActivity` 携带 `rss_article_id`；PendingIntent 以 `smartisanreader://widget/article/<id>` 作为唯一 data URI，避免 extras 被 `FLAG_UPDATE_CURRENT` 覆盖导致多个小部件打开同一篇），点击其余区域打开应用首页（`MainActivity_`，`CLEAR_TOP | SINGLE_TOP`）；PendingIntent 兼容 API 17–35（API 23+ 加 `FLAG_IMMUTABLE`）。
+- 实现：
+  1. 新增 `RssWidgetProvider extends AppWidgetProvider`：纯函数 `scene(RssItem, RssItem, int, long)` 生成展示模型（未读数 / 头条 / 元信息 / 第二条），单线程守护 executor 合并 `requestUpdate`；`updateAll` 查询未读数与最新 2 条未读（无未读回退最新 1 篇已读），逐个小部件读取尺寸选项并以 `getIdentifier` 按名称解析 `layout/rss_widget`、各 view id 与 drawable（不依赖编译期 R 符号）；`RssAdapter.formatTime(long, long)` 增加显式 now 重载供小部件与测试使用。
+  2. 资源（`apktool_full/res`）：`layout/rss_widget.xml`（仅使用 RemoteViews 允许的 LinearLayout / FrameLayout / TextView / ImageView；初版 `<View>` 触发 `Error inflating class android.view.View` 已替换）、`xml/rss_widget_info.xml`（minWidth 250dp / minHeight 110dp、minResize 180×70dp、resizeMode horizontal|vertical、targetCell 4×2、updatePeriodMillis 30 分钟、previewLayout + previewImage）、`values/rss_widget.xml`（品牌 / 标签 / 描述字符串）、`drawable/rss_widget_{bg,divider,accent}_{light,dark}.xml`、`drawable-nodpi/rss_widget_preview.png`（580×400 预览图）。
+  3. Manifest：`overlay/AndroidManifest.xml` 注册 `RssWidgetProvider`（`exported="true"`、`label="@string/rss_widget_label"`），intent-filter `android.appwidget.action.APPWIDGET_UPDATE`，meta-data `android.appwidget.provider=@xml/rss_widget_info`。
+  4. 更新触发：`RssStore` 增加 `appCtx` 与 `widgetChanged()`，在 `addFeed / updateFeedInfo / updateFeedUrl / deleteArticlesForFeed / deleteFeed / setRead / setAllRead / setAllReadByCategory / deleteReadArticles` 写入后请求刷新（后台合并，不阻塞写入）；`RssService` 在 `addFeed`、`refreshFeed` 成功（含 304）与 `refreshBatch` 结束请求刷新；另有系统 30 分钟周期更新。
+  5. 版本号四处同步为 **3045 / 5.6.16**。
+- 验证（模拟器 emulator-5554，1080×2160，Android 11；Pixel Launcher）：
+  - 系统收录 `RssWidgetProvider`（`dumpsys appwidget`：min=250×110dp、resizeMode=3、updatePeriodMillis=1800000），小部件选择器显示预览图与「锤子阅读 · 未读 4×2」，拖入桌面首屏渲染正常。
+  - 浅色：白底圆角卡片，品牌行「锤子阅读 · RSS」+ 蓝点 +「4 篇未读」，头条「本周看什么 | 最近值得一看的 9 部作品 / 少数派 · 12-18 17:41」，第二条「具透 Plus：近期你可能感兴趣的… / 少数派」，垂直居中，无截断或空白失衡（截图 `shots/v516/widget-light.png`）。
+  - 夜间（`cmd uimode night yes`）：炭黑卡片 + 浅色标题 + `#5B86E5` 强调色，可读性正常；切回浅色恢复（`shots/v516/widget-dark.png`）。
+  - 交互与联动：点击头条打开 `RssArticleActivity` 且已读 +1（4→3），返回桌面后自动变为「3 篇未读」、头条切换为下一条、第二条同步后移（`shots/v516/widget-after-read.png`）；点击第二条打开「v556 文章二」；点击头部打开 `MainActivity_`。
+  - 全部已读（DB 置 read=1 后触发更新）：显示「已读完」+ 最新文章灰色标题并隐藏第二条；清空文章显示「优雅阅读永不过时 / 还没有文章，点击从这里开始」（`shots/v516/widget-empty.png`）；恢复基线后回到 4 篇未读。
+  - 测试小部件已从桌面移除；模拟器恢复数据基线 4 订阅 / 62 篇 / 58 已读，清 `article_img_cache`，主题恢复浅色。
+- 回归：Unit50 新增 22 项断言（未读数 / 头条去空白 / 元信息格式 / 双条展示 / 单条无次条 / 全部已读 / 无来源回退 RSS / 空标题回退 / pubTime=0 仅来源 / 已读头条不给次条 / 空态标题与文案 / `formatTime(t, now)` 的刚刚、分钟、小时、零值），**RESULT pass=551 fail=0**；Compare 前 74 行与原报告仅版本号差异，已合并（report.md 908 行 + 本节）。
+- 构建产物：`build/rss_signed_v5616.apk` = `../锤子阅读-RSS版.apk`（19,889,857 字节，sha1 `f49e8745a92a78921628f2978385125c19871813`，`package='com.bbbbqaq.smartisan.reader' versionCode='3045' versionName='5.6.16'`，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481…` 不变）。GitHub 仓库尚未同步 v5.6.16（含新增 `RssWidgetProvider.java`、小部件资源与清单接收器）。
+
+
+---
+
+## 四十二、v5.6.17 设置页 edge-to-edge 沉浸、对比度计算与圆角阴影统一（2026-12-19）
+
+- 需求（用户截图 + 原话）：「导航栏没沉浸，要适配 edge to edge。对比度不够，要计算一下，阴影圆角不统一。」
+- 一、edge-to-edge 系统栏（解决「导航栏没沉浸」）
+  - 根因：旧 `RssSystemBars.apply(Activity)` 在 API < 35 时用不透明纯色条（状态栏 `#FFFFFF`、导航栏 `#F5F5F5`），不延伸内容；在 API ≥ 35 时改为给 `android.R.id.content` 加系统栏 padding、并把窗口背景设成状态栏色 `#FFFFFF`。设置页底色是 `#F2F3F5`，于是底部导航栏区域露出白色窗口背景、顶部状态栏与标题栏之间还露出 `line_above_titlebar` 发丝线，页面被白条包住，没有沉浸。
+  - 新增 `RssSystemBars.apply(Activity, int pageBg)`：窗口背景 = 页面底色；状态栏透明（API 21+）；导航栏透明并关闭对比度强制（API 29+）；API 30+ 用 `setDecorFitsSystemWindows(false)`，API 21–29 用 `SYSTEM_UI_FLAG_LAYOUT_STABLE | LAYOUT_FULLSCREEN`（API 29 另加 `LAYOUT_HIDE_NAVIGATION`）；图标深浅随主题（API 30+ `WindowInsetsController.setSystemBarsAppearance`，API 23+ `LIGHT_STATUS_BAR`，API 26+ 另加 `LIGHT_NAVIGATION_BAR`）。API < 29 导航栏保持不透明但改用 `pageBg` 着色，避免旧机型白图标不可读。
+  - 新增 `RssSystemBars.listen(View, InsetsListener)`：统一上报 `left/top/right/bottom`（`top` 合并 displayCutout 安全区；`bottom` 仅在 `navBarOverlays()`（API ≥ 29）时返回导航栏 inset）。
+  - 三页适配：
+    - 设置页（`RssSettingsActivity`）：根布局顶部新增 `statusBg` 背板（`RssColors.titleBarBg`：浅 `#FFFFFF` / 深 `#1B1B1B`），`titleRoot` 的 `topMargin = top`，隐藏 `line_above_titlebar`；`ScrollView` `clipToPadding=false`，`paddingBottom = bottom`，底色 `#F2F3F5` / `#121212` 一直铺到屏幕底边。
+    - 订阅管理页（`RssManageActivity`）：同样的状态栏背板 + 标题栏 `topMargin` + 隐藏 `line_above_titlebar`；`ListView` / 空态 `paddingBottom = bottom`，`clipToPadding=false`。
+    - 文章页（`RssArticleActivity`）：同样状态栏背板 + 标题栏 `topMargin`；AI 总结面板仍贴到物理底边、内容以 `bottomInset` 为底部 padding（浅 `#F6F6F7` / 深 `#262626` 铺到导航栏下）；无 AI 面板时 `webContainer` 加底部 padding，正文末行不被手势条遮挡。
+    - 原壳兼容：`BaseActivity.smali`（`setContentView(int)`）调用旧 `apply(Activity)`、`fragments/a.smali` 调用 `applyWindowBackground(Activity)`，因此保留这两个旧入口（行为与原 v5.6.16 一致，首页等原壳页面不受影响）。首版曾因删除旧 `apply(Activity)` 在首页启动时抛 `NoSuchMethodError`，恢复后复验首页正常。
+- 二、对比度计算（WCAG 2.1 relative luminance / contrast ratio，AA 正文 4.5:1）
+  - 新增纯函数 `RssColors.luminance(int)` 与 `RssColors.contrastRatio(fg, bg)`（供测试与后续审计）。
+  - 计算表面：浅色 `#FFFFFF`（白）、`#F2F3F5`（设置页底）、`#F1F2F4`（预览面板）、`#F0F1F4`（分段轨道）；深色 `#121212`（底）、`#232323`（卡片）、`#2F2F2F`（预览面板）、`#333333`（分段轨道）。
+
+| 令牌 | 模式 | 旧值 → 旧对比度 | 新值 → 新对比度（最差表面） |
+|---|---|---|---|
+| `summary` | 浅 | `0x66000000`（≈`#999999`）→ 2.85:1 白 | `#5C5C5C` → 6.69:1 白 / 6.02:1 设置页底 / 5.92:1 轨道 |
+| `meta` / `hint` / `dialogInputHint` | 浅 | `0x4d000000`（≈`#B2B2B2`）→ 2.12:1 白；`#999999` → 2.85:1 | `#6B6B6B` → 5.33:1 白 / 4.80:1 设置页底 / 4.76:1 面板 / 4.72:1 轨道 |
+| `accent`（填充，白字在其上） | 浅 | `#4C75DA` → 白字 4.32:1 | `#4067CC` → 白字 5.21:1；白底 5.21:1 / 设置页底 4.69:1 |
+| `summary` | 深 | `#9A9A9A` → 4.49:1 轨道 | `#A6A6A6` → 6.46:1 卡片 / 5.19:1 轨道 |
+| `meta` / `hint` / `dialogInputHint` | 深 | `#757575` → 3.41:1 卡片 / 2.74:1 轨道 | `#A0A0A0` → 6.01:1 卡片 / 5.12:1 面板 / 4.83:1 轨道 |
+| `titleRead` | 深 | `#8C8C8C` → 3.76:1 轨道 / 4.67:1 卡片 | `#B3B3B3` → 6.03:1 轨道 / 7.50:1 卡片 |
+| `accent`（填充，白字） | 深 | `#5B86E5` → 白字 3.51:1 | `#4470D4` → 白字 4.65:1；卡片上 3.38:1（非文本 3:1 达标） |
+| `accentText`（新增，链接/强调文字） | 深 | 旧 `accent` 在卡片 4.48:1 | `#7FA3F0` → 卡片 6.29:1 / 轨道 5.05:1 |
+| `dialogAction` | 浅 | `#4C75DA` → 4.32:1 白 | `#4067CC` → 5.21:1 白 |
+| 文章预览作者行 | 浅 / 深 | `#999999` / `#808080` → 2.6:1 / 3.3:1 | `RssColors.meta` → 4.76:1（面板）/ 5.12:1 |
+
+  - 保留项（原本已达标）：`title` `0xCC000000`（11.75:1 设置页底）、`dialogTitle #222`（14.3:1）、`dialogMessage #505050`（7.14:1 轨道）、深色 `title #F2F2F2`（11.29:1 轨道）、`dialogMessage #B8B8B8`（6.37:1 轨道）。
+  - 新增 `accentText(ctx)`（浅 `#4067CC` / 深 `#7FA3F0`）专供“强调色文字”（关于卡片仓库链接、`dialogAction`），避免深色强调填充太暗当文字不达标；`accent(ctx)` 仅作填充并保证白字 ≥ 4.5:1。全站列表摘要 / 元信息 / 对话框提示同步受益。
+- 三、圆角与阴影统一（解决「阴影圆角不统一」）
+  - 在 `RssSettingsActivity` 固化设计令牌：`RADIUS_CARD = 14dp`（卡片、关于页图标）、`RADIUS_PANEL = 10dp`（内嵌预览面板、分段轨道）、`RADIUS_CONTROL = 8dp`（选中胶囊、缩略图）、`CARD_ELEVATION = 2dp`。
+  - 改动前后：卡片 12dp → **14dp**，并统一加 **2dp 柔和阴影**（旧版设置页卡片完全扁平、只有标题栏有阴影）；分段轨道 9dp → **10dp**，内边距 3dp → **2dp**，选中胶囊 7dp → **8dp**（`10 = 2 + 8` 同心圆角）；预览面板 8dp → **10dp**，内边距统一 16dp，底色由 `#F5F5F5`（近白难辨）改为新令牌 `panelBg` `#F1F2F4` / `#2F2F2F`（无阴影，保持“浮起=卡片 / 平铺=内嵌面板”的规则）；列表预览缩略图 10dp → **8dp**；关于页应用图标 14dp 对齐 `RADIUS_CARD`；章节强调竖条 2dp → 1.5dp 药丸（半圆端）。
+  - 阴影只给卡片（`elevation 2dp`，浅/深色一致），内嵌面板、分段轨道、缩略图保持平面，避免同一卡片内出现两套阴影层级。
+- 验证：
+  - Unit50 新增 44 项断言（WCAG 工具函数：黑白 21:1 / 同色 1:1 / 对称；浅色 4 个表面 × summary/meta/accent 均 ≥ 4.5；深色 4 个表面 × summary/meta/accentText/titleRead 均 ≥ 4.5；白字在浅/深强调填充上均 ≥ 4.5；8 项定点比值回归；旧浅色 meta 2.12:1 对比；测试输出：浅白 6.69/5.33/5.21，设置页底 6.02/4.80/4.69，面板 5.97/4.76/4.65，轨道 5.92/4.72/4.61；深底 7.70/7.16/7.49，卡片 6.46/6.01/6.29，面板 5.50/5.12/5.36，轨道 5.19/4.83/5.05），**RESULT pass=595 fail=0**。
+  - Compare：前 74 行与原报告仅版本号差异（`5.6.16`→`5.6.17`），`v50/*.jsonl` 与 `eval/v50` 字节一致，报告头部 74 行已替换并合并。
+  - 模拟器（emulator-5554，1080×2160，Android 11；截图 `shots/v517/`）：
+    - 设置页浅色：顶行像素 `#FFFFFF`（状态栏与标题栏连成整块白，无发丝线），底行 `#F2F3F5`（页面底色铺到透明导航栏下，深色导航按钮可读）；卡片 14dp 圆角 + 柔和阴影，分段轨道 10dp / 胶囊 8dp，预览面板 `#F1F2F4` 10dp；文案对比明显提升；版本号「版本 5.6.17」。
+    - 设置页深色：顶行 `#1B1B1B`、底行 `#121212`，浅色系统图标；卡片/面板/选中胶囊层次清晰。
+    - 订阅管理页浅 / 深：顶行 `#FFFFFF` / `#1B1B1B`、底行同为页底/标题栏底色，无白条或黑条。
+    - 文章页浅 / 深：状态栏无缝，AI 总结面板底边铺到屏幕物理底边（底行 `#F6F6F7` / `#262626`），「AI 总结 / 点击展开」位于导航栏上方。
+    - 首页回归：原壳 `MainActivity_` 正常启动，列表摘要 / 元信息使用新对比度颜色仍保持原有层级；首页沿用原壳系统栏策略（白底时观感无缝）。
+  - 测后恢复基线：4 订阅 / 62 篇 / 58 已读，清 `article_img_cache`，主题恢复浅色，测试时打开的 article id=60 已读状态随数据库还原。
+- 构建产物：`build/rss_signed_v5617.apk` = `../锤子阅读-RSS版.apk`（19,889,857 字节，sha1 `e35e164c8eaef6819975bdfaea7e64076c0ce92d`，`package='com.bbbbqaq.smartisan.reader' versionCode='3046' versionName='5.6.17'`，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481…` 不变）。GitHub 仓库尚未同步 v5.6.16 / v5.6.17。
+
+
+---
+
+## 四十三、v5.6.18 首页 edge-to-edge（状态栏 / 导航栏按新样式）（2026-12-19）
+
+- 需求（用户原话）：「首页状态栏和导航栏也按新样式调一下」——v5.6.17 已把设置 / 管理 / 文章三页改为透明系统栏，首页（原壳 `MainActivity_` → `ComponentActivity` + `RssFragment`）仍走旧的 legacy 着色：浅色状态栏纯白并在状态栏与标题栏之间保留 `line_above_titlebar` 发丝线，导航栏是 `#F5F5F5` 灰条（夜间 `#1B1B1B` 与页面近色但不透明），不沉浸。
+- 改动：
+  - `RssSystemBars.apply(Activity)`（被补丁 `BaseActivity.setContentView(int)` 调用）：v5.6.18 先探测 `R.id.title_bar_normal`，存在（首页壳 `activity_main`）则走新增 `applyShell`，否则仍走改名后的 `legacyApply`（原行为，保证其余原壳页面不变）。
+  - 新增 `RssSystemBars.applyShell(Activity, View titleBar)`：直接复用 v5.6.17 的 `apply(activity, RssColors.pageBg(activity))`（窗口背景 = 页面底色、状态栏 / 导航栏透明、API 30+ `setDecorFitsSystemWindows(false)`、深浅图标随主题）；隐藏 `line_above_titlebar`；把 `android.R.id.content` 的首个子视图（`layout_shift`）背景设为 `RssColors.titleBarBg`（浅 `#FFFFFF` / 深 `#1B1B1B`，与 `pageBg` 同值）使状态栏区域与标题栏连成一块；通过 `listen()` 把状态栏 inset 用作 `title_bar_normal` / `fake_radiogroup` 的 `topMargin`。
+  - `RssSystemBars.applyWindowBackground(Activity)`（`fragments/a.smali` 在 `BaseFragment.onAttach` 调用）：旧实现把窗口背景设为 `#000000`（夜间 `#141414`），在透明状态栏下会在顶部露出黑条；改为始终 `RssColors.pageBg(activity)`（白 / `#1B1B1B`）。
+  - `RssFragment`：`onCreateView` 末尾对 `root` 调用 `RssSystemBars.listen`，新增 `applyBottomInset(int bottom)`——给 `PullToRefreshListView.getRefreshableView()`（`HeaderListView`）设 `clipToPadding=false` 并把底部 padding 提到 `原值 + bottom`（原值缓存于 `listBaseBottomPad`，每次 `onCreateView` 重置）；`stateView` 底部 padding 同样增加（`stateBaseBottomPad`）。列表滚动时条目可穿过透明导航栏下方，滚到底时最后一行 / 「没有更多文章」停在导航栏之上，导航栏区域透出 `activity_content_background` 的条纹底色。
+- 验证：
+  - 模拟器（emulator-5554，1080×2160，Android 11 / API 30；截图 `shots/v518/`）：
+    - 浅色顶部：状态栏 y=2/30/64 与标题栏 y=70..196 均为 `#FFFFFF`，无发丝线；视图树 `line_above_titlebar` 已不在（GONE），`title_bar_normal [0,66][1080,198]`、`fragment_container [0,198][1080,2028]`，状态栏图标为深色。
+    - 浅色底部：滚动到底后「没有更多文章」footer 位于 `[0,1808][1080,2028]`，最后一条文章在 1808 之上；导航栏区域 y=2029..2157 像素 `#F2F2F2` / `#F0F0F0`（条纹底色铺到物理底边），三键图标深色叠于其上（不再是 `#F5F5F5` 灰条）。
+    - 夜间顶部：状态栏 / 标题栏像素 `#1B1B1B`（27,27,27）无缝；底部导航栏区域 `#1C1C1C`（28,28,28）/ `#1B1B1B`，导航图标白色（255,255,255）。
+    - 日志无 `FATAL EXCEPTION`；`RssSettingsActivity`（版本 5.6.18）、`RssArticleActivity`、首页滚动 / 刷新路径均正常。
+  - Unit50 全量回归 **pass=595 fail=0**（本版为窗口 / insets 改动，未新增纯 JVM 断言）；Compare 前 74 行与原报告仅 `5.6.17`→`5.6.18` 版本号差异（`diff_lines=0`），`v50/*.jsonl` 与 `eval/v50` 字节一致。
+  - 测后恢复基线：4 订阅 / 62 篇 / 58 已读，清 `article_img_cache`，系统切回浅色。
+- 构建产物：`build/rss_signed_v5618.apk` = `../锤子阅读-RSS版.apk`（19,893,953 字节，sha1 `2a86e356ab930a394b68aa824dea0c72653321d0`，`versionCode='3047' versionName='5.6.18'`，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481…` 不变）。GitHub 仓库仍未同步 v5.6.16 / v5.6.17 / v5.6.18。
+
+
+---
+
+## 四十四、v5.6.19 其余页面 / 组件旧样式清理（审计 + 统一）（2026-12-19）
+
+- 需求（用户原话）：「其他页面也查一遍有没有用旧样式的」。
+- 审计范围：`rss_src` 全部 28 个类 + 小部件资源；RSS 版本页面跳转只有 `RssSettingsActivity` / `RssManageActivity` / `RssArticleActivity` 与系统 `ACTION_VIEW`，原壳其他 Activity（`ArticleActivity`、`WebsiteActivity` 等）无入口，继续走 `legacyApply` 保持原样。
+- 发现的旧样式与修复：
+
+| 位置 | 旧样式 | 改为 |
+|---|---|---|
+| `RssColors.statePrimary / stateSecondary`（文章页错误态 `t1/t2`、首页空态 StateView 文字） | `0x33000000`（≈1.6:1）/ `0x1f000000`（≈1.3:1），夜间 `#66ffffff`/`#40ffffff`（≈3.9:1 / 2.2:1） | 复用 `titleRead`（浅 `#666666` 5.74:1 / 深 `#B3B3B3` 7.50:1）与 `meta`（浅 `#6B6B6B` 5.33:1 / 深 `#A0A0A0` 6.01:1） |
+| 首页空态 StateView 的 `can_not_get_data` / `please_connect_net`（原壳 `layout/state.xml` 硬编码 `#33000000` / `#1f000000`） | 几乎不可见的空态/错误态文案 | `RssFragment.styleStateActionButton()`（已改名覆用）追加两行 `setTextColor(statePrimary/stateSecondary)`，对话框外不碰原壳资源 |
+| 首页「未读」筛选开启文字色 | `RssColors.accent(ctx)`，夜间 `#4470D4` 在 `#1B1B1B` 上仅 3.6:1 | `RssColors.accentText(ctx)`（浅 `#4067CC` 5.21 / 深 `#7FA3F0` 6.19） |
+| 首页空态按钮（`styleStateActionButton`） | 4dp 圆角，pressed 旧蓝 `#3C63C4` / `#4A72CE` | 8dp（控件令牌），pressed 新令牌 `RssColors.accentPressed`（浅 `#3559B8` 白字 6.42 / 深 `#3D66C8` 白字 5.34） |
+| 首页列表缩略图（`RssAdapter`） | 10dp 圆角（与设置页缩略图 8dp 不一致） | 8dp（`RADIUS_CONTROL`） |
+| 文章页 AI 卡片（`RssArticleActivity.aiCardBg`） | 顶角 12dp、底色 `#F6F6F7`/`#262626`、描边 `#E8E8E8`/`#383838`（一次性灰） | 顶角 14dp（卡片令牌）、底色 `panelBg`（`#F1F2F4`/`#2F2F2F`）、描边 `divider`（`#ECECEC`/`#333333`）；`aiToggle` 按压 6→8dp |
+| 文章页错误态按钮（`buildButtonBg`） | 4dp 圆角、单色无按压态 | 8dp + `accent` / `accentPressed` StateList |
+| 文章正文 CSS（`RssLayout` 4 处 + `RssArticleActivity` 夜间注入 2 处） | 浅色强调色 `#4c75da`（白底 4.32:1 不达 AA）；深色 footer `#808080`（`#1b1b1b` 上 4.41:1） | `#4067cc`（5.21:1）；footer `#a0a0a0`（6.59:1）。其余正文/标题/引用/表格/翻译块色已 ≥ 4.5:1 保留 |
+| 对话框 `RssDialog` / `RssDialogs` | 卡片 12dp、颜色/描边硬编码 `#242424`/`#FFFFFF`/`#3a3a3a`；输入框 4dp、按钮按压 4dp、选项行/胶囊/AI 按钮 6dp | 卡片 14dp（`dialogBg` + `divider`）；输入框 / 按钮 / 选项行 / 胶囊 / 搜索行 / AI 按钮统一 8dp；阴影 10dp 对话框浮层保留 |
+| 小部件（`RssWidgetProvider` + res） | 布局默认 `#8A8A8A`×3 / `#4C75DA`、`rss_widget_accent_{light,dark}` `#4C75DA`/`#5B86E5`；count 文字用 `accent`（夜间 3.38:1）；次条 `0xB3FFFFFF`/`0x99000000` | 默认色 `#6B6B6B` / `#4067CC`；蓝点 `#4067CC` / `#4470D4`；count 文字改 `accentText`；次条改 `RssColors.titleRead`（8dp/18dp 小部件自有圆角保留） |
+| 管理页 `RssManageActivity` | 全走 `RssColors`、无硬编码旧色/旧圆角（v5.6.17 已适配） | 无需改；`pressBg(20)` 为 40dp 圆形按钮专用半径，保留 |
+| 设置页文章预览 `buildArticlePreview` | `#343434/#EDEDED`、`#5C5C5C/#C4C4C4`、`#525252/#B8B8B8`、`#E4E4E4/#3A3A3A`（与正文 CSS 对应，非旧调色板，均 ≥ 4.5:1） | 保留（正文样例色） |
+| 原壳 legacy 页面（无入口） | `legacyApply` 不透明系统栏 | 保留（RSS 版本不可达） |
+
+- 验证：
+  - Unit50：新增 10 项 v5.6.19 断言（pressed 白字对比 `6.42`/`5.34`、≠ 常态 accent、旧 20% 黑 1.6:1、state 新色 ≥ 4.5），并更新 3 项 CSS 断言 `#4c75da`→`#4067cc`；**RESULT pass=605 fail=0**。
+  - Compare：前 74 行仅 `5.6.18`→`5.6.19` 版本号差异（`diff_lines=0`），`v50/*.jsonl` 与 `eval/v50` 字节一致（CSS 颜色不影响文本/图片/噪音统计）。
+  - 模拟器（API 30；截图 `shots/v519/`）：
+    - 首页浅色：开启「未读」文字像素 `(64,103,204)` = `#4067CC`；夜间 `(127,163,240)` = `#7FA3F0`。
+    - 搜索无结果空态：主文案最深像素 `(96,96,96)`（≈`#666666` 抗锯齿）、副文案 `(107,107,107)`（≈`#6B6B6B`），从原 20% 黑（“看不见”）恢复可读；「刷新」按钮 8dp 圆角 `#4067CC`。
+    - 添加订阅对话框浅/深：卡片 14dp + `#FFFFFF`/`#242424`，输入框 8dp + `#F5F5F5`/`#2F2F2F`，动作色 `#4067CC`/`#7FA3F0`。
+    - 文章页：AI 卡片顶角 14dp、底色 `#F1F2F4`，h2 左侧强调条 `#4067CC`。
+    - 管理页/设置页（版本 5.6.19）无回归。
+  - 测后恢复基线：4 订阅 / 62 篇 / 58 已读，清 `article_img_cache`，切回浅色。
+- 构建产物：`build/rss_signed_v5619.apk` = `../锤子阅读-RSS版.apk`（19,893,953 字节，sha1 `dee27d9af35035d31be787999c8d3cdf469aefec`，`versionCode='3048' versionName='5.6.19'`，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481…` 不变）。GitHub 仓库仍未同步 v5.6.16–v5.6.19。

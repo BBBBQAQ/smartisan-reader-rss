@@ -111,6 +111,7 @@ public class RssService {
         }
         store.updateFeedMeta(id, pf.title, pf.siteUrl, System.currentTimeMillis(), null);
         feed.lastUpdate = System.currentTimeMillis();
+        RssWidgetProvider.requestUpdate(ctx);
         return feed;
     }
 
@@ -198,6 +199,7 @@ public class RssService {
                 store.pruneArticles(feed.id, RssStore.KEEP_ARTICLES_PER_FEED);
                 feed.lastUpdate = now;
                 feed.lastError = null;
+                RssWidgetProvider.requestUpdate(ctx);
                 return 0;
             }
             String text = RssFetcher.decode(resp.data, resp.contentType);
@@ -219,6 +221,7 @@ public class RssService {
             if (pf.siteUrl != null) feed.siteUrl = pf.siteUrl;
             feed.lastUpdate = now;
             feed.lastError = null;
+            RssWidgetProvider.requestUpdate(ctx);
             return added;
         } catch (Exception e) {
             String msg = e.getMessage();
@@ -306,6 +309,8 @@ public class RssService {
             } catch (Exception ignored) {
             }
         }
+        // v5.6.16: the home screen widget shows the next unread headline after a refresh.
+        RssWidgetProvider.requestUpdate(ctx);
         return res;
     }
 

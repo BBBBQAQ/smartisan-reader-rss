@@ -31,8 +31,25 @@ public class RssStore extends SQLiteOpenHelper {
         return sInstance;
     }
 
+    /** v5.6.16: application context used to nudge the home screen widget after writes. */
+    private final Context appCtx;
+
     private RssStore(Context context) {
         super(context, DB_NAME, null, DB_VERSION);
+        Context app = null;
+        try {
+            app = context.getApplicationContext();
+        } catch (Throwable ignored) {
+        }
+        appCtx = app != null ? app : context;
+    }
+
+    /** v5.6.16: asks the widget to re-render; coalesced onto its own worker, never blocks writes. */
+    private void widgetChanged() {
+        try {
+            if (appCtx != null) RssWidgetProvider.requestUpdate(appCtx);
+        } catch (Throwable ignored) {
+        }
     }
 
     /** Normalizes a user-entered category: trims, maps the default label and blanks to "". */
@@ -315,6 +332,7 @@ public class RssStore extends SQLiteOpenHelper {
         v.put("layout_plan", "");
         long id = getWritableDatabase().insertWithOnConflict("feeds", null, v, SQLiteDatabase.CONFLICT_REPLACE);
         ensureCategoryRow(cat);
+        widgetChanged();
         return id;
     }
 
@@ -394,6 +412,7 @@ public class RssStore extends SQLiteOpenHelper {
         v.put("category", normalizeCategory(category));
         getWritableDatabase().update("feeds", v, "id=?", new String[]{String.valueOf(id)});
         ensureCategoryRow(category);
+        widgetChanged();
     }
 
     /** v4.4: updates the feed URL (and discovered site URL) without touching the row id. */
@@ -402,6 +421,7 @@ public class RssStore extends SQLiteOpenHelper {
         v.put("url", url);
         if (siteUrl != null) v.put("site_url", siteUrl);
         getWritableDatabase().update("feeds", v, "id=?", new String[]{String.valueOf(id)});
+        widgetChanged();
     }
 
     /** v4.6: stores (or clears, with "") the per-feed layout plan JSON. */
@@ -622,11 +642,13 @@ public class RssStore extends SQLiteOpenHelper {
     /** v4.4: removes all articles of one feed (used when its URL is changed). */
     public synchronized void deleteArticlesForFeed(long feedId) {
         getWritableDatabase().delete("articles", "feed_id=?", new String[]{String.valueOf(feedId)});
+        widgetChanged();
     }
 
     public synchronized void deleteFeed(long id) {
         getWritableDatabase().delete("articles", "feed_id=?", new String[]{String.valueOf(id)});
         getWritableDatabase().delete("feeds", "id=?", new String[]{String.valueOf(id)});
+        widgetChanged();
     }
 
     /** Insert or update an article; returns true if it was newly inserted. */
@@ -811,6 +833,7 @@ public class RssStore extends SQLiteOpenHelper {
         ContentValues v = new ContentValues();
         v.put("read", read ? 1 : 0);
         getWritableDatabase().update("articles", v, "id=?", new String[]{String.valueOf(id)});
+        widgetChanged();
     }
 
     public synchronized void updateArticleContent(long id, String content, String image) {
@@ -869,6 +892,7 @@ public class RssStore extends SQLiteOpenHelper {
         } else {
             getWritableDatabase().update("articles", v, null, null);
         }
+        widgetChanged();
     }
 
     /** v4.4: marks every article of feeds in the given category as read ("" = default group). */
@@ -881,6 +905,7 @@ public class RssStore extends SQLiteOpenHelper {
         } else {
             getWritableDatabase().execSQL(sql, new Object[]{cat});
         }
+        widgetChanged();
     }
 
     public synchronized int unreadCount(long feedId) {
@@ -928,6 +953,7 @@ public class RssStore extends SQLiteOpenHelper {
             }
         } catch (Exception ignored) {
         }
+        widgetChanged();
         return n;
     }
 

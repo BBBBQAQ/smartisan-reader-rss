@@ -182,7 +182,7 @@ public class RssDialogs {
                             RssDialog.dp(activity, 10), RssDialog.dp(activity, 9));
                     row.setClickable(true);
                     row.setFocusable(true);
-                    row.setBackgroundDrawable(RssDialog.pressBg(activity, 6));
+                    row.setBackgroundDrawable(RssDialog.pressBg(activity, 8));
 
                     TextView t = new TextView(activity);
                     t.setText(r.title == null ? "" : r.title);

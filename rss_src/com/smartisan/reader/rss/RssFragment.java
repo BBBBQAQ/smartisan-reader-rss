@@ -67,6 +67,9 @@ public class RssFragment extends a implements RssBus.Listener {
     private String keyword;
     private boolean loadedOnce;
     private boolean viewDestroyed;
+    /** v5.6.18: original bottom padding of the list / state view before the nav-bar inset is added. */
+    private int listBaseBottomPad = -1;
+    private int stateBaseBottomPad = -1;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private AbsListView.OnScrollListener scrollListener;
@@ -159,7 +162,7 @@ public class RssFragment extends a implements RssBus.Listener {
         if (unreadToggle == null) return;
         Context ctx = unreadToggle.getContext();
         if (unreadOnly) {
-            unreadToggle.setTextColor(RssColors.accent(ctx));
+            unreadToggle.setTextColor(RssColors.accentText(ctx));
             unreadToggle.getPaint().setFakeBoldText(true);
         } else {
             unreadToggle.setTextColor(RssColors.titleRead(ctx));
@@ -183,6 +186,8 @@ public class RssFragment extends a implements RssBus.Listener {
         refreshing = false;
         hasMore = false;
         loadGen++;
+        listBaseBottomPad = -1;
+        stateBaseBottomPad = -1;
         root = inflater.inflate(R.layout.fragment_explorer, container, false);
         tabs = (RadioGroup) root.findViewById(R.id.interest_radiogroup);
         headerScroll = (HorizontalScrollView) root.findViewById(R.id.explorer_header_scrollview);
@@ -321,10 +326,46 @@ public class RssFragment extends a implements RssBus.Listener {
             }
         });
 
+        // v5.6.18: edge-to-edge — the list runs under the transparent navigation bar; the
+        // inset is consumed as bottom padding so the last row still clears the bar while the
+        // surface behind it stays the page background.
+        RssSystemBars.listen(root, new RssSystemBars.InsetsListener() {
+            @Override
+            public void onInsets(int left, int top, int right, int bottom) {
+                applyBottomInset(bottom);
+            }
+        });
+
         RssBus.setListener(this);
         buildTabs();
         loadData(true);
         return root;
+    }
+
+    /** v5.6.18: keeps the last list row / empty state above the system navigation bar. */
+    private void applyBottomInset(int bottom) {
+        if (listView != null) {
+            try {
+                com.smartisan.pullToRefresh.HeaderListView lv = listView.getRefreshableView();
+                if (lv != null) {
+                    lv.setClipToPadding(false);
+                    if (listBaseBottomPad < 0) listBaseBottomPad = lv.getPaddingBottom();
+                    int pad = listBaseBottomPad + bottom;
+                    if (lv.getPaddingBottom() != pad) {
+                        lv.setPadding(lv.getPaddingLeft(), lv.getPaddingTop(), lv.getPaddingRight(), pad);
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        if (stateView != null) {
+            if (stateBaseBottomPad < 0) stateBaseBottomPad = stateView.getPaddingBottom();
+            int pad = stateBaseBottomPad + bottom;
+            if (stateView.getPaddingBottom() != pad) {
+                stateView.setPadding(stateView.getPaddingLeft(), stateView.getPaddingTop(),
+                        stateView.getPaddingRight(), pad);
+            }
+        }
     }
 
     @Override
@@ -877,6 +918,12 @@ public class RssFragment extends a implements RssBus.Listener {
         if (stateView == null) return;
         final Activity act = getActivity();
         if (act == null) return;
+        // v5.6.19: the legacy state texts use 20% / 12% black (≈1.6:1) — restyle them with the
+        // readable state tokens so empty / error messages are actually legible.
+        View st1 = stateView.findViewById(R.id.can_not_get_data);
+        if (st1 instanceof TextView) ((TextView) st1).setTextColor(RssColors.statePrimary(act));
+        View st2 = stateView.findViewById(R.id.please_connect_net);
+        if (st2 instanceof TextView) ((TextView) st2).setTextColor(RssColors.stateSecondary(act));
         View v = stateView.findViewById(R.id.refresh_btn);
         if (!(v instanceof TextView)) return;
         TextView btn = (TextView) v;
@@ -888,8 +935,9 @@ public class RssFragment extends a implements RssBus.Listener {
             } catch (Throwable ignored) {
             }
         }
+        // v5.6.19: shared 8dp control radius + token pressed colour (was 4dp / old blue).
         float d = act.getResources().getDisplayMetrics().density;
-        int radius = (int) (4 * d + 0.5f);
+        int radius = (int) (8 * d + 0.5f);
         android.graphics.drawable.GradientDrawable normal = new android.graphics.drawable.GradientDrawable();
         normal.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
         normal.setCornerRadius(radius);
@@ -897,7 +945,7 @@ public class RssFragment extends a implements RssBus.Listener {
         android.graphics.drawable.GradientDrawable pressed = new android.graphics.drawable.GradientDrawable();
         pressed.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
         pressed.setCornerRadius(radius);
-        pressed.setColor(RssColors.isNight(act) ? 0xff4a72ce : 0xff3c63c4);
+        pressed.setColor(RssColors.accentPressed(act));
         android.graphics.drawable.StateListDrawable bg = new android.graphics.drawable.StateListDrawable();
         bg.addState(new int[]{android.R.attr.state_pressed}, pressed);
         bg.addState(new int[]{android.R.attr.state_focused}, pressed);

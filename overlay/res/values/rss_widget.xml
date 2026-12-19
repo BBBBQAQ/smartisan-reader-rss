@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rss_widget_brand">锤子阅读 · RSS</string>
+    <string name="rss_widget_label">锤子阅读 · 未读</string>
+    <string name="rss_widget_desc">简洁展示最新未读文章，点击直达阅读</string>
+</resources>

@@ -133,12 +133,22 @@ public class RssArticleActivity extends BaseActivity {
         lastTrMode = RssPrefs.aiTrMode(this);
         fontClass = RssPrefs.articleFontClass(this);
 
-        RelativeLayout root = new RelativeLayout(this);
+        final RelativeLayout root = new RelativeLayout(this);
         root.setBackgroundColor(RssColors.pageBg(this));
         root.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        View titleRoot = LayoutInflater.from(this).inflate(R.layout.titlebar, root, false);
+        // v5.6.17: edge-to-edge — title bar surface continues behind the status bar.
+        final View statusBg = new View(this);
+        statusBg.setBackgroundColor(RssColors.titleBarBg(this));
+        RelativeLayout.LayoutParams lpStatusBg = new RelativeLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0);
+        lpStatusBg.addRule(RelativeLayout.ALIGN_PARENT_TOP);
+        root.addView(statusBg, lpStatusBg);
+
+        final View titleRoot = LayoutInflater.from(this).inflate(R.layout.titlebar, root, false);
         titleRoot.setId(0x7e500101);
+        View aboveLine = titleRoot.findViewById(R.id.line_above_titlebar);
+        if (aboveLine != null) aboveLine.setVisibility(View.GONE);
         // v4.5: TitleBar paints its 2px divider just below its own bounds; with the shadow
         // placeholder removed titleRoot is shorter, so let the divider overflow unclipped.
         ((android.view.ViewGroup) titleRoot).setClipChildren(false);
@@ -352,8 +362,8 @@ public class RssArticleActivity extends BaseActivity {
         }
 
         setContentView(root);
-        RssSystemBars.apply(this);
-        setupBottomEdge();
+        RssSystemBars.apply(this, RssColors.pageBg(this));
+        setupBottomEdge(root, titleRoot, statusBg);
 
         long id = getIntent().getLongExtra(EXTRA_ID, 0);
         load(id);
@@ -585,10 +595,18 @@ public class RssArticleActivity extends BaseActivity {
     }
 
     private android.graphics.drawable.Drawable buildButtonBg() {
-        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
-        g.setColor(RssColors.accent(this));
-        g.setCornerRadius(dp(4));
-        return g;
+        // v5.6.19: shared 8dp control radius + pressed state (was a flat 4dp shape).
+        android.graphics.drawable.GradientDrawable normal = new android.graphics.drawable.GradientDrawable();
+        normal.setColor(RssColors.accent(this));
+        normal.setCornerRadius(dp(8));
+        android.graphics.drawable.GradientDrawable pressed = new android.graphics.drawable.GradientDrawable();
+        pressed.setColor(RssColors.accentPressed(this));
+        pressed.setCornerRadius(dp(8));
+        android.graphics.drawable.StateListDrawable sd = new android.graphics.drawable.StateListDrawable();
+        sd.addState(new int[]{android.R.attr.state_pressed}, pressed);
+        sd.addState(new int[]{android.R.attr.state_focused}, pressed);
+        sd.addState(new int[]{}, normal);
+        return sd;
     }
 
     private int dp(int v) {
@@ -654,8 +672,8 @@ public class RssArticleActivity extends BaseActivity {
             sb.append(".rss-wrapper .content .rss-tr p{color:#c2c2c2 !important;}");
             sb.append(".rss-wrapper .content .rss-tr.rss-tr-pending{color:#9a9a9a !important;}");
             sb.append(".rss-wrapper .content .rss-tr.rss-tr-error{color:#e57373 !important;}");
-            sb.append(".rss-wrapper .footer{border-top-color:#333 !important;color:#808080 !important;}");
-            sb.append(".rss-wrapper .footer h6{color:#808080 !important;}");
+            sb.append(".rss-wrapper .footer{border-top-color:#333 !important;color:#a0a0a0 !important;}");
+            sb.append(".rss-wrapper .footer h6{color:#a0a0a0 !important;}");
             sb.append(".rss-wrapper .footer a{color:#7fa3f0 !important;}");
             sb.append("img{opacity:.92;}");
             sb.append("</style>");
@@ -920,51 +938,58 @@ public class RssArticleActivity extends BaseActivity {
     private GradientDrawable aiCardBg(boolean night) {
         GradientDrawable gd = new GradientDrawable();
         gd.setShape(GradientDrawable.RECTANGLE);
-        float r = dp(12);
+        float r = dp(14);
         gd.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
-        gd.setColor(night ? 0xff262626 : 0xfff6f6f7);
+        // v5.6.19: shared panel token (panelBg + divider) instead of the old one-off greys.
+        gd.setColor(RssColors.panelBg(this));
         gd.setStroke(Math.max(1, Math.round(0.5f * getResources().getDisplayMetrics().density)),
-                night ? 0xff383838 : 0xffe8e8e8);
+                RssColors.divider(this));
         return gd;
     }
 
     /**
-     * v4.4: on Android 15+ the window is edge-to-edge; the article page handles the bottom
-     * inset itself so the AI panel can reach the physical bottom edge of the screen while the
-     * article body still stops above the gesture bar.
+     * v5.6.17: the window is edge-to-edge on every API (transparent status + navigation bars).
+     * The title bar surface extends behind the status bar, and the bottom inset is consumed by
+     * whichever view sits at the bottom edge: the AI panel (so it reaches the physical bottom
+     * edge while its content clears the gesture bar) or the article container when no panel
+     * is shown (so the last lines are never hidden by the navigation bar).
      */
-    private void setupBottomEdge() {
-        if (Build.VERSION.SDK_INT < 35) return;
-        final View content = findViewById(android.R.id.content);
-        if (content == null) return;
-        content.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+    private void setupBottomEdge(View root, final View titleRoot, final View statusBg) {
+        RssSystemBars.listen(root, new RssSystemBars.InsetsListener() {
             @Override
-            @SuppressWarnings("deprecation")
-            public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
-                // Deprecated getters still report the live system bar insets on API 35 and
-                // avoid referencing WindowInsets.Type (which old d8 cannot desugar).
-                int left = insets.getSystemWindowInsetLeft();
-                int top = insets.getSystemWindowInsetTop();
-                int right = insets.getSystemWindowInsetRight();
-                int bottom = insets.getSystemWindowInsetBottom();
-                if (v.getPaddingLeft() != left || v.getPaddingTop() != top
-                        || v.getPaddingRight() != right || v.getPaddingBottom() != 0) {
-                    v.setPadding(left, top, right, 0);
+            public void onInsets(int left, int top, int right, int bottom) {
+                ViewGroup.LayoutParams slp = statusBg.getLayoutParams();
+                if (slp.height != top) {
+                    slp.height = top;
+                    statusBg.setLayoutParams(slp);
+                }
+                statusBg.setVisibility(top > 0 ? View.VISIBLE : View.GONE);
+                ViewGroup.MarginLayoutParams tlp = (ViewGroup.MarginLayoutParams) titleRoot.getLayoutParams();
+                if (tlp != null && tlp.topMargin != top) {
+                    tlp.topMargin = top;
+                    titleRoot.setLayoutParams(tlp);
                 }
                 if (bottomInset != bottom) {
                     bottomInset = bottom;
                     applyBottomInset();
                 }
-                return insets;
             }
         });
-        content.requestApplyInsets();
     }
 
     private void applyBottomInset() {
-        if (aiCard == null) return;
         int padH = dp(16);
-        aiCard.setPadding(padH, dp(12), padH, dp(12) + bottomInset);
+        if (aiCard != null) {
+            aiCard.setPadding(padH, dp(12), padH, dp(12) + bottomInset);
+        }
+        if (webContainer != null) {
+            // With the AI panel the WebView already stops above it; without it the container
+            // keeps the last lines above the gesture bar while its background fills the edge.
+            int padBottom = aiCard == null ? bottomInset : 0;
+            if (webContainer.getPaddingBottom() != padBottom) {
+                webContainer.setPadding(0, 0, 0, padBottom);
+            }
+        }
     }
 
     private View buildAiCard() {
@@ -1002,7 +1027,7 @@ public class RssArticleActivity extends BaseActivity {
         aiToggle.setPadding(dp(10), dp(6), dp(4), dp(6));
         aiToggle.setClickable(true);
         aiToggle.setFocusable(true);
-        aiToggle.setBackgroundDrawable(RssDialog.pressBg(this, 6));
+        aiToggle.setBackgroundDrawable(RssDialog.pressBg(this, 8));
         aiToggle.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {

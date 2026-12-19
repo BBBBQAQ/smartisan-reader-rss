@@ -109,6 +109,12 @@ public class RssSettingsActivity extends BaseActivity {
     private ScrollView scrollRef;
     private static int sRestoreScrollY = -1;
 
+    // v5.6.17: unified design tokens — one radius scale + one card elevation for the page.
+    private static final float RADIUS_CARD = 14f;    // cards, launcher icon
+    private static final float RADIUS_PANEL = 10f;   // inset preview panels, segment track
+    private static final float RADIUS_CONTROL = 8f;  // selected segment pill, thumbnails
+    private static final float CARD_ELEVATION = 2f;  // soft shadow shared by every card
+
     // v5.5.7: OPML file pickers (Storage Access Framework)
     private static final int REQ_EXPORT_OPML = 0x5501;
     private static final int REQ_IMPORT_OPML = 0x5502;
@@ -125,15 +131,28 @@ public class RssSettingsActivity extends BaseActivity {
         RssPrefs.cleanupLegacy(this);
         RssAutoRefresh.schedule(this);
 
-        RelativeLayout root = new RelativeLayout(this);
+        final RelativeLayout root = new RelativeLayout(this);
         root.setBackgroundColor(RssColors.settingsBg(this));
         root.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
 
+        // v5.6.17: edge-to-edge — a backdrop view paints the title bar surface behind the
+        // status bar so the header reads as one continuous surface from the top of the screen.
+        final View statusBg = new View(this);
+        statusBg.setBackgroundColor(RssColors.titleBarBg(this));
+        RelativeLayout.LayoutParams lpStatusBg = new RelativeLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0);
+        lpStatusBg.addRule(RelativeLayout.ALIGN_PARENT_TOP);
+        root.addView(statusBg, lpStatusBg);
+
         // Same title bar layout as the subscription management page (height, style, shadow).
-        View titleRoot = LayoutInflater.from(this).inflate(R.layout.titlebar, root, false);
+        final View titleRoot = LayoutInflater.from(this).inflate(R.layout.titlebar, root, false);
         titleRoot.setId(0x7e500103);
         root.addView(titleRoot);
+        // v5.6.17: the legacy hairline above the title bar would draw a stray line between the
+        // status bar and the title bar once the header is edge-to-edge; hide it.
+        View aboveLine = titleRoot.findViewById(R.id.line_above_titlebar);
+        if (aboveLine != null) aboveLine.setVisibility(View.GONE);
         TitleBar tb = (TitleBar) titleRoot.findViewById(R.id.title_bar);
         tb.setCenterText("设置");
         tb.setShadowVisible(false);
@@ -146,9 +165,12 @@ public class RssSettingsActivity extends BaseActivity {
             }
         });
 
-        ScrollView scroll = new ScrollView(this);
+        final ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(false);
+        // v5.6.17: let the page background run under the transparent navigation bar; the
+        // bottom inset is consumed as padding so the last card still clears the gesture bar.
+        scroll.setClipToPadding(false);
         scroll.setBackgroundColor(RssColors.settingsBg(this));
         scrollRef = scroll;
         RelativeLayout.LayoutParams lpScroll = new RelativeLayout.LayoutParams(
@@ -875,7 +897,7 @@ public class RssSettingsActivity extends BaseActivity {
 
         int iconSize = dp(64);
         ImageView aboutIcon = new ImageView(this);
-        aboutIcon.setImageBitmap(roundedLauncherIcon(iconSize, dp(14)));
+        aboutIcon.setImageBitmap(roundedLauncherIcon(iconSize, dp(RADIUS_CARD)));
         aboutIcon.setContentDescription("锤子阅读图标");
         LinearLayout.LayoutParams lpIcon = new LinearLayout.LayoutParams(iconSize, iconSize);
         aboutBox.addView(aboutIcon, lpIcon);
@@ -893,7 +915,7 @@ public class RssSettingsActivity extends BaseActivity {
         aboutBox.addView(aboutName, lpName);
 
         TextView aboutVersion = new TextView(this);
-        aboutVersion.setText("版本 5.6.15");
+        aboutVersion.setText("版本 5.6.19");
         aboutVersion.setTextSize(12.5f);
         aboutVersion.setTextColor(RssColors.meta(this));
         aboutVersion.setGravity(Gravity.CENTER);
@@ -915,7 +937,7 @@ public class RssSettingsActivity extends BaseActivity {
         TextView aboutRepo = new TextView(this);
         aboutRepo.setText("github.com/BBBBQAQ/smartisan-reader-rss");
         aboutRepo.setTextSize(12f);
-        aboutRepo.setTextColor(RssColors.accent(this));
+        aboutRepo.setTextColor(RssColors.accentText(this));
         aboutRepo.setGravity(Gravity.CENTER);
         aboutRepo.setPadding(dp(4), dp(4), dp(4), dp(4));
         aboutRepo.setContentDescription("打开项目仓库");
@@ -940,7 +962,27 @@ public class RssSettingsActivity extends BaseActivity {
         content.addView(aboutCard, lpAboutCard);
 
         setContentView(root);
-        RssSystemBars.apply(this);
+        RssSystemBars.apply(this, RssColors.settingsBg(this));
+        RssSystemBars.listen(root, new RssSystemBars.InsetsListener() {
+            @Override
+            public void onInsets(int left, int top, int right, int bottom) {
+                ViewGroup.LayoutParams slp = statusBg.getLayoutParams();
+                if (slp.height != top) {
+                    slp.height = top;
+                    statusBg.setLayoutParams(slp);
+                }
+                statusBg.setVisibility(top > 0 ? View.VISIBLE : View.GONE);
+                RelativeLayout.LayoutParams tlp = (RelativeLayout.LayoutParams) titleRoot.getLayoutParams();
+                if (tlp != null && tlp.topMargin != top) {
+                    tlp.topMargin = top;
+                    titleRoot.setLayoutParams(tlp);
+                }
+                if (scroll.getPaddingLeft() != left || scroll.getPaddingRight() != right
+                        || scroll.getPaddingBottom() != bottom) {
+                    scroll.setPadding(left, 0, right, bottom);
+                }
+            }
+        });
 
         // v5.5.3: restore the scroll offset saved before the last recreate() so toggling a
         // collapsible section or switching the theme keeps the page where the user was.
@@ -1365,14 +1407,18 @@ public class RssSettingsActivity extends BaseActivity {
         return lp;
     }
 
-    /** v5.4: white rounded card that groups the controls of one section. */
+    /** v5.4: white rounded card that groups the controls of one section.
+     *  v5.6.17: every card shares the same 14dp radius and 2dp soft elevation shadow. */
     private LinearLayout card(int pad) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(RssColors.cardBg(this));
-        bg.setCornerRadius(dp(12));
+        bg.setCornerRadius(dp(RADIUS_CARD));
         box.setBackgroundDrawable(bg);
+        if (android.os.Build.VERSION.SDK_INT >= 21) {
+            box.setElevation(dp(CARD_ELEVATION));
+        }
         box.setPadding(pad, pad, pad, pad);
         return box;
     }
@@ -1395,15 +1441,16 @@ public class RssSettingsActivity extends BaseActivity {
         return out;
     }
 
-    /** v5.4: inset panel used for the live font previews inside a card. */
+    /** v5.4: inset panel used for the live font previews inside a card.
+     *  v5.6.17: flat panel (no shadow) with the shared 10dp panel radius and deeper panelBg. */
     private LinearLayout previewPanel() {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(RssColors.dialogInputBg(this));
-        bg.setCornerRadius(dp(8));
+        bg.setColor(RssColors.panelBg(this));
+        bg.setCornerRadius(dp(RADIUS_PANEL));
         box.setBackgroundDrawable(bg);
-        int p = dp(14);
+        int p = dp(16);
         box.setPadding(p, p, p, p);
         return box;
     }
@@ -1433,7 +1480,7 @@ public class RssSettingsActivity extends BaseActivity {
         View bar = new View(this);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(RssColors.accent(this));
-        bg.setCornerRadius(dp(2));
+        bg.setCornerRadius(dp(1.5f));
         bar.setBackgroundDrawable(bg);
         LinearLayout.LayoutParams lpBar = new LinearLayout.LayoutParams(dp(3), dp(13));
         lpBar.rightMargin = dp(8);
@@ -1524,7 +1571,7 @@ public class RssSettingsActivity extends BaseActivity {
         View bar = new View(this);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(RssColors.accent(this));
-        bg.setCornerRadius(dp(2));
+        bg.setCornerRadius(dp(1.5f));
         bar.setBackgroundDrawable(bg);
         LinearLayout.LayoutParams lpBar = new LinearLayout.LayoutParams(dp(3), dp(13));
         lpBar.rightMargin = dp(8);
@@ -1574,9 +1621,10 @@ public class RssSettingsActivity extends BaseActivity {
         row.setOrientation(LinearLayout.HORIZONTAL);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(RssColors.segmentBg(this));
-        bg.setCornerRadius(dp(9));
+        // v5.6.17: 10dp track + 2dp inset + 8dp pill = concentric corners.
+        bg.setCornerRadius(dp(RADIUS_PANEL));
         row.setBackgroundDrawable(bg);
-        int p = dp(3);
+        int p = dp(2);
         row.setPadding(p, p, p, p);
         return row;
     }
@@ -1601,7 +1649,7 @@ public class RssSettingsActivity extends BaseActivity {
 
     private void styleOption(TextView tv, boolean selected) {
         GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(dp(7));
+        g.setCornerRadius(dp(RADIUS_CONTROL));
         if (selected) {
             g.setColor(RssColors.accent(this));
             tv.setTextColor(RssColors.onAccent(this));
@@ -1654,17 +1702,18 @@ public class RssSettingsActivity extends BaseActivity {
         RelativeLayout row = new RelativeLayout(this);
         // v5.5.4: use the same inset preview panel style as the article preview so both
         // font-size previews look identical (background, corner radius, padding).
+        // v5.6.17: shared panelBg / 10dp radius, thumbnail uses the 8dp control radius.
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(RssColors.dialogInputBg(this));
-        bg.setCornerRadius(dp(8));
+        bg.setColor(RssColors.panelBg(this));
+        bg.setCornerRadius(dp(RADIUS_PANEL));
         row.setBackgroundDrawable(bg);
         row.setPadding(dp(16), dp(16), dp(16), dp(16));
 
         ImageView thumb = new ImageView(this);
         thumb.setId(R.id.big_thumbnail);
         thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        ImgLoader.round(thumb, dp(10));
-        ImgLoader.roundPlaceholder(thumb, dp(10), RssColors.thumbPlaceholder(this));
+        ImgLoader.round(thumb, dp(RADIUS_CONTROL));
+        ImgLoader.roundPlaceholder(thumb, dp(RADIUS_CONTROL), RssColors.thumbPlaceholder(this));
         RelativeLayout.LayoutParams lpThumb = new RelativeLayout.LayoutParams(dp(104), dp(72));
         lpThumb.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
         lpThumb.addRule(RelativeLayout.ALIGN_PARENT_TOP);
@@ -1741,7 +1790,7 @@ public class RssSettingsActivity extends BaseActivity {
         TextView author = new TextView(this);
         author.setText("锤子科技 · 2014-05-20");
         author.setGravity(Gravity.CENTER);
-        author.setTextColor(night ? 0xff808080 : 0xff999999);
+        author.setTextColor(RssColors.meta(this));
         author.setIncludeFontPadding(false);
         LinearLayout.LayoutParams lpAuthor = matchWrap(dp(14));
         lpAuthor.bottomMargin = dp(24);

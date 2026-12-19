@@ -1,10 +1,44 @@
 # 更新日志 · CHANGELOG
 
-版本号规则：`versionName` 随功能迭代递增，`versionCode` 从 3000 起逐版 +1（当前 `5.6.15 / 3044`）。
+版本号规则：`versionName` 随功能迭代递增，`versionCode` 从 3000 起逐版 +1（当前 `5.6.19 / 3048`）。
 
 > 说明：v1–v5.2 是项目的早期探索阶段（RSS 解析、首页列表、文章页、AI 重排版规则引擎、
 > 字号拆分、内置思源字体、图注居中、深色模式等），本文件自 v5.3 起逐版记录。
 > 更详细的逐版本验收记录见 [`eval/report.md`](eval/report.md)。
+
+## v5.6.19 / 3048（2026-12-19）
+
+- 其余页面 / 组件旧样式审计与统一（对比度、圆角、阴影全部走设计令牌）：
+  - **空态 / 错误态文字**：`RssColors.statePrimary / stateSecondary`（旧 `0x33000000` / `0x1f000000`，约 1.6:1 / 1.3:1）改为复用 `titleRead` / `meta`；`RssFragment` 对首页空态 `can_not_get_data` / `please_connect_net` 同步设色，无需修改原壳 `state.xml`。
+  - **首页**：「未读」筛选文字由 `accent` 改为 `accentText`（夜间 `#7FA3F0`）；空态按钮圆角 4dp → 8dp，按压色改用新令牌 `accentPressed`（浅 `#3559B8` / 深 `#3D66C8`）；列表缩略图圆角 10dp → 8dp。
+  - **文章页**：AI 总结卡片顶角 12dp → 14dp、底色改 `panelBg`、描边改 `divider`；错误态按钮改为 8dp 圆角 + 按压态 StateList；正文 CSS 浅色强调色 `#4c75da` → `#4067cc`（白底 5.21:1），夜间页脚 `#808080` → `#a0a0a0`。
+  - **对话框**：`RssDialog` / `RssDialogs` 卡片 12dp → 14dp（`dialogBg` + `divider`），输入框 / 按钮 / 选项行 / 胶囊 / 搜索行 / AI 按钮圆角统一为 8dp。
+  - **桌面小部件**：布局默认文字色与强调色更新为 `#6B6B6B` / `#4067CC`，夜间蓝点 `#4470D4`，未读数文字改用 `accentText`，次条改用 `titleRead`。
+- 回归：Unit50 新增 10 项断言（更新 3 项 CSS 断言），**pass=605 fail=0**；Compare 前 74 行仅版本号差异，`v50/*.jsonl` 字节一致。
+
+## v5.6.18 / 3047（2026-12-19）
+
+- 首页 edge-to-edge 系统栏：
+  - `RssSystemBars.apply(Activity)` 检测到 `R.id.title_bar_normal`（首页壳）时改走新增 `applyShell()`：复用 `apply(activity, pageBg)` 实现状态栏 / 导航栏透明与深浅图标，隐藏 `line_above_titlebar`，内容根背景设为 `titleBarBg`（浅 `#FFFFFF` / 深 `#1B1B1B`），标题栏与分类标签栏顶部让出状态栏 inset；其余原壳页面仍走 `legacyApply()`。
+  - `applyWindowBackground(Activity)` 由黑 / `#141414` 改为 `RssColors.pageBg`，避免透明状态栏下露出黑条。
+  - `RssFragment` 新增 `applyBottomInset()`：列表（`HeaderListView`）与空态视图 `clipToPadding=false` 并将导航栏 inset 计入底部 padding，滚动内容可延伸到透明导航栏下，滚到底时末行停在导航栏上方。
+- 回归：Unit50 **pass=595 fail=0**；Compare 前 74 行仅版本号差异；模拟器浅色顶部 `#FFFFFF` 无缝、底部条纹铺到导航栏下，夜间顶部 `#1B1B1B` / 底部 `#1C1C1C`。
+
+## v5.6.17 / 3046（2026-12-19）
+
+- 设置 / 订阅管理 / 文章三页 edge-to-edge 沉浸、对比度计算与圆角阴影统一：
+  - **系统栏**：新增 `RssSystemBars.apply(Activity, int pageBg)`（窗口背景 = 页面底色；状态栏 / 导航栏透明，API 30+ `setDecorFitsSystemWindows(false)`，API 21–29 兼容；图标深浅随主题，API < 29 导航栏以 `pageBg` 着色）与 `listen(View, InsetsListener)`（统一上报四向 inset，合并刘海安全区）。三页新增状态栏背板、标题栏 `topMargin` 让出状态栏、隐藏 `line_above_titlebar`、底部按导航栏 inset 加 padding；保留旧 `apply(Activity)` / `applyWindowBackground(Activity)` 供原壳 smali 调用。
+  - **对比度（WCAG 2.1）**：`RssColors` 新增 `luminance()` / `contrastRatio()` 并重算令牌——浅色 `summary #5C5C5C`、`meta / hint #6B6B6B`、`accent #4067CC`；深色 `summary #A6A6A6`、`meta / hint #A0A0A0`、`accent #4470D4`、`accentText #7FA3F0`、`titleRead #B3B3B3`；新增 `accentText` / `panelBg` / `titleBarBg`，全部正文文本组合 ≥ 4.5:1，白字在强调填充上 ≥ 4.5:1。
+  - **圆角与阴影**：设置页固化令牌——卡片 14dp（统一 2dp 柔和阴影）、内嵌面板 / 分段轨道 10dp（轨道内边距 2dp、选中胶囊 8dp 同心）、控件 / 缩略图 8dp、小节强调条 1.5dp 药丸；内嵌面板与轨道保持平面，阴影只留给卡片。
+- 回归：Unit50 新增 44 项断言（对比度工具函数与全部令牌阈值），**pass=595 fail=0**；Compare 仅版本号差异，`v50/*.jsonl` 字节一致。
+
+## v5.6.16 / 3045（2026-12-19）
+
+- 新增桌面小部件「锤子阅读 · 未读」（4×2，可水平 / 垂直缩放）：
+  - **外观**：18dp 圆角、1dp 发丝描边（浅色白底 `#FFFFFF` / `#0F000000`，深色炭黑 `#232323` / `#1FFFFFFF`）；品牌行（主题蓝圆点 +「锤子阅读 · RSS」+ 未读数）、分隔线、头条未读（16sp 最多 2 行）与「来源 · 相对时间」、第二条未读紧凑行；高度 ≥ 165dp 才显示第二条；无文章时显示空态文案；配色随主题模式切换。
+  - **交互**：点击头条 / 元信息直达对应文章（`PendingIntent` 以 `smartisanreader://widget/article/<id>` 作为唯一 data URI），点击其余区域打开首页；兼容 API 17–35。
+  - **实现**：新增 `RssWidgetProvider`（`scene()` 展示模型、单线程合并刷新、按名称解析布局与资源，不依赖编译期 R 符号）；新增 `layout/rss_widget.xml`、`xml/rss_widget_info.xml`、`values/rss_widget.xml`、`drawable/rss_widget_{bg,divider,accent}_{light,dark}.xml` 与 `drawable-nodpi/rss_widget_preview.png`；Manifest 注册 `RssWidgetProvider` 接收器；`RssStore` / `RssService` 在订阅与已读状态变化后请求刷新，另有系统 30 分钟周期更新；`RssAdapter.formatTime(long, long)` 增加显式 now 重载。
+- 回归：Unit50 新增 22 项断言，**pass=551 fail=0**；模拟器验证桌面小部件浅 / 深色、点击已读联动、全部已读与空态。
 
 ## v5.6.15 / 3044（2026-12-19）
 
