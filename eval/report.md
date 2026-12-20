@@ -1,19 +1,19 @@
-# v4.7 → v5.6.40 重排版验收报告（规则引擎，统一排版风格）
+# v4.7 → v5.6.41 重排版验收报告（规则引擎，统一排版风格）
 
-同一份冻结 RSS 原文（eval/corpus）分别跑 v4.7 基线代码与 v5.6.40 当前代码（仅规则方案）。
+同一份冻结 RSS 原文（eval/corpus）分别跑 v4.7 基线代码与 v5.6.41 当前代码（仅规则方案）。
 
 ## 一、汇总对比
 
 | 源 | 版本 | 空正文/危险残留 | 文本保留(默认/规则) | 图片 原文→默认/规则 | 噪音 原文→清理后 | 方案类型 |
 |---|---|---|---|---|---|---|
 | gcores | v4.7 | — | 96% / 96% | 132 → 132/107 | 1 → 0 | 规则
-| gcores | **v5.6.40** | 0 / 0 | 96% / 96% | 132 → 132/132 | 1 → 0 | 规则 + article
+| gcores | **v5.6.41** | 0 / 0 | 96% / 96% | 132 → 132/132 | 1 → 0 | 规则 + article
 | sspai | v4.7 | — | 90% / 90% | 0 → 0/0 | 11 → 1 | 规则
-| sspai | **v5.6.40** | 0 / 0 | 77% / 77% | 0 → 0/0 | 11 → 0 | 规则 + news
+| sspai | **v5.6.41** | 0 / 0 | 77% / 77% | 0 → 0/0 | 11 → 0 | 规则 + news
 | engadget | v4.7 | — | 100% / 100% | 20 → 19/0 | 0 → 0 | 规则
-| engadget | **v5.6.40** | 0 / 0 | 100% / 100% | 20 → 19/19 | 0 → 0 | 规则 + news
+| engadget | **v5.6.41** | 0 / 0 | 100% / 100% | 20 → 19/19 | 0 → 0 | 规则 + news
 | sspai_full | v4.7 | — | 94% | 13 → 13/13 | 4 → 0 | 规则
-| sspai_full | **v5.6.40** | 0 | 94% / 94% | 13 → 13/13 | 4 → 0 | 规则 + article
+| sspai_full | **v5.6.41** | 0 | 94% / 94% | 13 → 13/13 | 4 → 0 | 规则 + article
 
 
 > sspai 有 2 条为纯平台导语摘要（整条 description 即 Matrix 平台固定导语，RSS 未提供正文）；裁掉导语句并保留剩余摘要文本（不白屏、无导语噪音）。剔除这 2 条后文本保留率：默认 89% / 规则 89%。空正文=0。
@@ -32,7 +32,7 @@
 
 ## 四、验收对照
 
-| 指标 | 目标 | v5.6.40 实测 | 结论 |
+| 指标 | 目标 | v5.6.41 实测 | 结论 |
 |---|---|---|---|
 | gcores 图片保全 | 132/132 | 132 | ✅ |
 | sspai_full 图片保全 | 13/13 | 13 | ✅ |
@@ -64,14 +64,14 @@
 - 图注净增（清理后 − 原文）：0
 
 ### sspai_full（extractArticle 全文 + 单篇 apply）
-- 原文 plain=4569 → v5.6.40 默认 4298 / 规则 4298（v4.7 默认 4298 / 规则 4298）
+- 原文 plain=4569 → v5.6.41 默认 4298 / 规则 4298（v4.7 默认 4298 / 规则 4298）
 - 图片 13 → 默认 13 / 规则 13；图注 0 → 0
 - 开头残留分隔线：否；表格横滚容器：无；代码块横滚容器：无
 - 内容类型识别：article（普通文章）
 
 ## 六、原始数据
 
-- `v50/<feed>.jsonl`：v5.6.40 逐条结果（与 baseline 同结构，便于逐篇 diff）
+- `v50/<feed>.jsonl`：v5.6.41 逐条结果（与 baseline 同结构，便于逐篇 diff）
 
 
 ### 改了什么
@@ -1501,3 +1501,24 @@
     - 添加订阅（`04_add_feed.png`）：946×492px，标题/输入框/提示/按钮统一左 16dp 槽位，三按钮右缘齐 16dp。
     - 订阅操作菜单（`06_feed_menu.png`）、编辑订阅表单（`07_subscribe_edit.png`，3 字段 946×836px）均对齐统一；`logcat FATAL EXCEPTION / too large` = 0。
 - 构建产物：`build/rss_signed_v5640.apk` = `../锤子阅读-RSS版.apk`（19,914,433 字节，`versionCode 3069 / versionName 5.6.40`，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变，sha1 `9c439f60d85e1e067142b6b6a2cc6f81d62c81f4`）。按要求未提交、未推送 GitHub（`smartisan-reader-rss` 仓库与 Release 仍停在 v5.6.37）。
+
+
+## 六十五、v5.6.41 修复只看未读模式下上下篇来回切换文章漂移＋订阅搜索弹窗按钮不再被键盘压扁＋清理死代码（本地构建，未上传）（2026-12-20）
+
+- 用户反馈：文章页进入上一篇/下一篇的数据加载逻辑有问题；来回切换时加载的文章会一直变化（漂移/跳篇）。
+- 根因（只看未读筛选）：每次打开或切到一篇都会 `setRead(id, true)`，未读集合随每次切换收缩；原实现每次在 `load()`/`prepareIncoming()` 用 `getAdjacentArticle` 重新执行「最近的未读」SQL（`(IFNULL(a.read,0)=0 OR a.id=?)`），刚读过的文章被排除，于是 5→上一篇 4、再下一篇跳过已读的 5 到 6、再上一篇又从 6 回 4，来回切换落点不断变化。正常模式（无 `unreadOnly`）SQL 结果稳定，实测 3→4→5→4→3 往返一致。
+- 修复（`RssStore.java` + `RssArticleActivity.java`）：
+  - `RssStore.getScopeArticleIds(category, keyword, unreadOnly, includeId)`：按列表同一过滤与排序（`pub_time DESC, id DESC`）一次抓取作用域有序 id 序列；`includeId` 把刚打开（已被标已读）的当前文章保留在序列中，保持其在未读列表中的原位置。
+  - `RssStore.getNeighborInSequence(ids, currentId, dir)`：在序列内取 `index ∓ 1`（越界返回 null），不再依赖已读状态的动态 SQL。
+  - `RssArticleActivity`：新增 `scopeOrder` 字段与 `resolveNeighbor(...)` 辅助；`load()` 在 `setRead` 后抓取一次序列（`if (scopeOrder == null)`），`prepareIncoming()` 复用同一序列解析目标的 prev/next；无序列（如小部件直接启动、无作用域）回退旧 `getAdjacentArticle`。
+  - 效果：整个 Activity 生命周期内序列固定，上下篇是稳定的线性路径（5→6→5→4…），来回切换不再漂移。
+- 同版本其他改动（`RssDialogs.java` 等）：订阅搜索弹窗结果列表按可用高度动态收缩（`fitResults`），键盘弹出时按钮不再被压扁；删除从未填充的 `modeRow` 空条；移除 `RssDialog` / `RssArticleActivity`（CapsuleHint）/ `RssSettingsActivity` 三处 `if (Build.VERSION.SDK_INT >= 21)` 的 `setShadowLayer` 守卫（软件 Canvas 全 API 可用）。
+- 版本五处同步 **3070 / 5.6.41**（`apktool.yml`、`AndroidManifest.xml`、`RssSettingsActivity` 关于页、`RssUpdate.CURRENT_VERSION`、`eval/Compare.java`）。
+- 验证：
+  - Unit50：新增导航修复断言（`getScopeArticleIds` 的 `includeId` 分支与排序、`getNeighborInSequence` 的 `idx + (dir > 0 ? 1 : -1)` 与越界、`scopeOrder`/`resolveNeighbor` 回退、`load()` 在 `setRead` 后抓取、`prepareIncoming` 复用序列、无 `scopeOrderReady` 残留），并更新 v5.6.41 旧断言。**RESULT pass=997 fail=0**。
+  - Compare：`/tmp/cmp5641` 用最新 `rss_src` 重编译运行，`v50/*.jsonl` 与上版逐字节一致（`diff -rq` 无差异）；`eval/report.md` 前 74 行替换为 v5.6.41 输出，新增本节。
+  - 模拟器实测（emulator-5554，1080×2160，Android 11，确定性 12 篇数据；截图 `work/shots/v5641/`）：
+    - 只看未读开启，从 Tech 第 3 篇（id5）打开：prev→综合第2篇(4)，next→Tech第3篇(5)，交替 8 步稳定 `4↔5`；从 5 连续下篇 6→7→8→9→10 逐篇前进不跳篇；从首篇(1)连续下篇 2→3→4→5→6，再 prev→5。
+    - 正常模式（`am start` 直接打开 id5 无作用域）：5→4→5→4→5→4 稳定；Tech 标签内 5→4→5→4→5→4 稳定。
+    - 截图归档：`01_search_keyboard.png`、`02_search_keyboard_hidden.png`、`03_search_keyboard_reopen.png`、`04_add_feed_link_mode.png`、`05_settings.png`、`06_unread_prev.png`、`07_unread_next_back.png`、`08_unread_prev_again.png`。
+- 构建产物：`build/rss_signed_v5641.apk` = `../锤子阅读-RSS版.apk`（19,918,529 字节，`versionCode 3070 / versionName 5.6.41`，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变）。按要求未提交、未推送 GitHub（`smartisan-reader-rss` 仓库与 Release 仍停在 v5.6.40 / `cc1d64f`）。

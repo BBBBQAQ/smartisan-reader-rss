@@ -109,6 +109,13 @@ public class RssArticleActivity extends BaseActivity {
     private RssItem prevItem;
     private RssItem nextItem;
     private long neighborsForId = -1;
+    /**
+     * v5.6.41: ordered id sequence of the list scope captured when the page opened. Neighbours
+     * are resolved inside this sequence instead of re-querying "nearest unread" every time —
+     * with the unread-only filter the set shrinks on each hand-off, so a fresh SQL lookup made
+     * the path drift (jumping over articles / bouncing back).
+     */
+    private List<Long> scopeOrder;
     private String loadedArticleKey = "";
     // page scroll state reported by the in-page script (background bridge thread -> volatile)
     private volatile int pageScrollY;
@@ -432,13 +439,21 @@ public class RssArticleActivity extends BaseActivity {
                     }
                     final RssItem article = it;
                     // v5.6.30: resolve the neighbours in the entered tab scope off the UI thread
+                    // v5.6.41: capture the ordered id sequence of that scope once (the opened
+                    // article stays in it via includeId even though it was just marked read) and
+                    // walk it instead of re-querying "nearest unread" — the unread set shrinks
+                    // on every hand-off, which made a fresh SQL lookup skip articles / bounce
+                    // back when switching back and forth
                     RssItem navPrev = null;
                     RssItem navNext = null;
                     if (article.id > 0) {
                         try {
                             RssStore store = RssStore.get(appCtx);
-                            navPrev = store.getAdjacentArticle(article.id, article.pubTime, cat, kw, onlyUnread, true);
-                            navNext = store.getAdjacentArticle(article.id, article.pubTime, cat, kw, onlyUnread, false);
+                            if (scopeOrder == null) {
+                                scopeOrder = store.getScopeArticleIds(cat, kw, onlyUnread, article.id);
+                            }
+                            navPrev = resolveNeighbor(store, article, cat, kw, onlyUnread, true);
+                            navNext = resolveNeighbor(store, article, cat, kw, onlyUnread, false);
                         } catch (Throwable ignored) {
                         }
                     }
@@ -466,6 +481,21 @@ public class RssArticleActivity extends BaseActivity {
                 }
             }
         }, "rss-article-load").start();
+    }
+
+    /**
+     * v5.6.41: neighbour of {@code it} in the captured list sequence; falls back to the
+     * scope SQL lookup when no sequence is available (e.g. opened from a widget).
+     */
+    private RssItem resolveNeighbor(RssStore store, RssItem it, String cat, String kw,
+                                    boolean onlyUnread, boolean newer) {
+        if (it == null || it.id <= 0) return null;
+        // v5.6.41: when the scope sequence was captured (including the just-opened article),
+        // walk it — even when it has only one entry, the article is alone in its scope
+        if (scopeOrder != null) {
+            return store.getNeighborInSequence(scopeOrder, it.id, newer ? -1 : 1);
+        }
+        return store.getAdjacentArticle(it.id, it.pubTime, cat, kw, onlyUnread, newer);
     }
 
     /** Stable key of an article (id when stored, otherwise its link) used to keep translation state. */
@@ -2142,8 +2172,9 @@ public class RssArticleActivity extends BaseActivity {
                     RssItem p = null;
                     RssItem n = null;
                     if (target.id > 0) {
-                        p = store.getAdjacentArticle(target.id, target.pubTime, cat, kw, onlyUnread, true);
-                        n = store.getAdjacentArticle(target.id, target.pubTime, cat, kw, onlyUnread, false);
+                        // v5.6.41: same captured sequence as the active page (stable path)
+                        p = resolveNeighbor(store, target, cat, kw, onlyUnread, true);
+                        n = resolveNeighbor(store, target, cat, kw, onlyUnread, false);
                     }
                     r = renderArticle(target, target.content == null ? "" : target.content,
                             font, sig, true, p, n);
@@ -2249,9 +2280,8 @@ public class RssArticleActivity extends BaseActivity {
             c.scale(bw / (float) w, bh / (float) h);
             Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
             p.setColor(surfaceColor);
-            if (Build.VERSION.SDK_INT >= 21) {
-                p.setShadowLayer(blur, 0f, drop, shadowColor);
-            }
+            // v5.6.41: software Canvas — setShadowLayer works on every API level, so no 21 guard.
+            p.setShadowLayer(blur, 0f, drop, shadowColor);
             haloRect.set(haloPad, haloPad, w - haloPad, h - haloPad);
             float r = Math.min(radius, Math.min(w - haloPad * 2f, h - haloPad * 2f) / 2f);
             c.drawRoundRect(haloRect, r, r, p);

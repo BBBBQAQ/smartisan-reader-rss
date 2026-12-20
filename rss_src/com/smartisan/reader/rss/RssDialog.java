@@ -265,9 +265,9 @@ public final class RssDialog {
             c.scale(bw / (float) w, bh / (float) h);
             Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
             p.setColor(surfaceColor);
-            if (Build.VERSION.SDK_INT >= 21) {
-                p.setShadowLayer(blur, 0f, drop, shadowColor);
-            }
+            // v5.6.41: this is a software Canvas (it works on every API level), so no
+            // API 21 guard — the halo is no longer lost on Android 4.x (minSdk 17).
+            p.setShadowLayer(blur, 0f, drop, shadowColor);
             rect.set(pl, pt, w - pr, h - pb);
             c.drawRoundRect(rect, radius, radius, p);
             return bmp;

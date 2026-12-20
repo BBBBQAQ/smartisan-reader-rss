@@ -7,6 +7,7 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.graphics.Rect;
 import android.net.Uri;
 import android.text.InputType;
 import android.text.TextUtils;
@@ -56,20 +57,16 @@ public class RssDialogs {
         final int[] searchSeq = new int[]{0};
 
         final LinearLayout card = RssDialog.card(activity);
-        card.addView(RssDialog.titleView(activity, title, false));
+        final View outer = RssDialog.wrapInMargin(activity, card, 24f);
+        final TextView titleView = RssDialog.titleView(activity, title, false);
+        card.addView(titleView);
 
         final LinearLayout body = new LinearLayout(activity);
         body.setOrientation(LinearLayout.VERTICAL);
         // v5.6.40: align with the shared 16dp card gutter (no extra 8dp inset).
         body.setPadding(0, RssDialog.dp(activity, 2), 0, RssDialog.dp(activity, 8));
-
-        final LinearLayout modeRow = new LinearLayout(activity);
-        modeRow.setOrientation(LinearLayout.HORIZONTAL);
-        modeRow.setGravity(Gravity.CENTER_VERTICAL);
-        final LinearLayout.LayoutParams lpModeRow = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lpModeRow.bottomMargin = RssDialog.dp(activity, 8);
-        body.addView(modeRow, lpModeRow);
+        // v5.6.41: removed the never-populated modeRow (the mode switch lives in the button
+        // row); it used to add an empty 8dp strip between the title and the input.
 
         final EditText input = RssDialog.inputView(activity, "输入 RSS / Atom 链接或网站地址", "",
                 INPUT_URI);
@@ -112,6 +109,7 @@ public class RssDialogs {
         scroll.setVisibility(View.GONE);
         body.addView(scroll, lpScroll);
         card.addView(body);
+        final LinearLayout row = RssDialog.buttonRow(activity);
 
         final TextView modeBtn = RssDialog.button(activity, "搜索订阅源", RssColors.dialogAction(activity));
         modeBtn.setId(0x7e500702);
@@ -159,6 +157,78 @@ public class RssDialogs {
                 }).start();
             }
         };
+
+        // v5.6.41: keep the result list inside the dialog's actual room above the IME so the
+        // action buttons ("输入链接 / 取消 / 搜索") keep their full height and can never be
+        // squashed/clipped while the keyboard is up and a long result list is shown. When the
+        // card is height-clamped, LinearLayout shrinks the last child (the button row) with
+        // AT_MOST instead of letting it overflow, so we compute the row's natural height and
+        // compare the desired content height with the window-clamped outer height.
+        final Rect visibleFrame = new Rect();
+        final int maxResultH = RssDialog.dp(activity, 220);
+        final int minResultH = RssDialog.dp(activity, 80);
+        final int[] lastVisH = new int[]{-1};
+        final int[] lastWantH = new int[]{-1};
+        final Runnable fitResults = new Runnable() {
+            @Override
+            public void run() {
+                if (scroll.getVisibility() != View.VISIBLE || resultBox.getChildCount() == 0) {
+                    lastVisH[0] = -1;
+                    lastWantH[0] = -1;
+                    return;
+                }
+                int outerH = outer.getHeight();
+                if (outerH <= 0 || card.getHeight() <= 0) return;
+                int naturalH = resultBox.getHeight();
+                if (naturalH <= 0) return;
+                int wantH = Math.min(maxResultH, naturalH);
+                int visH;
+                try {
+                    activity.getWindow().getDecorView().getWindowVisibleDisplayFrame(visibleFrame);
+                    visH = visibleFrame.height();
+                } catch (Throwable t) {
+                    visH = 0;
+                }
+                if (visH <= 0) visH = activity.getResources().getDisplayMetrics().heightPixels;
+                if (Math.abs(visH - lastVisH[0]) > 1 || wantH != lastWantH[0]) {
+                    lastVisH[0] = visH;
+                    lastWantH[0] = wantH;
+                    if (lpScroll.height != wantH) {
+                        lpScroll.height = wantH;
+                        scroll.setLayoutParams(lpScroll);
+                        return;
+                    }
+                }
+                int btnH = Math.max(RssDialog.dp(activity, 32),
+                        ok.getLineHeight() + ok.getPaddingTop() + ok.getPaddingBottom());
+                int rowH = row.getPaddingTop() + btnH + row.getPaddingBottom();
+                int others = outer.getPaddingTop() + outer.getPaddingBottom()
+                        + card.getPaddingTop() + card.getPaddingBottom()
+                        + titleView.getHeight()
+                        + body.getPaddingTop() + body.getPaddingBottom()
+                        + input.getHeight()
+                        + (urlTip.getVisibility() == View.VISIBLE ? urlTip.getHeight() : 0)
+                        + (searchStatus.getVisibility() == View.VISIBLE ? searchStatus.getHeight() : 0)
+                        + lpScroll.topMargin
+                        + rowH;
+                int deficit = others + lpScroll.height - outerH;
+                if (deficit > 0 && lpScroll.height > minResultH) {
+                    int newH = Math.max(minResultH, lpScroll.height - deficit - 1);
+                    if (newH < lpScroll.height) {
+                        lpScroll.height = newH;
+                        scroll.setLayoutParams(lpScroll);
+                    }
+                }
+            }
+        };
+
+        // A taller status line (e.g. a wrapping error text) must also re-fit the list.
+        searchStatus.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override
+            public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+                fitResults.run();
+            }
+        });
 
         // Renders the search results as tappable rows; tapping one subscribes to that feed.
         final Runnable renderResults = new Runnable() {
@@ -232,17 +302,9 @@ public class RssDialogs {
                     if (i < results.size() - 1) resultBox.addView(RssDialog.divider(activity, 0, 0));
                 }
                 // v5.5.1: size the scroll area to the actual rows (up to 220dp) so 1–3 results
-                // do not leave a tall blank block under the last row.
-                resultBox.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        int max = RssDialog.dp(activity, 220);
-                        int h = resultBox.getHeight();
-                        if (h <= 0) return;
-                        lpScroll.height = Math.min(max, h);
-                        scroll.setLayoutParams(lpScroll);
-                    }
-                });
+                // do not leave a tall blank block under the last row. v5.6.41: fitResults also
+                // caps it to the room actually left by the keyboard so buttons stay visible.
+                resultBox.post(fitResults);
             }
         };
 
@@ -374,13 +436,19 @@ public class RssDialogs {
             }
         });
 
-        LinearLayout row = RssDialog.buttonRow(activity);
         row.addView(modeBtn);
         row.addView(cancel);
         row.addView(ok);
         card.addView(row);
 
-        holder[0] = RssDialog.show(activity, RssDialog.wrapInMargin(activity, card, 24f), true);
+        holder[0] = RssDialog.show(activity, outer, true);
+        outer.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override
+            public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+                fitResults.run();
+            }
+        });
+        outer.post(fitResults);
         input.requestFocus();
     }
 

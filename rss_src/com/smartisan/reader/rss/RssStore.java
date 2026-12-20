@@ -876,6 +876,83 @@ public class RssStore extends SQLiteOpenHelper {
         return null;
     }
 
+    /**
+     * v5.6.41: resolves the neighbour of {@code currentId} inside an explicit, ordered id
+     * sequence (the list order captured when the article page was opened). In the
+     * unread-only filter the read state changes as the reader moves, so a fresh SQL
+     * "nearest unread" query drifts every time the article switches; a captured sequence
+     * makes the hand-off walk a stable path (prev / next are simply the neighbours in the
+     * sequence, no matter how many articles were already marked read).
+     *
+     * @param ids  ordered ids (newest first); may be null to fall back to SQL resolution
+     * @param dir  -1 = previous (index - 1), +1 = next (index + 1)
+     */
+    public synchronized RssItem getNeighborInSequence(java.util.List<Long> ids, long currentId, int dir) {
+        if (ids == null || ids.isEmpty() || currentId <= 0 || dir == 0) return null;
+        int idx = -1;
+        for (int i = 0; i < ids.size(); i++) {
+            Long v = ids.get(i);
+            if (v != null && v.longValue() == currentId) {
+                idx = i;
+                break;
+            }
+        }
+        if (idx < 0) return null;
+        int n = idx + (dir > 0 ? 1 : -1);
+        if (n < 0 || n >= ids.size()) return null;
+        Long nid = ids.get(n);
+        return nid == null ? null : getArticle(nid.longValue());
+    }
+
+    /**
+     * v5.6.41: id sequence of the list scope the reader entered from (same filter + order
+     * as {@link #getArticles(long, String, String, int, int, boolean)}). Captured once when
+     * the article page opens so neighbour resolution is stable across hand-offs.
+     *
+     * @param includeId article that must stay in the sequence even though opening it has
+     *                  already flipped it to read (0 = none); it keeps its sorted position,
+     *                  exactly like the unread-only list the reader tapped in
+     */
+    public synchronized java.util.List<Long> getScopeArticleIds(String category, String keyword,
+                                                               boolean unreadOnly, long includeId) {
+        java.util.List<Long> out = new java.util.ArrayList<>();
+        List<String> args = new ArrayList<>();
+        StringBuilder where = new StringBuilder();
+        if (category != null) {
+            where.append("IFNULL(f.category,'')=? ");
+            args.add(normalizeCategory(category));
+        }
+        if (unreadOnly) {
+            if (where.length() > 0) where.append("AND ");
+            if (includeId > 0) {
+                where.append("(IFNULL(a.read,0)=0 OR a.id=?) ");
+                args.add(String.valueOf(includeId));
+            } else {
+                where.append("IFNULL(a.read,0)=0 ");
+            }
+        }
+        if (keyword != null && keyword.trim().length() > 0) {
+            if (where.length() > 0) where.append("AND ");
+            where.append("(a.title LIKE ? OR a.summary LIKE ? OR f.title LIKE ?) ");
+            String kw = "%" + keyword.trim() + "%";
+            args.add(kw);
+            args.add(kw);
+            args.add(kw);
+        }
+        String sql = "SELECT a.id FROM articles a LEFT JOIN feeds f ON f.id=a.feed_id "
+                + (where.length() > 0 ? "WHERE " + where : "")
+                + " ORDER BY a.pub_time DESC, a.id DESC";
+        Cursor c = null;
+        try {
+            c = getReadableDatabase().rawQuery(sql, args.toArray(new String[0]));
+            while (c != null && c.moveToNext()) out.add(c.getLong(0));
+        } catch (Exception ignored) {
+        } finally {
+            if (c != null) c.close();
+        }
+        return out;
+    }
+
     public synchronized RssItem getArticle(long id) {
         Cursor c = null;
         try {

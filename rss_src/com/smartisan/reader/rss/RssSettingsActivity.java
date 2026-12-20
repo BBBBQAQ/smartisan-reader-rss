@@ -1038,7 +1038,7 @@ public class RssSettingsActivity extends BaseActivity {
         aboutBox.addView(aboutName, lpName);
 
         TextView aboutVersion = new TextView(this);
-        aboutVersion.setText("版本 5.6.40");
+        aboutVersion.setText("版本 5.6.41");
         aboutVersion.setTextSize(12.5f);
         aboutVersion.setTextColor(RssColors.meta(this));
         aboutVersion.setGravity(Gravity.CENTER);
@@ -1603,9 +1603,8 @@ public class RssSettingsActivity extends BaseActivity {
             c.scale(bw / (float) w, bh / (float) h);
             Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
             p.setColor(surfaceColor);
-            if (android.os.Build.VERSION.SDK_INT >= 21) {
-                p.setShadowLayer(blur, 0f, drop, shadowColor);
-            }
+            // v5.6.41: software Canvas — setShadowLayer works on every API level, so no 21 guard.
+            p.setShadowLayer(blur, 0f, drop, shadowColor);
             rect.set(inset, inset, w - inset, h - inset);
             c.drawRoundRect(rect, radius, radius, p);
             return bmp;

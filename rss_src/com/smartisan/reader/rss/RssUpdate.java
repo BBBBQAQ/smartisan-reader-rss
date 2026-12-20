@@ -19,7 +19,7 @@ import java.util.List;
 public final class RssUpdate {
 
     /** Version of this build; kept in sync with aboutVersion / apktool.yml / AndroidManifest. */
-    public static final String CURRENT_VERSION = "5.6.40";
+    public static final String CURRENT_VERSION = "5.6.41";
     public static final String REPO = "BBBBQAQ/smartisan-reader-rss";
     public static final String LATEST_API_URL =
             "https://api.github.com/repos/" + REPO + "/releases/latest";

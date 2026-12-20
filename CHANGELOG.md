@@ -1,10 +1,22 @@
 # 更新日志 · CHANGELOG
 
-版本号规则：`versionName` 随功能迭代递增，`versionCode` 从 3000 起逐版 +1（当前 `5.6.40 / 3069`）。
+版本号规则：`versionName` 随功能迭代递增，`versionCode` 从 3000 起逐版 +1（当前 `5.6.41 / 3070`）。
 
 > 说明：v1–v5.2 是项目的早期探索阶段（RSS 解析、首页列表、文章页、AI 重排版规则引擎、
 > 字号拆分、内置思源字体、图注居中、深色模式等），本文件自 v5.3 起逐版记录。
 > 更详细的逐版本验收记录见 [`eval/report.md`](eval/report.md)。
+
+## v5.6.41 / 3070（2026-12-20）
+
+- 修复「只看未读」模式下文章页上一篇 / 下一篇来回切换时加载的文章不断漂移（跳篇）：
+  - 根因：每次打开或切到一篇文章都会 `setRead(id, true)`，未读集合随每次切换收缩；原实现每次都用 `getAdjacentArticle` 重新执行「最近的未读」SQL（`IFNULL(a.read,0)=0 OR a.id=?`），刚读过的文章被排除，于是 5→上一篇 4、再下一篇跳过已读的 5 到 6、再上一篇又从 6 回 4，来回切换落点不断变化。正常模式（无 `unreadOnly`）SQL 结果稳定，不受影响。
+  - `RssStore` 新增 `getScopeArticleIds(category, keyword, unreadOnly, includeId)`：按列表同一过滤与排序（`pub_time DESC, id DESC`）一次性抓取该作用域的有序 id 序列；`includeId` 把刚打开（已被标已读）的当前文章保留在序列中，保持它在未读列表里的原位置。
+  - `RssStore` 新增 `getNeighborInSequence(ids, currentId, dir)`：在序列内取 `index ∓ 1`，越界返回 null，不再依赖已读状态的动态 SQL。
+  - `RssArticleActivity` 新增 `scopeOrder` 字段与 `resolveNeighbor()`：`load()` 在 `setRead` 后抓取一次序列，`prepareIncoming()` 复用同一序列解析目标的 prev / next；无序列（如小部件直接启动）回退旧 `getAdjacentArticle`。序列在 Activity 生命周期内固定，上下篇成为稳定的线性路径，来回切换不再漂移。
+- 订阅搜索弹窗：结果列表按可用高度动态收缩（`fitResults`），键盘弹出时底部按钮不再被压扁；删除从未填充的 `modeRow` 空条。
+- 移除 `RssDialog` / `RssArticleActivity`（CapsuleHint）/ `RssSettingsActivity` 三处 `if (Build.VERSION.SDK_INT >= 21)` 的 `setShadowLayer` 守卫（软件 Canvas 全 API 可用）。
+- 版本号：`versionCode 3070 / versionName 5.6.41`（`apktool.yml`、`AndroidManifest.xml`、关于卡片、`RssUpdate.CURRENT_VERSION`、`eval/Compare.java` 同步）。
+- 回归：Unit50 **pass=997 fail=0**（新增导航序列修复断言并同步旧断言）；Compare `v50/*.jsonl` 与上版字节一致；模拟器实测只看未读开启时从 id5 往返 `4↔5` 稳定、连续下篇 6→7→8→9→10 不跳篇、从首篇连续下篇 1→2→3→4→5→6 再上一篇回 5，正常模式 5↔4 稳定。
 
 ## v5.6.40 / 3069（2026-12-20）
 
