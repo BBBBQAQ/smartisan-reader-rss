@@ -1,10 +1,32 @@
 # 更新日志 · CHANGELOG
 
-版本号规则：`versionName` 随功能迭代递增，`versionCode` 从 3000 起逐版 +1（当前 `5.6.41 / 3070`）。
+版本号规则：`versionName` 随功能迭代递增，`versionCode` 从 3000 起逐版 +1（当前 `5.6.43 / 3072`）。
 
 > 说明：v1–v5.2 是项目的早期探索阶段（RSS 解析、首页列表、文章页、AI 重排版规则引擎、
 > 字号拆分、内置思源字体、图注居中、深色模式等），本文件自 v5.3 起逐版记录。
 > 更详细的逐版本验收记录见 [`eval/report.md`](eval/report.md)。
+
+## v5.6.43 / 3072（2026-12-21）
+
+- 修复「翻译后返回列表再次进入，部分段落的译文消失」：
+  - 根因一：重进文章时只在缓存**全量**（`trMap.size() >= trParas.size()`）的情况下逐段注入；部分缓存被当作「未缓存」直接 `startTranslate()`，而 `startTranslate()` 只请求缺失段落并注入新结果，从不注入已有缓存段 → 之前已译好的段落重进后不再出现。
+  - 根因二：`persistTranslations()` 在后台线程并发写整份快照，`RssStore.saveTranslations` 直接覆盖；旧线程的旧快照可能覆盖新快照，丢掉刚译完的段落。
+  - 修复一：`RssArticleActivity` 新增 `restoreTranslations()`——先注入 `trMap` 中所有已有译文（无论缓存是否完整），再检测缺失并调用 `startTranslate()` 补齐；`pageLoading` 期间返回，由 `onPageFinished` 再次调用。`adoptRendered`、`applyReload`、`applyInPlaceUpgrade`、`onPageFinished`、`toggleTranslate` 五个调用点统一改用 `restoreTranslations()`。
+  - 修复二：`RssStore.saveTranslations` 在同一 `tr_sig` 下与库中旧缓存 `decodeMap` → `putAll` → `encodeMap` 合并写回，并发快照不再丢段落。
+- 版本号：`versionCode 3072 / versionName 5.6.43`（五处同步）。
+- 回归：Unit50 **pass=1023 fail=0**（新增 `testV5643`）；Compare `v50/*.jsonl` 与上版字节一致；模拟器实测 `tr_slow` 中途返回造成部分缓存（如 `[0,1]`、`[0,1,2]`）后重进：已缓存段落立即显示、缺失段落自动补翻，最终 31/31，`tr_cache` 单调增长（3→29→31、3→21→31、2→31）；全量缓存重进立即 31/31；v5.6.42 回归（热启动早点击、手动关闭隔离）通过。
+
+## v5.6.42 / 3071（2026-12-21）
+
+- 修复「文章使用翻译后返回列表，再次进入有一定概率无法启用翻译」：
+  - 根因一：手动翻译模式下每次进入文章都按全局默认重置为关闭，未记住用户在该文章的手动开关。
+  - 根因二：页面尚未加载完就点击翻译按钮时，点击被 `!loaded` 直接吞掉。
+  - 根因三：异步加载回调（`onPageFinished`）与页面切换/原地升级竞争，过期回调可能把旧页面状态写回。
+  - 修复：新增会话级 `TR_MANUAL_ON`（LRU 64，按文章 key 记忆手动开关，`adoptRendered` 优先采用）；新增 `trPending`（承接加载前点击，加载完成后 `adoptRendered` 采纳）；新增 `pageLoading` + `pageGen` 代际守卫（`loadPageInto` 递增代际并置 `pageLoading=true`，`startTranslate` / `injectTranslation` 在加载期间直接返回，`onPageFinished` 忽略过期回调，`promoteNow` 清理标志并递增代际）。
+- 添加订阅弹窗按钮顺序调整为「确定、取消、搜索订阅源 / 输入链接」（搜索模式为「搜索、取消、输入链接」）。
+- 来源显示：曾评估在文章页增加来源行，确认文末已有来源后按用户要求完整回退，未保留改动。
+- 版本号：`versionCode 3071 / versionName 5.6.42`（五处同步）。
+- 回归：Unit50 **pass=1013 fail=0**（新增 `testV5642`）；Compare `v50/*.jsonl` 字节一致；模拟器实测列表→文章→翻译 31 段→返回→再进入自动恢复且按钮显示「关闭 AI 翻译」，热启动 0.08s 早点击成功，手动关闭后返回保持关闭且不影响其他文章，添加订阅弹窗链接 / 搜索模式按钮顺序与键盘弹出时布局完整。
 
 ## v5.6.41 / 3070（2026-12-20）
 

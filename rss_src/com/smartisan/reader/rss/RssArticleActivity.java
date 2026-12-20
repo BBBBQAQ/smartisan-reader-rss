@@ -210,6 +210,30 @@ public class RssArticleActivity extends BaseActivity {
     private String trArticleKey = "";
     /** v5.5.4: translation mode last seen in onResume, to react to settings changes. */
     private String lastTrMode = "";
+    /**
+     * v5.6.42: a manual toggle tapped before the article finished loading (1 = on, -1 = off,
+     * 0 = none). Adopted when the page is ready, so an early tap is never overwritten back
+     * to "off" by the load thread.
+     */
+    private int trPending;
+    /**
+     * v5.6.42: true from loadDataWithBaseURL until the document has finished loading; cached
+     * translations are injected only after that (an early script runs against the old page).
+     */
+    private volatile boolean pageLoading;
+    /** v5.6.42: token of the latest main-page load, so callbacks of a superseded load are ignored. */
+    private volatile int pageGen;
+    /**
+     * v5.6.42: per-article translation choice made in this session (key -> on/off, LRU capped).
+     * Returning to the list and opening the same article again restores its translated view.
+     */
+    private static final java.util.LinkedHashMap<String, Boolean> TR_MANUAL_ON =
+            new java.util.LinkedHashMap<String, Boolean>(16, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Boolean> eldest) {
+                    return size() > 64;
+                }
+            };
     /** Last cleaned article HTML (with data-tr stamps) and its body class, for translation refresh. */
     private String lastRawHtml = "";
     private String lastBodyClass = "";
@@ -586,7 +610,28 @@ public class RssArticleActivity extends BaseActivity {
         // v5.5.4: translation mode decides the initial state. "翻译常开" starts translating
         // every article on open (when a key is configured); "手动启用" keeps the old behaviour
         // and starts untranslated until the reader taps the title-bar button.
-        trOn = RssPrefs.aiTrAlwaysOn(this) && RssAi.isTranslateConfigured(this);
+        // v5.6.42: in manual mode the choice made on this article is remembered for the session,
+        // so returning to the list and opening the same article again keeps its translation on
+        // (or off) instead of dropping back to plain text / losing an early button tap.
+        boolean trConfigured = RssAi.isTranslateConfigured(this);
+        if (RssPrefs.aiTrAlwaysOn(this)) {
+            trOn = trConfigured;
+        } else {
+            Boolean remembered = trConfigured ? TR_MANUAL_ON.get(r.key) : null;
+            trOn = remembered != null && remembered.booleanValue();
+        }
+        // v5.6.42: a toggle tapped while the page was still loading wins over the initial state
+        if (trPending != 0) {
+            boolean want = trPending > 0;
+            trPending = 0;
+            if (want && trConfigured) {
+                trOn = true;
+                if (!RssPrefs.aiTrAlwaysOn(this)) TR_MANUAL_ON.put(r.key, Boolean.TRUE);
+            } else if (!want) {
+                trOn = false;
+                if (!RssPrefs.aiTrAlwaysOn(this)) TR_MANUAL_ON.put(r.key, Boolean.FALSE);
+            }
+        }
         trBusy = false;
         trArticleKey = r.key;
         if (!r.cachedTr.isEmpty()) {
@@ -605,25 +650,14 @@ public class RssArticleActivity extends BaseActivity {
         pageScrollKnown = false;
         if (!promote) {
             loadPageInto(webView, r.article, r.html, -1);
-            if (trOn) {
-                if (!trParas.isEmpty() && trMap.size() >= trParas.size()) {
-                    // all paragraphs cached: onPageFinished restores them once the page is ready
-                } else {
-                    startTranslate();
-                }
-            }
+            // v5.6.43: onPageFinished calls restoreTranslations() once the document is ready
+            if (trOn) restoreTranslations();
             return;
         }
         // v5.6.31: promoted page is already on screen — re-sync scroll and restore translations
         evalJs("if(window.__rssReportScroll)window.__rssReportScroll();");
         if (trOn) {
-            if (!trParas.isEmpty() && trMap.size() >= trParas.size()) {
-                for (Map.Entry<Integer, String> e : trMap.entrySet()) {
-                    injectTranslation(e.getKey(), e.getValue());
-                }
-            } else if (!trBusy && trReq == null) {
-                startTranslate();
-            }
+            restoreTranslations();
         }
     }
 
@@ -642,9 +676,8 @@ public class RssArticleActivity extends BaseActivity {
         pageMaxScroll = 0;
         pageScrollKnown = false;
         loadPageInto(webView, item, r.html, -1);
-        // v5.4: cached translations are restored in onPageFinished; if nothing is cached yet,
-        // start translating right away.
-        if (trOn && trMap.isEmpty()) startTranslate();
+        // v5.6.43: cached translations are restored in onPageFinished (restoreTranslations)
+        if (trOn) restoreTranslations();
         // v5.6.31: the staged neighbour was built with the old typography — restage after idle
         invalidateStaging();
         schedulePreviewRefresh(320L);
@@ -689,13 +722,8 @@ public class RssArticleActivity extends BaseActivity {
         refreshAiCard();
         refreshTranslateButton();
         loadPageInto(webView, item, r.html, -1);
-        if (trOn) {
-            if (!trParas.isEmpty() && trMap.size() >= trParas.size()) {
-                // restored in onPageFinished
-            } else {
-                startTranslate();
-            }
-        }
+        // v5.6.43: onPageFinished restores every cached translation and requests the missing ones
+        if (trOn) restoreTranslations();
         schedulePreviewRefresh(300L);
     }
 
@@ -799,6 +827,10 @@ public class RssArticleActivity extends BaseActivity {
     private void loadPageInto(final WebView wv, final RssItem article, final String html,
                               final int stageGen) {
         if (wv == null) return;
+        // v5.6.42: remember which main-page load this is; onPageFinished callbacks of a superseded
+        // load (reload / upgrade / neighbour promotion) must not restore translations.
+        final int myPageGen = (wv == webView) ? ++pageGen : 0;
+        if (wv == webView) pageLoading = true;
         wv.setWebViewClient(new WebViewClient() {
             // v4.7: images are fetched here so they carry a Referer of the article's site and
             // a browser-like User-Agent. Several CDNs (e.g. cdnfile.sspai.com) reject image
@@ -840,20 +872,18 @@ public class RssArticleActivity extends BaseActivity {
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 if (wv == webView) {
+                    // v5.6.42: a callback of a superseded load (newer load already started) is stale;
+                    // myPageGen == 0 is a staging pane promoted to the active role (already ready)
+                    if (myPageGen != 0 && myPageGen != pageGen) return;
+                    if (myPageGen != 0) pageLoading = false;
                     pageShown = true;
                     if (progress != null) progress.setVisibility(View.GONE);
                     onMainPagePainted();
                     // v5.4: cached translations must be injected only after the page has loaded;
                     // otherwise the script runs against the old/blank document and is lost.
-                    if (trOn && webView != null) {
-                        if (!trParas.isEmpty() && trMap.size() >= trParas.size()) {
-                            for (Map.Entry<Integer, String> e : trMap.entrySet()) {
-                                injectTranslation(e.getKey(), e.getValue());
-                            }
-                        } else if (!trBusy && trReq == null) {
-                            startTranslate();
-                        }
-                    }
+                    // v5.6.43: restore ALL cached paragraphs (not only when the cache is full) and
+                    // then request the missing ones — a partial cache used to drop its blocks.
+                    if (trOn && webView != null) restoreTranslations();
                 } else if (wv == incomingWeb) {
                     onStagingPainted(stageGen);
                 }
@@ -1080,9 +1110,15 @@ public class RssArticleActivity extends BaseActivity {
             trOn = false;
             cancelTranslate();
             trBusy = false;
+            rememberTrChoice(false);
             refreshTranslateButton();
-            // re-render the plain article (translations are cached in trMap for the next toggle)
-            if (loaded && item != null && webView != null) reload();
+            if (!loaded || item == null) {
+                // v5.6.42: switched off before the article finished loading
+                trPending = -1;
+            } else if (webView != null) {
+                // re-render the plain article (translations are cached in trMap for the next toggle)
+                reload();
+            }
             Toast.makeText(this, "已关闭 AI 翻译", Toast.LENGTH_SHORT).show();
             return;
         }
@@ -1091,9 +1127,15 @@ public class RssArticleActivity extends BaseActivity {
             return;
         }
         trOn = true;
+        rememberTrChoice(true);
         refreshTranslateButton();
-        if (!loaded || item == null) return;
-        if (!trMap.isEmpty() && trMap.size() >= trParas.size() && !trBusy) {
+        if (!loaded || item == null) {
+            // v5.6.42: tapped before the article finished loading — adoptRendered applies it,
+            // so the tap is never lost when the load thread completes a moment later.
+            trPending = 1;
+            return;
+        }
+        if (!trParas.isEmpty() && trMap.size() >= trParas.size() && !trBusy) {
             // everything already translated: re-render with cached translations
             reload();
             return;
@@ -1103,12 +1145,50 @@ public class RssArticleActivity extends BaseActivity {
             reload();
             return;
         }
-        startTranslate();
+        // v5.6.43: re-inject already translated blocks too, then request only the missing ones
+        restoreTranslations();
+    }
+
+    /** v5.6.42: remembers the manual translation choice of the current article for this session. */
+    private void rememberTrChoice(boolean on) {
+        if (RssPrefs.aiTrAlwaysOn(this)) return;
+        String key = trArticleKey;
+        if ((key == null || key.length() == 0) && item != null) key = articleKey(item);
+        if (key == null || key.length() == 0) return;
+        TR_MANUAL_ON.put(key, Boolean.valueOf(on));
     }
 
     /** v5.6.7: true when the rendered page carries usable data-tr targets (body or title). */
     private boolean translationStampsReady() {
         return (lastRawHtml != null && lastRawHtml.contains(RssTranslate.ATTR)) || trTitleIndex >= 0;
+    }
+
+    /**
+     * v5.6.43: brings the on-screen document in line with trMap — injects every cached
+     * translation block (even when only part of the article is translated yet) and then
+     * requests whatever is still missing. A partial cache used to be treated as "not cached"
+     * and its already translated paragraphs were left out of the page on re-entry.
+     * Guarded by pageLoading so a call right after loadPageInto() is a no-op; the page's
+     * onPageFinished calls it again once the document is ready.
+     */
+    private void restoreTranslations() {
+        if (!trOn || trParas.isEmpty() || pageLoading) return;
+        for (Map.Entry<Integer, String> e : trMap.entrySet()) {
+            if (e.getKey() != null && e.getValue() != null && e.getValue().trim().length() > 0) {
+                injectTranslation(e.getKey(), e.getValue());
+            }
+        }
+        boolean missing = false;
+        for (int i = 0; i < trParas.size(); i++) {
+            String v = trMap.get(i);
+            if (v == null || v.trim().length() == 0) {
+                missing = true;
+                break;
+            }
+        }
+        if (missing) {
+            startTranslate();
+        }
     }
 
     /** Starts translating the paragraphs of the current article (progressive output). */
@@ -1118,6 +1198,10 @@ public class RssArticleActivity extends BaseActivity {
             Toast.makeText(this, "没有可翻译的段落", Toast.LENGTH_SHORT).show();
             return;
         }
+        // v5.6.42: never inject placeholders / translations before the document is ready — the
+        // script would run against the previous (or blank) page and the result would be lost.
+        // onPageFinished calls startTranslate() again once the load completes.
+        if (pageLoading) return;
         trBusy = true;
         final List<String> pending = new ArrayList<String>();
         final List<Integer> pendingIdx = new ArrayList<Integer>();
@@ -1219,6 +1303,8 @@ public class RssArticleActivity extends BaseActivity {
     /** Inserts (or updates) the translation block below the source block with data-tr="idx". */
     private void injectTranslation(int idx, String translation, boolean error) {
         if (webView == null) return;
+        // v5.6.42: the page is being replaced; a script sent now would land in the old document
+        if (pageLoading) return;
         String js = buildInjectJs(idx, translation, error);
         if (js == null) return;
         try {
@@ -2861,6 +2947,9 @@ public class RssArticleActivity extends BaseActivity {
             progress.setVisibility(View.GONE);
         }
         final int gen = ++loadGen;
+        // v5.6.42: the promoted page is already loaded — nothing is pending for the main pane
+        pageLoading = false;
+        pageGen++;
         // v5.6.36: the staged page may be paused at its end (PREV preview) — it is the live page
         // now, so the bottom pin must let go before the reader can scroll it
         evalJs(webView, "window.__rssPinBottomStop&&window.__rssPinBottomStop();");

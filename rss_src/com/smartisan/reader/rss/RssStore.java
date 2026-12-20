@@ -8,6 +8,7 @@ import android.database.sqlite.SQLiteOpenHelper;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 public class RssStore extends SQLiteOpenHelper {
     private static final String DB_NAME = "rss_reader.db";
@@ -1004,12 +1005,43 @@ public class RssStore extends SQLiteOpenHelper {
     /**
      * v5.5.5: persists the paragraph translations of an article (JSON map index -> text)
      * together with the translation settings signature. Ignored for unsaved articles.
+     * v5.6.43: when the stored signature is unchanged, the incoming map is merged into the
+     * existing cache so an older snapshot from a background thread can never drop paragraphs
+     * that were already persisted (partial cache disappeared after re-entering the article).
      */
     public synchronized void saveTranslations(long id, String sig, String cacheJson) {
         if (id <= 0) return;
         try {
+            String merged = cacheJson == null ? "" : cacheJson;
+            if (sig != null && sig.length() > 0 && merged.length() > 0) {
+                android.database.Cursor c = null;
+                try {
+                    c = getReadableDatabase().rawQuery(
+                            "SELECT tr_sig, tr_cache FROM articles WHERE id=?",
+                            new String[]{String.valueOf(id)});
+                    if (c != null && c.moveToFirst()) {
+                        String oldSig = c.getString(0);
+                        String oldCache = c.getString(1);
+                        if (sig.equals(oldSig) && oldCache != null && oldCache.trim().length() > 0
+                                && !oldCache.equals(merged)) {
+                            Map<Integer, String> all = RssTranslate.decodeMap(oldCache);
+                            all.putAll(RssTranslate.decodeMap(merged));
+                            String enc = RssTranslate.encodeMap(all);
+                            if (enc.length() > 0) merged = enc;
+                        }
+                    }
+                } catch (Exception ignored) {
+                } finally {
+                    if (c != null) {
+                        try {
+                            c.close();
+                        } catch (Exception ignored) {
+                        }
+                    }
+                }
+            }
             ContentValues v = new ContentValues();
-            v.put("tr_cache", cacheJson == null ? "" : cacheJson);
+            v.put("tr_cache", merged);
             v.put("tr_sig", sig == null ? "" : sig);
             getWritableDatabase().update("articles", v, "id=?", new String[]{String.valueOf(id)});
         } catch (Exception ignored) {

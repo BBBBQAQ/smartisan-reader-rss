@@ -1,19 +1,19 @@
-# v4.7 → v5.6.41 重排版验收报告（规则引擎，统一排版风格）
+# v4.7 → v5.6.43 重排版验收报告（规则引擎，统一排版风格）
 
-同一份冻结 RSS 原文（eval/corpus）分别跑 v4.7 基线代码与 v5.6.41 当前代码（仅规则方案）。
+同一份冻结 RSS 原文（eval/corpus）分别跑 v4.7 基线代码与 v5.6.43 当前代码（仅规则方案）。
 
 ## 一、汇总对比
 
 | 源 | 版本 | 空正文/危险残留 | 文本保留(默认/规则) | 图片 原文→默认/规则 | 噪音 原文→清理后 | 方案类型 |
 |---|---|---|---|---|---|---|
 | gcores | v4.7 | — | 96% / 96% | 132 → 132/107 | 1 → 0 | 规则
-| gcores | **v5.6.41** | 0 / 0 | 96% / 96% | 132 → 132/132 | 1 → 0 | 规则 + article
+| gcores | **v5.6.43** | 0 / 0 | 96% / 96% | 132 → 132/132 | 1 → 0 | 规则 + article
 | sspai | v4.7 | — | 90% / 90% | 0 → 0/0 | 11 → 1 | 规则
-| sspai | **v5.6.41** | 0 / 0 | 77% / 77% | 0 → 0/0 | 11 → 0 | 规则 + news
+| sspai | **v5.6.43** | 0 / 0 | 77% / 77% | 0 → 0/0 | 11 → 0 | 规则 + news
 | engadget | v4.7 | — | 100% / 100% | 20 → 19/0 | 0 → 0 | 规则
-| engadget | **v5.6.41** | 0 / 0 | 100% / 100% | 20 → 19/19 | 0 → 0 | 规则 + news
+| engadget | **v5.6.43** | 0 / 0 | 100% / 100% | 20 → 19/19 | 0 → 0 | 规则 + news
 | sspai_full | v4.7 | — | 94% | 13 → 13/13 | 4 → 0 | 规则
-| sspai_full | **v5.6.41** | 0 | 94% / 94% | 13 → 13/13 | 4 → 0 | 规则 + article
+| sspai_full | **v5.6.43** | 0 | 94% / 94% | 13 → 13/13 | 4 → 0 | 规则 + article
 
 
 > sspai 有 2 条为纯平台导语摘要（整条 description 即 Matrix 平台固定导语，RSS 未提供正文）；裁掉导语句并保留剩余摘要文本（不白屏、无导语噪音）。剔除这 2 条后文本保留率：默认 89% / 规则 89%。空正文=0。
@@ -32,7 +32,7 @@
 
 ## 四、验收对照
 
-| 指标 | 目标 | v5.6.41 实测 | 结论 |
+| 指标 | 目标 | v5.6.43 实测 | 结论 |
 |---|---|---|---|
 | gcores 图片保全 | 132/132 | 132 | ✅ |
 | sspai_full 图片保全 | 13/13 | 13 | ✅ |
@@ -64,14 +64,14 @@
 - 图注净增（清理后 − 原文）：0
 
 ### sspai_full（extractArticle 全文 + 单篇 apply）
-- 原文 plain=4569 → v5.6.41 默认 4298 / 规则 4298（v4.7 默认 4298 / 规则 4298）
+- 原文 plain=4569 → v5.6.43 默认 4298 / 规则 4298（v4.7 默认 4298 / 规则 4298）
 - 图片 13 → 默认 13 / 规则 13；图注 0 → 0
 - 开头残留分隔线：否；表格横滚容器：无；代码块横滚容器：无
 - 内容类型识别：article（普通文章）
 
 ## 六、原始数据
 
-- `v50/<feed>.jsonl`：v5.6.41 逐条结果（与 baseline 同结构，便于逐篇 diff）
+- `v50/<feed>.jsonl`：v5.6.43 逐条结果（与 baseline 同结构，便于逐篇 diff）
 
 
 ### 改了什么
@@ -1522,3 +1522,53 @@
     - 正常模式（`am start` 直接打开 id5 无作用域）：5→4→5→4→5→4 稳定；Tech 标签内 5→4→5→4→5→4 稳定。
     - 截图归档：`01_search_keyboard.png`、`02_search_keyboard_hidden.png`、`03_search_keyboard_reopen.png`、`04_add_feed_link_mode.png`、`05_settings.png`、`06_unread_prev.png`、`07_unread_next_back.png`、`08_unread_prev_again.png`。
 - 构建产物：`build/rss_signed_v5641.apk` = `../锤子阅读-RSS版.apk`（19,918,529 字节，`versionCode 3070 / versionName 5.6.41`，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变）。按要求未提交、未推送 GitHub（`smartisan-reader-rss` 仓库与 Release 仍停在 v5.6.40 / `cc1d64f`）。
+
+## 六十六、v5.6.42 修复翻译后返回列表再进入无法启用＋添加订阅弹窗按钮顺序调整为确定/取消/搜索订阅源（本地构建，未上传）（2026-12-21）
+
+- 用户反馈 1：文章使用翻译后返回列表，再次进入文章有一定概率无法正常启用翻译。
+- 根因（模拟器复现确认，三处叠加）：
+  1. **手动模式状态不记忆**：`adoptRendered` 每次进入/切换文章都把 `trOn` 重置为 `RssPrefs.aiTrAlwaysOn(this) && configured`，手动模式恒为 false；翻译后返回再进入翻译态丢失，表现为「一定概率无法启用」。
+  2. **加载完成前的点击被吞**：进入文章约 0.1–0.2s 内（`loaded==false` / `item==null`，后台 `load()` 线程未完成）点翻译按钮，`toggleTranslate` 置 `trOn=true` 后 `if (!loaded || item == null) return;` 直接返回，随后 `adoptRendered` 又把 `trOn` 重置回 false，按钮弹回「开启 AI 翻译」。
+  3. **页面加载竞态**：`loadPageInto` 的 `loadDataWithBaseURL` 发出后到 `onPageFinished` 之前，`injectTranslation`/`startTranslate` 的 JS 打在旧/空白文档上丢失；被新加载取代的旧 `onPageFinished` 回调也可能误恢复翻译。
+- 修复（`RssArticleActivity.java`）：
+  - `TR_MANUAL_ON`：会话级 LRU（上限 64）按文章 key 记忆手动翻译开/关；`adoptRendered` 手动模式下读取该记忆；`toggleTranslate` 两分支调用 `rememberTrChoice(...)`。关闭翻译后返回再进入保持关闭，其它文章不受影响。
+  - `trPending`（1 开 / -1 关 / 0 无）：`toggleTranslate` 在 `!loaded || item == null` 时不再丢弃点击而是记下意图，`adoptRendered` 采纳，早点击不再被加载线程覆盖；已全量缓存且 `!trBusy` 时直接 `reload()` 显示。
+  - `pageLoading` + `pageGen`：主页面从 `loadDataWithBaseURL` 到 `onPageFinished` 期间 `startTranslate`/`injectTranslation` 直接返回（由 `onPageFinished` 再触发 `startTranslate`）；`onPageFinished` 用代际号忽略被取代的旧回调；`promoteNow` 晋升已就绪页面时清 `pageLoading` 并递增 `pageGen`。
+- 用户反馈 2（撤回）：曾新增文章页署名行「作者 · 来源」低调样式，后按用户「文末已有来源，这个点别改」完整回退（`RssArticleActivity` 署名行恢复为仅作者，`RssLayout` 删除 `.rss-meta-sep`/`.rss-source` 样式）。
+- 用户反馈 3：添加订阅弹窗按钮顺序由「搜索订阅源/输入链接、取消、确定」改为 **确定、取消、搜索订阅源/输入链接**（`RssDialogs.showAddFeedDialog` 的 `row.addView` 顺序）；切换搜索模式后为「搜索、取消、输入链接」，`fitResults` 高度计算不依赖顺序。
+- 版本五处同步 **3071 / 5.6.42**（`apktool.yml`、`AndroidManifest.xml`、`RssSettingsActivity` 关于页、`RssUpdate.CURRENT_VERSION`、`eval/Compare.java`）。
+- 验证：
+  - Unit50：新增 v5.6.42 断言（`TR_MANUAL_ON` 与会话记忆、`trPending` 早点击两分支、`pageLoading`/`pageGen` 代际守卫、`promoteNow` 清理、`rememberTrChoice` 调用点、署名行仅作者且无来源样式残留、弹窗按钮顺序与文案、版本五处与更新边界）；**RESULT pass=1013 fail=0**。
+  - Compare：`/tmp/cmp5642` 用最新 `rss_src` 重编译运行，`v50/*.jsonl` 与上版逐字节一致（`diff -rq` 无差异）；`eval/report.md` 前 74 行替换为 v5.6.42 输出，新增本节。
+  - 模拟器实测（emulator-5554，1080×2160，Android 11，确定性 12 篇数据 + 本地 mock AI `tr_ok`；截图 `work/shots/v5642/`）：
+    - 列表→文章→翻译（31 段「【译】」、按钮「关闭 AI 翻译」）→返回列表→再进入同一篇：31 段自动恢复、按钮保持「关闭 AI 翻译」（`/tmp/v42flow.sh`）。
+    - 热启动已翻译文章返回后 0.08s 内点击翻译按钮：`tr=31`、按钮「关闭 AI 翻译」（`/tmp/v42t4.sh`）。
+    - 冷启动文章 3 在 0.7/0.9/1.1s 点翻译：按钮转「关闭 AI 翻译」，缓存写入后 31 段全部显示（`/tmp/v42t8.sh`）。
+    - 手动关闭后返回再进入保持关闭（`tr=0`、「开启 AI 翻译」），另一篇文章不受影响（`/tmp/v42off.sh`）。
+    - 添加订阅弹窗（订阅管理页标题栏按钮进入）：链接模式从左到右「确定」「取消」「搜索订阅源」；切搜索模式后「搜索」「取消」「输入链接」；聚焦输入框键盘弹出（`mInputShown=true`）时三个按钮仍完整显示不被压扁。
+    - 文章页署名行仅「测试作者」，无来源拼接。
+    - 截图归档：`add_dialog_link.png`、`add_dialog_search.png`、`add_dialog_search_ime.png`、`article_author_only.png`。
+- 构建产物：`build/rss_signed_v5642.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3071 / versionName 5.6.42`，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变）。按要求未提交、未推送 GitHub（`smartisan-reader-rss` 仓库与 Release 仍停在 v5.6.41 / `f55d866`）。
+
+## 六十七、v5.6.43 修复部分翻译缓存重进后译文消失（本地构建，未提交，未传 GitHub）（2026-12-21）
+
+- 用户反馈：v5.6.42 后翻译仍存在问题——返回列表再进入，有些段落的翻译内容会消失。
+- 复现（模拟器 + mock AI `tr_slow`）：翻译进行中（或中途）返回列表，数据库 `tr_cache` 只写入已完成的段落（如 2/31）；再次进入文章后，页面上只有新补翻的段落带译文，之前已缓存的段落译文不显示（进入时 31 段中只显示后 29 段，前 2 段缺失）。
+- 根因：
+  1. `onPageFinished` 与 `adoptRendered`/`applyReload`/`applyInPlaceUpgrade` 只在 `trMap.size() >= trParas.size()`（缓存**全量**）时逐段注入缓存；部分缓存被当作「未缓存」直接走 `startTranslate()`，`startTranslate()` 只请求 `trMap` 中缺失的段落并注入占位/结果，从不把已有缓存段注入页面 → 已翻译段落「消失」。
+  2. `persistTranslations()` 在后台线程并发写整份快照，`RssStore.saveTranslations` 直接覆盖：较早线程的旧快照可能覆盖较新快照，丢掉部分段落。
+- 修复：
+  - `RssArticleActivity.restoreTranslations()`（v5.6.43）：页面就绪后先把 `trMap` 中所有已有译文逐段注入（`injectTranslation`），再检查是否存在缺失段落，有则调用 `startTranslate()` 只补翻缺失部分；`pageLoading` 期间直接返回（由 `onPageFinished` 再次调用）。
+  - `onPageFinished`、`adoptRendered`（普通加载与 promote 两条路径）、`applyReload`、`applyInPlaceUpgrade`、`toggleTranslate` 统一改为调用 `restoreTranslations()`，删除各处「仅全量缓存才注入」的分支。
+  - `RssStore.saveTranslations`：同 `tr_sig` 时把新快照与库中旧缓存 `decodeMap` 合并后再 `encodeMap` 写回（`all.putAll`），旧线程快照不会覆盖已保存的段落；签名变化（换模型/提示词）仍整体替换。
+- 版本五处同步 **3072 / 5.6.43**（`apktool.yml`、`AndroidManifest.xml`、`RssSettingsActivity` 关于页、`RssUpdate.CURRENT_VERSION`、`eval/Compare.java`）。
+- 验证：
+  - Unit50：新增 `testV5643()`（`restoreTranslations` 的注入+补齐逻辑、`onPageFinished`/各调用点改用 `restoreTranslations`、`saveTranslations` 合并逻辑、版本五处），旧版本断言随 5.6.43 更新。**RESULT pass=1023 fail=0**。
+  - Compare：`/tmp/cmp5643` 重编译运行，`v50/*.jsonl` 与上版逐字节一致（`diff -rq` 无差异）；`eval/report.md` 前 74 行替换为 v5.6.43 输出，新增本节。
+  - 模拟器实测（emulator-5554，1080×2160，Android 11，mock AI；截图 `work/shots/v5643/`）：
+    - 慢速翻译中途返回 → 库中部分缓存 `[0,1]` / `[0,1,2]`；重进后已缓存段落立即显示（标题+已译段落），缺失段落自动补翻，最终 31/31 段全部显示且 `tr_cache` 补齐 31 项。
+    - 全量缓存（31 段）重进：立即 31/31 段显示。
+    - 部分缓存文章反复进出（文章 7）：重进 t≈2.6s 时 9 段（含 3 段旧缓存），继续补齐至 31 段，`tr_cache` 从 3 → 29 → 31 单调增长，无回退。
+    - 回归 v5.6.42：热启动早点击（0.08s）成功、手动关闭后返回保持关闭且其它文章不受影响、列表→文章→翻译→返回→再进入自动恢复 31 段。
+    - 截图归档：`partial_cache_reenter.png`、`full_cache_reenter.png`。
+- 构建产物：`build/rss_signed_v5643.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3072 / versionName 5.6.43`，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变）。按要求未提交、未推送 GitHub（`smartisan-reader-rss` 仓库与 Release 仍停在 v5.6.41 / `f55d866`）。

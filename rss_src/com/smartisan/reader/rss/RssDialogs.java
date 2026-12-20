@@ -158,8 +158,9 @@ public class RssDialogs {
             }
         };
 
+        // v5.6.42: button order is 确定 / 取消 / 搜索订阅源(输入链接), left to right.
         // v5.6.41: keep the result list inside the dialog's actual room above the IME so the
-        // action buttons ("输入链接 / 取消 / 搜索") keep their full height and can never be
+        // action buttons ("确定 / 取消 / 搜索订阅源") keep their full height and can never be
         // squashed/clipped while the keyboard is up and a long result list is shown. When the
         // card is height-clamped, LinearLayout shrinks the last child (the button row) with
         // AT_MOST instead of letting it overflow, so we compute the row's natural height and
@@ -436,9 +437,10 @@ public class RssDialogs {
             }
         });
 
-        row.addView(modeBtn);
-        row.addView(cancel);
+        // v5.6.42: 确定、取消、搜索订阅源/输入链接 (left to right)
         row.addView(ok);
+        row.addView(cancel);
+        row.addView(modeBtn);
         card.addView(row);
 
         holder[0] = RssDialog.show(activity, outer, true);
