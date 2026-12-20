@@ -2,6 +2,7 @@ package com.smartisan.reader.rss;
 
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.TextUtils;
@@ -103,6 +104,15 @@ public class RssManageActivity extends BaseActivity implements RssBus.Listener {
         root.addView(titleRoot);
         View aboveLine = titleRoot.findViewById(R.id.line_above_titlebar);
         if (aboveLine != null) aboveLine.setVisibility(View.GONE);
+        // v5.6.29: same shadow-overlay treatment as the settings page. The layout's
+        // title_bar_shadow placeholder would leave a solid band beneath the title bar and
+        // clip scrolling rows above it, so drop the placeholder and re-add the shadow and
+        // hairline as overlays above the list (see below): rows scroll under the shadow.
+        ((ViewGroup) titleRoot).setClipChildren(false);
+        View shadowSlot = titleRoot.findViewById(R.id.title_bar_shadow);
+        if (shadowSlot != null && shadowSlot.getParent() instanceof ViewGroup) {
+            ((ViewGroup) shadowSlot.getParent()).removeView(shadowSlot);
+        }
         TitleBar tb = (TitleBar) titleRoot.findViewById(R.id.title_bar);
         tb.setCenterText("订阅管理");
         tb.setShadowVisible(false);
@@ -148,6 +158,10 @@ public class RssManageActivity extends BaseActivity implements RssBus.Listener {
         listView.setCacheColorHint(0);
         listView.setItemsCanFocus(true);
         listView.setClipToPadding(false);
+        // v5.6.29: reserve the overlay shadow height as top padding so the first row still
+        // starts right under the title bar while scrolling rows pass through the shadow.
+        final int shadowH = getResources().getDimensionPixelSize(R.dimen.title_bar_shadow_height);
+        listView.setPadding(0, shadowH, 0, 0);
         listView.setBackgroundColor(RssColors.pageBg(this));
         content.addView(listView, new RelativeLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -197,6 +211,30 @@ public class RssManageActivity extends BaseActivity implements RssBus.Listener {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         emptyView.setVisibility(View.GONE);
 
+        // v5.6.29: shadow + hairline drawn on top of the list (same drawable and position as
+        // the removed placeholder), resolved through the current theme.
+        View topShadow = new View(this);
+        Drawable shadowDrawable = RssTheme.drawable(this, R.drawable.title_bar_shadow);
+        if (shadowDrawable != null) topShadow.setBackgroundDrawable(shadowDrawable);
+        else topShadow.setBackgroundResource(R.drawable.title_bar_shadow);
+        topShadow.setClickable(false);
+        topShadow.setFocusable(false);
+        RelativeLayout.LayoutParams lpTopShadow = new RelativeLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, shadowH);
+        lpTopShadow.addRule(RelativeLayout.BELOW, titleRoot.getId());
+        root.addView(topShadow, lpTopShadow);
+        View topDivider = new View(this);
+        Drawable dividerDrawable = RssTheme.drawable(this, R.drawable.divider_bg);
+        if (dividerDrawable != null) topDivider.setBackgroundDrawable(dividerDrawable);
+        else topDivider.setBackgroundResource(R.drawable.divider_bg);
+        topDivider.setClickable(false);
+        topDivider.setFocusable(false);
+        RelativeLayout.LayoutParams lpTopDivider = new RelativeLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                getResources().getDimensionPixelSize(R.dimen.bar_divider_height));
+        lpTopDivider.addRule(RelativeLayout.BELOW, titleRoot.getId());
+        root.addView(topDivider, lpTopDivider);
+
         setContentView(root);
         RssSystemBars.apply(this, RssColors.pageBg(this));
         RssSystemBars.listen(root, new RssSystemBars.InsetsListener() {
@@ -214,8 +252,9 @@ public class RssManageActivity extends BaseActivity implements RssBus.Listener {
                     titleRoot.setLayoutParams(tlp);
                 }
                 if (listView.getPaddingLeft() != left || listView.getPaddingRight() != right
+                        || listView.getPaddingTop() != shadowH
                         || listView.getPaddingBottom() != bottom) {
-                    listView.setPadding(left, 0, right, bottom);
+                    listView.setPadding(left, shadowH, right, bottom);
                 }
                 if (emptyView.getPaddingBottom() != bottom) {
                     emptyView.setPadding(0, 0, 0, bottom);

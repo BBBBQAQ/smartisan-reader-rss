@@ -1,10 +1,19 @@
 # 更新日志 · CHANGELOG
 
-版本号规则：`versionName` 随功能迭代递增，`versionCode` 从 3000 起逐版 +1（当前 `5.6.27 / 3056`）。
+版本号规则：`versionName` 随功能迭代递增，`versionCode` 从 3000 起逐版 +1（当前 `5.6.29 / 3058`）。
 
 > 说明：v1–v5.2 是项目的早期探索阶段（RSS 解析、首页列表、文章页、AI 重排版规则引擎、
 > 字号拆分、内置思源字体、图注居中、深色模式等），本文件自 v5.3 起逐版记录。
 > 更详细的逐版本验收记录见 [`eval/report.md`](eval/report.md)。
+
+## v5.6.29 / 3058（2026-12-20）
+
+- 设置页与订阅管理页顶栏阴影改为叠加层，消除阴影下方纯色覆盖带：
+  - 根因：`titlebar.xml` 中 15dp 的 `title_bar_shadow` 占位留在 `titleRoot` 内，下方滚动容器通过 `BELOW titleRoot` 从占位底部开始，阴影区域底层实际是根布局纯色背景，滚动内容在阴影底部被硬裁断。
+  - `RssSettingsActivity` / `RssManageActivity`：移除 `titleRoot` 内的 `title_bar_shadow` 占位并 `setClipChildren(false)`；新增 `topShadow`（`RssTheme.drawable(title_bar_shadow)`，随主题解析）与 `topDivider`（`divider_bg`，高 `bar_divider_height`）作为叠加层置于滚动内容之上（`BELOW titleRoot`，不可点击 / 聚焦）。
+  - `RssScrollView` / 订阅管理 `ListView` 保持 `clipToPadding=false`，顶部 padding 设为 `title_bar_shadow_height`（系统栏 insets 回调同步），首行位置不变，滚动时卡片 / 订阅行从半透明阴影下穿过。
+- 版本号：`versionCode 3058 / versionName 5.6.29`（`apktool.yml`、`AndroidManifest.xml`、关于卡片、`RssUpdate.CURRENT_VERSION`、`eval/Compare.java` 同步）。
+- 回归：Unit50 **pass=822 fail=0**（新增 `testV5628` 阴影叠加层 / 顶部 padding 断言、`testV5629` 版本四处与更新提示边界）；Compare `v50/*.jsonl` 字节一致、报告前 74 行仅版本号差异；模拟器实测设置页与订阅管理页滚动内容从阴影下穿过、深浅色与主题切换正常；关于卡片显示「版本 5.6.29」，`FATAL EXCEPTION / too large = 0`。
 
 ## v5.6.27 / 3056（2026-12-20）
 

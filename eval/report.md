@@ -1,19 +1,19 @@
-# v4.7 → v5.6.27 重排版验收报告（规则引擎，统一排版风格）
+# v4.7 → v5.6.29 重排版验收报告（规则引擎，统一排版风格）
 
-同一份冻结 RSS 原文（eval/corpus）分别跑 v4.7 基线代码与 v5.6.27 当前代码（仅规则方案）。
+同一份冻结 RSS 原文（eval/corpus）分别跑 v4.7 基线代码与 v5.6.29 当前代码（仅规则方案）。
 
 ## 一、汇总对比
 
 | 源 | 版本 | 空正文/危险残留 | 文本保留(默认/规则) | 图片 原文→默认/规则 | 噪音 原文→清理后 | 方案类型 |
 |---|---|---|---|---|---|---|
 | gcores | v4.7 | — | 96% / 96% | 132 → 132/107 | 1 → 0 | 规则
-| gcores | **v5.6.27** | 0 / 0 | 96% / 96% | 132 → 132/132 | 1 → 0 | 规则 + article
+| gcores | **v5.6.29** | 0 / 0 | 96% / 96% | 132 → 132/132 | 1 → 0 | 规则 + article
 | sspai | v4.7 | — | 90% / 90% | 0 → 0/0 | 11 → 1 | 规则
-| sspai | **v5.6.27** | 0 / 0 | 77% / 77% | 0 → 0/0 | 11 → 0 | 规则 + news
+| sspai | **v5.6.29** | 0 / 0 | 77% / 77% | 0 → 0/0 | 11 → 0 | 规则 + news
 | engadget | v4.7 | — | 100% / 100% | 20 → 19/0 | 0 → 0 | 规则
-| engadget | **v5.6.27** | 0 / 0 | 100% / 100% | 20 → 19/19 | 0 → 0 | 规则 + news
+| engadget | **v5.6.29** | 0 / 0 | 100% / 100% | 20 → 19/19 | 0 → 0 | 规则 + news
 | sspai_full | v4.7 | — | 94% | 13 → 13/13 | 4 → 0 | 规则
-| sspai_full | **v5.6.27** | 0 | 94% / 94% | 13 → 13/13 | 4 → 0 | 规则 + article
+| sspai_full | **v5.6.29** | 0 | 94% / 94% | 13 → 13/13 | 4 → 0 | 规则 + article
 
 
 > sspai 有 2 条为纯平台导语摘要（整条 description 即 Matrix 平台固定导语，RSS 未提供正文）；裁掉导语句并保留剩余摘要文本（不白屏、无导语噪音）。剔除这 2 条后文本保留率：默认 89% / 规则 89%。空正文=0。
@@ -32,7 +32,7 @@
 
 ## 四、验收对照
 
-| 指标 | 目标 | v5.6.27 实测 | 结论 |
+| 指标 | 目标 | v5.6.29 实测 | 结论 |
 |---|---|---|---|
 | gcores 图片保全 | 132/132 | 132 | ✅ |
 | sspai_full 图片保全 | 13/13 | 13 | ✅ |
@@ -64,14 +64,14 @@
 - 图注净增（清理后 − 原文）：0
 
 ### sspai_full（extractArticle 全文 + 单篇 apply）
-- 原文 plain=4569 → v5.6.27 默认 4298 / 规则 4298（v4.7 默认 4298 / 规则 4298）
+- 原文 plain=4569 → v5.6.29 默认 4298 / 规则 4298（v4.7 默认 4298 / 规则 4298）
 - 图片 13 → 默认 13 / 规则 13；图注 0 → 0
 - 开头残留分隔线：否；表格横滚容器：无；代码块横滚容器：无
 - 内容类型识别：article（普通文章）
 
 ## 六、原始数据
 
-- `v50/<feed>.jsonl`：v5.6.27 逐条结果（与 baseline 同结构，便于逐篇 diff）
+- `v50/<feed>.jsonl`：v5.6.29 逐条结果（与 baseline 同结构，便于逐篇 diff）
 
 
 ### 改了什么
@@ -1233,3 +1233,22 @@
     - **更新提示**：真实请求 GitHub latest（当时 v5.6.26）→ 缓存 `update_latest_tag=v5.6.26`，关于卡不显示提示；注入缓存 `v5.99.0`（新鲜时间）→ 关于卡在「版本 5.6.27」下方显示「发现新版本 v5.99.0 · 点击查看」，点击后 `START VIEW https://github.com/BBBBQAQ/smartisan-reader-rss/releases/tag/v5.99.0` 打开浏览器；浅色 / 深色均正常。发布 v5.6.27 后最新版本等于当前版本，`isNewer` 为 false，提示自动隐藏。
     - 日志 `adb logcat -d | grep -cE "FATAL EXCEPTION|too large"` = 0。
 - 构建产物：`build/rss_signed_v5627.apk` = `../锤子阅读-RSS版.apk`（19,902,145 字节，`versionCode 3056 / versionName 5.6.27`，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481…` 不变，sha1 `4422158c3d6e8ab536a4bc696df1f77fd25d08b3`）。
+
+---
+
+## 五十三、v5.6.29 设置页与订阅管理页顶栏阴影改为叠加层，消除下方纯色覆盖带（2026-12-20）
+
+- 背景：用户反馈设置页顶栏下方阴影的底层出现纯色覆盖，随后反馈订阅管理页也存在同样问题。修复先在本地以 5.6.28 存档（未上传），最终交付统一升为 **5.6.29 / 3058**。
+- 根因：两页均 inflate `titlebar.xml`，其中高 15dp 的 `title_bar_shadow` 占位留在 `titleRoot` 内部，而下方滚动容器通过 `BELOW titleRoot` 从该占位底部开始，导致阴影 15dp 区域的底层实际是根布局纯色背景，滚动内容在阴影底部被硬裁断。
+- 改动（仅 `RssSettingsActivity.java`、`RssManageActivity.java`）：
+  - **设置页**：从 `titleRoot` 移除 `title_bar_shadow` 占位并设 `setClipChildren(false)`；新增 `topShadow`（`RssTheme.drawable(title_bar_shadow)`，随主题解析）与 `topDivider`（`divider_bg`，高 `bar_divider_height`）作为叠加层，`BELOW titleRoot` 放在滚动内容之上；`RssScrollView` 保持 `clipToPadding=false`，`paddingTop` 设为 `title_bar_shadow_height`（insets 回调同步），初始位置与修复前一致，滚动时卡片 / 分段控件从半透明阴影下穿过。
+  - **订阅管理页**：采用相同处理——移除 `titleRoot` 内 `title_bar_shadow` 占位并 `setClipChildren(false)`；`ListView` 保持 `clipToPadding=false`，`paddingTop` 设为 `title_bar_shadow_height`（insets 回调同步保持）；在列表内容之后添加 `topShadow` / `topDivider` 叠加层（`BELOW titleRoot`，置于列表之上、不可点击/聚焦），滚动时订阅行从阴影下穿过。
+- 版本号：从已发布的 v5.6.27 / 3056 升至 **v5.6.29 / 3058**（3057 / 5.6.28 为未上传的本地中间包）；`apktool.yml`、`AndroidManifest.xml`、`RssSettingsActivity`（版本 5.6.29）、`RssUpdate.CURRENT_VERSION`、`eval/Compare.java` 全部同步。
+- 验证：
+  - Unit50：新增 `testV5628()`（设置页与订阅管理页的占位移除、阴影与发丝线叠加层、顶部 padding 与 insets 同步）与 `testV5629()`（四处版本 3058 / 5.6.29、`CURRENT_VERSION`、`isNewer` 边界：最新为 v5.6.29 时提示隐藏、v5.6.30 才提示），**RESULT pass=822 fail=0**。
+  - Compare：`v50/*.jsonl` 3 个文件与上版字节一致；报告前 74 行规范化版本号后 diff=0；`eval/report.md` 头部替换为 v5.6.29 输出并追加本节（共 1254 行）。
+  - 模拟器实测（emulator-5554，1080×2160，Android 11；截图 `work/shots/v5628/` 与 `work/shots/v5629/`）：
+    - 设置页：静止顶部逐像素一致；滚动时卡片 / 分段控件从阴影下穿过且可见；深浅主题阴影正确切换，切换前后滚动位置一致。
+    - 订阅管理页：标题栏 bounds 收缩为 `[66,198]`，ListView 从 y=198 起、顶部 padding 41px，首行仍位于 y=239 与修复前一致；注入 15 条测试订阅并展开分组后滚动，行文字从半透明阴影下穿过（深色 / 浅色均为渐变阴影，无纯色带）；触摸阴影区域仍可拖动列表；测试后已恢复原 1 条订阅数据。
+    - 关于卡片显示「版本 5.6.29」；`logcat FATAL EXCEPTION / too large` = 0。
+- 构建产物：`build/rss_signed_v5629.apk` = `../锤子阅读-RSS版.apk`（19,902,145 字节，`versionCode 3058 / versionName 5.6.29`，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481…` 不变，sha1 `d824316f2e1ec385238ffaf5c7de7c781ffe4e20`）。已同步 GitHub 并发布 Release v5.6.29。

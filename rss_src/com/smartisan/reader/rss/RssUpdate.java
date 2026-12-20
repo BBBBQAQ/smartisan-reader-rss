@@ -19,7 +19,7 @@ import java.util.List;
 public final class RssUpdate {
 
     /** Version of this build; kept in sync with aboutVersion / apktool.yml / AndroidManifest. */
-    public static final String CURRENT_VERSION = "5.6.27";
+    public static final String CURRENT_VERSION = "5.6.29";
     public static final String REPO = "BBBBQAQ/smartisan-reader-rss";
     public static final String LATEST_API_URL =
             "https://api.github.com/repos/" + REPO + "/releases/latest";
@@ -33,7 +33,7 @@ public final class RssUpdate {
     public interface Callback {
         /**
          * @param hasUpdate true when the latest release is newer than {@link #CURRENT_VERSION}
-         * @param tag       latest release tag (e.g. "v5.6.28") when {@code hasUpdate}
+         * @param tag       latest release tag (e.g. "v5.6.29") when {@code hasUpdate}
          * @param url       release page to open when {@code hasUpdate}
          */
         void onUpdate(boolean hasUpdate, String tag, String url);
@@ -46,7 +46,7 @@ public final class RssUpdate {
     private RssUpdate() {
     }
 
-    /** True when {@code latestTag} (e.g. "v5.6.28") is strictly newer than the build version. */
+    /** True when {@code latestTag} (e.g. "v5.6.29") is strictly newer than the build version. */
     public static boolean isNewer(String latestTag) {
         return compareVersions(latestTag, CURRENT_VERSION) > 0;
     }
@@ -174,7 +174,7 @@ public final class RssUpdate {
         return 0;
     }
 
-    /** Parses leading dotted numeric components ("v5.6.28", "5.6.28-beta" → [5,6,28]). */
+    /** Parses leading dotted numeric components ("v5.6.29", "5.6.28-beta" → [5,6,28]). */
     static int[] parse(String v) {
         if (v == null) return new int[0];
         String s = v.trim();

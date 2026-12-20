@@ -225,6 +225,15 @@ public class RssSettingsActivity extends BaseActivity {
         // status bar and the title bar once the header is edge-to-edge; hide it.
         View aboveLine = titleRoot.findViewById(R.id.line_above_titlebar);
         if (aboveLine != null) aboveLine.setVisibility(View.GONE);
+        // v5.6.29: the layout's shadow placeholder must not reserve an opaque strip beneath the
+        // title bar. Remove it from titleRoot so the page starts right under the bar, then
+        // re-add the same shadow (and hairline) as overlays above the scrolling content: cards
+        // scroll under the translucent shadow instead of being clipped by a solid band.
+        ((ViewGroup) titleRoot).setClipChildren(false);
+        View shadowSlot = titleRoot.findViewById(R.id.title_bar_shadow);
+        if (shadowSlot != null && shadowSlot.getParent() instanceof ViewGroup) {
+            ((ViewGroup) shadowSlot.getParent()).removeView(shadowSlot);
+        }
         TitleBar tb = (TitleBar) titleRoot.findViewById(R.id.title_bar);
         tb.setCenterText("设置");
         tb.setCenterTextColor(RssColors.titleBarText(this));
@@ -247,11 +256,39 @@ public class RssSettingsActivity extends BaseActivity {
         // bottom inset is consumed as padding so the last card still clears the gesture bar.
         scroll.setClipToPadding(false);
         scroll.setBackgroundColor(RssColors.settingsBg(this));
+        // v5.6.29: the shadow overlay now sits above the page, so reserve its height as top
+        // padding (content still draws into it while scrolling thanks to clipToPadding=false).
+        final int shadowH = getResources().getDimensionPixelSize(R.dimen.title_bar_shadow_height);
+        scroll.setPadding(0, shadowH, 0, 0);
         scrollRef = scroll;
         RelativeLayout.LayoutParams lpScroll = new RelativeLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         lpScroll.addRule(RelativeLayout.BELOW, titleRoot.getId());
         root.addView(scroll, lpScroll);
+
+        // v5.6.29: shadow + hairline drawn on top of the scrolling page (same drawable and
+        // position as the removed placeholder).
+        View topShadow = new View(this);
+        Drawable shadowDrawable = RssTheme.drawable(this, R.drawable.title_bar_shadow);
+        if (shadowDrawable != null) topShadow.setBackgroundDrawable(shadowDrawable);
+        else topShadow.setBackgroundResource(R.drawable.title_bar_shadow);
+        topShadow.setClickable(false);
+        topShadow.setFocusable(false);
+        RelativeLayout.LayoutParams lpTopShadow = new RelativeLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, shadowH);
+        lpTopShadow.addRule(RelativeLayout.BELOW, titleRoot.getId());
+        root.addView(topShadow, lpTopShadow);
+        View topDivider = new View(this);
+        Drawable dividerDrawable = RssTheme.drawable(this, R.drawable.divider_bg);
+        if (dividerDrawable != null) topDivider.setBackgroundDrawable(dividerDrawable);
+        else topDivider.setBackgroundResource(R.drawable.divider_bg);
+        topDivider.setClickable(false);
+        topDivider.setFocusable(false);
+        RelativeLayout.LayoutParams lpTopDivider = new RelativeLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                getResources().getDimensionPixelSize(R.dimen.bar_divider_height));
+        lpTopDivider.addRule(RelativeLayout.BELOW, titleRoot.getId());
+        root.addView(topDivider, lpTopDivider);
 
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
@@ -1001,7 +1038,7 @@ public class RssSettingsActivity extends BaseActivity {
         aboutBox.addView(aboutName, lpName);
 
         TextView aboutVersion = new TextView(this);
-        aboutVersion.setText("版本 5.6.27");
+        aboutVersion.setText("版本 5.6.29");
         aboutVersion.setTextSize(12.5f);
         aboutVersion.setTextColor(RssColors.meta(this));
         aboutVersion.setGravity(Gravity.CENTER);
@@ -1099,8 +1136,9 @@ public class RssSettingsActivity extends BaseActivity {
                     titleRoot.setLayoutParams(tlp);
                 }
                 if (scroll.getPaddingLeft() != left || scroll.getPaddingRight() != right
+                        || scroll.getPaddingTop() != shadowH
                         || scroll.getPaddingBottom() != bottom) {
-                    scroll.setPadding(left, 0, right, bottom);
+                    scroll.setPadding(left, shadowH, right, bottom);
                 }
             }
         });
