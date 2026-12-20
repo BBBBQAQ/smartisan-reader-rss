@@ -1,19 +1,19 @@
-# v4.7 → v5.6.37 重排版验收报告（规则引擎，统一排版风格）
+# v4.7 → v5.6.40 重排版验收报告（规则引擎，统一排版风格）
 
-同一份冻结 RSS 原文（eval/corpus）分别跑 v4.7 基线代码与 v5.6.37 当前代码（仅规则方案）。
+同一份冻结 RSS 原文（eval/corpus）分别跑 v4.7 基线代码与 v5.6.40 当前代码（仅规则方案）。
 
 ## 一、汇总对比
 
 | 源 | 版本 | 空正文/危险残留 | 文本保留(默认/规则) | 图片 原文→默认/规则 | 噪音 原文→清理后 | 方案类型 |
 |---|---|---|---|---|---|---|
 | gcores | v4.7 | — | 96% / 96% | 132 → 132/107 | 1 → 0 | 规则
-| gcores | **v5.6.37** | 0 / 0 | 96% / 96% | 132 → 132/132 | 1 → 0 | 规则 + article
+| gcores | **v5.6.40** | 0 / 0 | 96% / 96% | 132 → 132/132 | 1 → 0 | 规则 + article
 | sspai | v4.7 | — | 90% / 90% | 0 → 0/0 | 11 → 1 | 规则
-| sspai | **v5.6.37** | 0 / 0 | 77% / 77% | 0 → 0/0 | 11 → 0 | 规则 + news
+| sspai | **v5.6.40** | 0 / 0 | 77% / 77% | 0 → 0/0 | 11 → 0 | 规则 + news
 | engadget | v4.7 | — | 100% / 100% | 20 → 19/0 | 0 → 0 | 规则
-| engadget | **v5.6.37** | 0 / 0 | 100% / 100% | 20 → 19/19 | 0 → 0 | 规则 + news
+| engadget | **v5.6.40** | 0 / 0 | 100% / 100% | 20 → 19/19 | 0 → 0 | 规则 + news
 | sspai_full | v4.7 | — | 94% | 13 → 13/13 | 4 → 0 | 规则
-| sspai_full | **v5.6.37** | 0 | 94% / 94% | 13 → 13/13 | 4 → 0 | 规则 + article
+| sspai_full | **v5.6.40** | 0 | 94% / 94% | 13 → 13/13 | 4 → 0 | 规则 + article
 
 
 > sspai 有 2 条为纯平台导语摘要（整条 description 即 Matrix 平台固定导语，RSS 未提供正文）；裁掉导语句并保留剩余摘要文本（不白屏、无导语噪音）。剔除这 2 条后文本保留率：默认 89% / 规则 89%。空正文=0。
@@ -32,7 +32,7 @@
 
 ## 四、验收对照
 
-| 指标 | 目标 | v5.6.37 实测 | 结论 |
+| 指标 | 目标 | v5.6.40 实测 | 结论 |
 |---|---|---|---|
 | gcores 图片保全 | 132/132 | 132 | ✅ |
 | sspai_full 图片保全 | 13/13 | 13 | ✅ |
@@ -64,14 +64,14 @@
 - 图注净增（清理后 − 原文）：0
 
 ### sspai_full（extractArticle 全文 + 单篇 apply）
-- 原文 plain=4569 → v5.6.37 默认 4298 / 规则 4298（v4.7 默认 4298 / 规则 4298）
+- 原文 plain=4569 → v5.6.40 默认 4298 / 规则 4298（v4.7 默认 4298 / 规则 4298）
 - 图片 13 → 默认 13 / 规则 13；图注 0 → 0
 - 开头残留分隔线：否；表格横滚容器：无；代码块横滚容器：无
 - 内容类型识别：article（普通文章）
 
 ## 六、原始数据
 
-- `v50/<feed>.jsonl`：v5.6.37 逐条结果（与 baseline 同结构，便于逐篇 diff）
+- `v50/<feed>.jsonl`：v5.6.40 逐条结果（与 baseline 同结构，便于逐篇 diff）
 
 
 ### 改了什么
@@ -1432,3 +1432,72 @@
     - 修复后 NEXT（`05_next_drag_1x10.png`、`06_next_exit_edge_1x10.png`、`07_next_landed_1x10.png`）：胶囊随接缝上滑，`next_settle_4` 在顶边被裁切、`next_settle_5` 起额外胶囊像素为 0（完全滚出），落地后新页顶部无胶囊残留。
     - 1x 实时：`09_realtime_prev_drag`（居中无偏移）→ `10_realtime_prev_landed` 落在上一篇文末；`11_realtime_next_drag` → `12_realtime_next_landed` 落在下一篇开头；`logcat FATAL EXCEPTION / too large` = 0。
 - 构建产物：`build/rss_signed_v5637.apk` = `../锤子阅读-RSS版.apk`（19,914,433 字节，`versionCode 3066 / versionName 5.6.37`，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变，sha1 `d9527f9e00580220deedaf7f20ffabbcbc9156cc`）。按要求未提交、未推送 GitHub（`smartisan-reader-rss` 仓库与 Release 仍停在 v5.6.29）。
+
+---
+
+## 六十二、v5.6.38 胶囊加上与设置卡片一致的柔和晕影（本地构建，未上传）（2026-12-20）
+
+- 需求：阅读页上下篇切换胶囊（进入上一篇 / 进入下一篇 / 已经是第一篇 / 已经是最后一篇）加上类似设置界面卡片的晕影效果。
+- 改动（`RssArticleActivity.java`）：
+  - 新增内部类 `CapsuleHint extends TextView`，直接复用设置页 `CardBox` 的晕影配方：`HALO_BLUR = 12dp`、`HALO_DY = 2dp（向下偏移）`、浅色 `0x0f000000`（6% 黑）/ 夜间 `0x40000000`（25% 黑）、胶囊圆角 16dp；在软件 Canvas 上半分辨率（0.5×）用 `setShadowLayer` 一次绘制模糊轮廓并缓存为 ARGB 位图，再以 `FILTER_BITMAP_FLAG` 画到硬件 Canvas 的胶囊下方（API < 21 退化为无模糊实底）；尺寸变化重绘、`onDetachedFromWindow` 回收。
+  - 视图四周预留 `HALO_PAD = 12dp`：`hintBg()` 经 `InsetDrawable` 四周内缩 12dp，胶囊本身的宽高、圆角、0.5dp 描边与底色 `panelBg` 保持不变；`setPadding` 放在 `setBackgroundDrawable` 之后（View 会吸收背景 Drawable 的 padding，顺序颠倒会把 padding 覆盖回 12dp、胶囊被压小）。
+  - 槽位与几何：`lp.topMargin = dp(30 - HALO_PAD)`（18dp）、底部提示 `dp(26) - halo`（14dp + bottomInset）；`applyPagerOffset` 用 `- (dp(30) - dp(CapsuleHint.HALO_PAD))` 抵消边距，视图中心即胶囊中心，胶囊实际位置与 v5.6.37 完全一致；fallback 高度改为 `dp(30) + dp(HALO_PAD) * 2`；提交出画行程按含晕影的整高 `h` 计算（`h / 2 + 2dp`），晕影随胶囊一起滚出舞台，落地无残影。
+  - 版本号五处同步为 **3067 / 5.6.38**（`apktool.yml`、`AndroidManifest.xml`、`RssSettingsActivity`、`RssUpdate.CURRENT_VERSION`、`eval/Compare.java`）。
+- 验证：
+  - Unit50：更新旧胶囊断言（`buildNavHint` 的 `InsetDrawable` / 18dp 边距、`applyPagerOffset` 的新公式与 fallback）；新增 `testV5638()`（配方常量与夜间色、半分辨率/缓存/回收/绘制顺序、背景内缩与 padding 顺序、几何：视图中心=胶囊中心且与旧公式一致、`exitP=1` 晕影整盒出画、edge 槽位不变、版本五处与更新边界）；自比较正例升级到 `v5.6.39`。**RESULT pass=944 fail=0**。
+  - Compare：`v50/*.jsonl` 3 个文件与上版逐字节一致；报告前 74 行替换为 v5.6.38 输出，`eval/report.md` 共 1454 行。
+  - 模拟器实测（emulator-5554，1080×2160，Android 11；截图 `work/shots/v5638/`）：
+    - 晕影强度对照设置页卡片（`01_settings.png`）：卡片底边 242→234（约 8 级灰度、约 30px 渐隐）；胶囊（`06_drag_next_halo2.png`）白底 255→边缘 247–248（约 7–8 级、约 30px 渐隐），同一配方、同一观感。
+    - 胶囊尺寸与位置不变：v5.6.37 抓帧 `04_drag_next.png` 胶囊范围 x 423–656、y 1477–1556；v5.6.38 `06_drag_next_halo2.png` 为 x 423–656、y 1475–1556（1–2px 拖拽抓帧差）。
+    - 各状态均带晕影：NEXT 拖拽（`06_drag_next_halo2.png`）、PREV 拖拽（`10_drag_prev_mid.png`）、首篇顶部提示（`08_drag_prev_halo.png`「已经是第一篇」）、PREV 实际提交落地上一篇文末（`14_prev_committed.png`，落地后无任何胶囊/晕影残留）。
+    - 修正记录：初版把晕影画到视图边界之外，被硬件裁剪（胶囊周边 255 无变化）→ 改为视图内预留 12dp；二版先 `setPadding` 后设背景，padding 被背景吸收为 12dp，胶囊缩到 168×45px → 调整顺序后恢复 236×82px。`logcat FATAL EXCEPTION / too large` = 0，动画缩放已恢复为 1。
+- 构建产物：`build/rss_signed_v5638.apk` = `../锤子阅读-RSS版.apk`（19,914,433 字节，`versionCode 3067 / versionName 5.6.38`，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变，sha1 `414d083c7cf900112cd47d50ffb5da4d39945e81`）。按要求未提交、未推送 GitHub（`smartisan-reader-rss` 仓库与 Release 仍停在 v5.6.37）。
+
+---
+
+## 六十三、v5.6.39 订阅/菜单弹窗改为自绘柔和晕影（替换平台 elevation 阴影）（本地构建，未上传）（2026-12-20）
+
+- 需求：订阅管理里文件夹菜单弹窗（`RssDialog.showMenu`）四周阴影过渡不够自然。
+- 排查（用户截图 1272×2772 像素分析）：卡片范围 x 85–1186、y 871–2041，背景 dim 后 141；阴影紧邻边缘最暗 125–126（暗约 15 级），但分布偏斜（右/下重、左上很淡）；平台 `elevation 10dp` 阴影依附于卡片 RenderNode，`wrapInMargin` 垂直只留 16dp padding，WRAP_CONTENT 弹窗窗口把底部扩散截断成一条水平硬边（裁剪放大的右下角可见），因此过渡生硬。
+- 改动（`RssDialog.java`）：
+  - 去掉 `card.setElevation(dp(ctx, 10))`；`wrapInMargin` 改为返回自定义 `HaloFrame extends FrameLayout`：`onDraw` 先画柔和光晕，再由 `dispatchDraw` 画卡片本体。
+  - 复用 `RssSettingsActivity.CardBox` 的瀑布法：软件 Canvas 以 0.5× 半分辨率 `setShadowLayer` 一次绘制圆角矩形模糊轮廓并缓存 ARGB 位图（尺寸变化重建、`onDetachedFromWindow` 回收），硬件 Canvas 用 `FILTER_BITMAP_FLAG` 绘制回全尺寸；圆角 14dp 与 `cardBg()` 一致，绘制矩形为内边距界（即卡片外轮廓）。
+  - 配方：`HALO_BLUR = 16dp`、`HALO_DY = 3dp`（向下偏置），浅色 `0x30000000`（19% 黑）、夜间 `0x66000000`（40% 黑），比设置页卡片略强以适配 45% dim 灰底；实测暗 8–9 级，与设置页卡片（242→234，8 级）同观感。
+  - 外层 padding：水平保持 24dp（卡片视觉槽位不变），垂直 16dp → 22dp（容纳 16dp blur + 3dp drop = 19dp，顶部 13dp），四周完整渐隐不再裁剪。
+  - 版本五处同步为 **3068 / 5.6.39**（`apktool.yml`、`AndroidManifest.xml`、`RssSettingsActivity`、`RssUpdate.CURRENT_VERSION`、`eval/Compare.java`）。
+- 验证：
+  - Unit50：新增 `testV5639()`（无 `setElevation(`、HaloFrame 配方常量/半分辨率/缓存/回收/绘制顺序、`wrapInMargin` 的 24dp 槽位与 22dp 垂直留白、几何不裁剪、版本五处与更新边界）；旧断言随版本升级，自比较正例升到 v5.6.40。**RESULT pass=959 fail=0**。
+  - Compare：`v50/*.jsonl` 3 文件与上版逐字节一致；`eval/report.md` 前 74 行替换为 v5.6.39 输出，本文件共 1476 行（新增第六十三节）。
+  - 模拟器实测（emulator-5554，1080×2160，Android 11；截图 `work/shots/v5639/`）：
+    - 文件夹菜单（`02_menu_halo_strong.png`）：卡片 x 67–1012、y 590–1500；背景 139–140，紧邻边缘 130–132（暗 8–9 级），约 40–50px 渐隐回背景；四向对称（左：距边 60→24px 灰度 130→139；右：1020→1068 处 130→140；上：584→548 处 132→139；下：1507→1561 处 126→140），圆角处平滑，无硬切边。
+    - 调色对照：首版 `0x1a`（10%）仅暗 6–7 级偏淡 → 提到 `0x30`（19%）后暗 8–9 级，与设置页卡片一致。
+    - 其它弹窗：删除确认小卡片（`03_input_dialog.png`）、重命名输入弹窗（`05_input_dialog.png`，键盘弹出时）晕影完整无裁剪；`logcat FATAL EXCEPTION / too large` = 0。
+    - 夜间：模拟器 `cmd uimode night yes` 后管理页未切深色（应用主题未跟随系统），夜间色 0x66 仅代码路径核对、未实机验证。
+- 构建产物：`build/rss_signed_v5639.apk` = `../锤子阅读-RSS版.apk`（19,918,529 字节，`versionCode 3068 / versionName 5.6.39`，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变，sha1 `5a9fb01bb0cb63e172e4531fa8bdd167dc5d0f59`）。按要求未提交、未推送 GitHub（`smartisan-reader-rss` 仓库与 Release 仍停在 v5.6.37）。
+
+---
+
+## 六十四、v5.6.40 统一收紧全部弹窗：内容边距对齐 16dp、面积更紧凑（本地构建，未上传）（2026-12-20）
+
+- 需求：统一优化所有弹窗，重点对齐内容边距，并缩小弹窗面积（原偏大，需紧凑）。
+- 统一规格（`RssDialog.java` 共享度量）：
+  - 卡片内边距：`16dp 水平 / 12dp 垂直`（原四边 16dp）；所有子控件不再额外叠加 8dp 水平 padding/margin，标题、正文、输入框、分隔线、表单标签、复选框行、按钮行统一落在 **16dp 内容槽位**。
+  - 标题：非居中 `(0,2,0,8)` 17sp 加粗（原 `(8,4,8,6)`）；居中 `(4,2,4,10)`（原 `(4,0,4,12)`）。
+  - 正文：`(0,0,0,12)`（原 `(8,2,8,18)`），15sp 行距 3dp。
+  - 输入框：`(12,9,12,9)`（原 11/11），高约 39dp；多行 `minLines 4 / maxLines 8` 不变；输入壳 `(0,2,0,8)`（原 `(8,4,8,12)`）。
+  - 表单（订阅编辑 / 添加订阅）：外壳 `(0,2,0,8)`；标签 12.5sp 左对齐无 2dp 缩进，字段间距 10→8dp，标签→输入框 5→4dp；复选框行 `(10,6,10,6)` 且去掉左右 8dp margin。
+  - 按钮：`(12,7,12,7)`、`minHeight 32dp`（原 `(14,9,14,9)` / 36dp）；按钮行 `(0,6,0,2)`、右缘齐 16dp（原 `(6,2,6,4)` 右缘 22dp）。
+  - 菜单（`showMenu` / `showMenuChecked`）：选项 `(16,12,16,12)`（原 15dp 垂直，每项高约 51→45dp）；分隔线 `divider(0,0)` 去掉 `(16,16)` 内缩，与标题/内容同 16dp 槽位；删除底部 6dp 占位（原卡片底多出 22dp，现对称 12dp）。
+  - `RssDialogs.showAddFeedDialog`：body `(0,2,0,8)`（原 `(8,4,8,12)`）；urlTip / searchStatus 去 2dp 水平缩进；搜索结果分隔线 `divider(0,0)`（原 10/10）。
+  - 晕影、圆角 14dp、描边、弹窗 24dp 侧边距（`wrapInMargin`）与 `HaloFrame` 机制（v5.6.39）未改。
+  - 版本五处同步为 **3069 / 5.6.40**（`apktool.yml`、`AndroidManifest.xml`、`RssSettingsActivity`、`RssUpdate.CURRENT_VERSION`、`eval/Compare.java`）。
+- 验证：
+  - Unit50：新增 `testV5640()`（卡片 16/12、标题/正文/输入/表单/按钮/菜单各新 padding、旧值不存在、`RssDialogs` 对齐、几何：菜单高减 44dp、确认框高减 14dp、16dp 单槽位；版本五处与更新边界）；旧断言随版本升级，自比较正例升 v5.6.41。**RESULT pass=978 fail=0**。
+  - Compare：`v50/*.jsonl` 3 文件与上版逐字节一致；`eval/report.md` 前 74 行替换为 v5.6.40 输出，本文件共 1503 行（新增第六十四节）。
+  - 模拟器实测（emulator-5554，1080×2160，Android 11；截图 `work/shots/v5640/`）：
+    - 文件夹菜单（`01_folder_menu.png`）：卡片 946×**791px**（v5.6.39 同菜单 946×909px，高 −118px / −13%）；分隔线距卡边 43px（≈16dp）5 条全部对齐（旧版标题下 43px、项间 87px≈32dp）；项文字间距 126px（45.8dp）vs 旧 142px（51.6dp）；标题上距卡顶 47px、末项下距卡底 ≈26dp（对称：12dp 卡底 + 12dp 项内边距）。
+    - 删除确认（`02_confirm_delete.png`）：946×**429px**（v5.6.39 `03_input_dialog.png` 480px，−51px / −10.6%），标题/正文/按钮左缘与 16dp 槽位对齐。
+    - 重命名输入（`03_rename_input.png`）：946×**406px**（v5.6.39 `05_input_dialog.png` 460px，−54px / −11.7%），键盘弹出时卡片完整无裁剪。
+    - 添加订阅（`04_add_feed.png`）：946×492px，标题/输入框/提示/按钮统一左 16dp 槽位，三按钮右缘齐 16dp。
+    - 订阅操作菜单（`06_feed_menu.png`）、编辑订阅表单（`07_subscribe_edit.png`，3 字段 946×836px）均对齐统一；`logcat FATAL EXCEPTION / too large` = 0。
+- 构建产物：`build/rss_signed_v5640.apk` = `../锤子阅读-RSS版.apk`（19,914,433 字节，`versionCode 3069 / versionName 5.6.40`，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变，sha1 `9c439f60d85e1e067142b6b6a2cc6f81d62c81f4`）。按要求未提交、未推送 GitHub（`smartisan-reader-rss` 仓库与 Release 仍停在 v5.6.37）。

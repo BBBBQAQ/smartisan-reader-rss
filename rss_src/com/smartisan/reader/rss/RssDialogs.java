@@ -60,8 +60,8 @@ public class RssDialogs {
 
         final LinearLayout body = new LinearLayout(activity);
         body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(RssDialog.dp(activity, 8), RssDialog.dp(activity, 4),
-                RssDialog.dp(activity, 8), RssDialog.dp(activity, 12));
+        // v5.6.40: align with the shared 16dp card gutter (no extra 8dp inset).
+        body.setPadding(0, RssDialog.dp(activity, 2), 0, RssDialog.dp(activity, 8));
 
         final LinearLayout modeRow = new LinearLayout(activity);
         modeRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -84,16 +84,14 @@ public class RssDialogs {
         urlTip.setText("粘贴网站地址会自动发现订阅源");
         urlTip.setTextSize(12.5f);
         urlTip.setTextColor(RssColors.meta(activity));
-        urlTip.setPadding(RssDialog.dp(activity, 2), RssDialog.dp(activity, 7),
-                RssDialog.dp(activity, 2), 0);
+        urlTip.setPadding(0, RssDialog.dp(activity, 6), 0, 0);
         body.addView(urlTip, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         final TextView searchStatus = new TextView(activity);
         searchStatus.setTextSize(13f);
         searchStatus.setTextColor(RssColors.meta(activity));
-        searchStatus.setPadding(RssDialog.dp(activity, 2), RssDialog.dp(activity, 10),
-                RssDialog.dp(activity, 2), RssDialog.dp(activity, 2));
+        searchStatus.setPadding(0, RssDialog.dp(activity, 8), 0, 0);
         searchStatus.setVisibility(View.GONE);
         body.addView(searchStatus, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -231,7 +229,7 @@ public class RssDialogs {
                     });
                     resultBox.addView(row, new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-                    if (i < results.size() - 1) resultBox.addView(RssDialog.divider(activity, 10, 10));
+                    if (i < results.size() - 1) resultBox.addView(RssDialog.divider(activity, 0, 0));
                 }
                 // v5.5.1: size the scroll area to the actual rows (up to 220dp) so 1–3 results
                 // do not leave a tall blank block under the last row.

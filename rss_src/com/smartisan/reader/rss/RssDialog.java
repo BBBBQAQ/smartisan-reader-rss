@@ -4,6 +4,10 @@ import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -17,6 +21,7 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -86,8 +91,8 @@ public final class RssDialog {
 
     /**
      * Card background: rounded rect (v5.6.19: shared 14dp card radius) + hairline border from
-     * the dialog surface / divider tokens. Shadow is drawn by the dialog's outer FrameLayout
-     * via a platform elevation on the card, see {@link #wrapInMargin}.
+     * the dialog surface / divider tokens. Hairline only: the soft halo is painted by the
+     * dialog's outer HaloFrame, see {@link #wrapInMargin}.
      */
     private static Drawable cardBg(Context ctx) {
         float d = ctx.getResources().getDisplayMetrics().density;
@@ -103,11 +108,11 @@ public final class RssDialog {
         LinearLayout card = new LinearLayout(ctx);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackgroundDrawable(cardBg(ctx));
-        if (Build.VERSION.SDK_INT >= 21) {
-            card.setElevation(dp(ctx, 10));
-        }
-        int pad = dp(ctx, 16);
-        card.setPadding(pad, pad, pad, pad);
+        // v5.6.40: compact shared dialog metrics — every dialog uses the same 16dp side
+        // gutter and 12dp top/bottom so titles, copy, inputs, dividers and actions line up.
+        int hpad = dp(ctx, 16);
+        int vpad = dp(ctx, 12);
+        card.setPadding(hpad, vpad, hpad, vpad);
         return card;
     }
 
@@ -121,9 +126,9 @@ public final class RssDialog {
             tv.setGravity(Gravity.CENTER);
             tv.setMaxLines(2);
             tv.setEllipsize(TextUtils.TruncateAt.END);
-            tv.setPadding(dp(ctx, 4), dp(ctx, 0), dp(ctx, 4), dp(ctx, 12));
+            tv.setPadding(dp(ctx, 4), dp(ctx, 2), dp(ctx, 4), dp(ctx, 10));
         } else {
-            tv.setPadding(dp(ctx, 8), dp(ctx, 4), dp(ctx, 8), dp(ctx, 6));
+            tv.setPadding(dp(ctx, 0), dp(ctx, 2), dp(ctx, 0), dp(ctx, 8));
         }
         return tv;
     }
@@ -134,7 +139,7 @@ public final class RssDialog {
         tv.setTextSize(15f);
         tv.setTextColor(RssColors.dialogMessage(ctx));
         tv.setLineSpacing(dp(ctx, 3), 1f);
-        tv.setPadding(dp(ctx, 8), dp(ctx, 2), dp(ctx, 8), dp(ctx, 18));
+        tv.setPadding(dp(ctx, 0), dp(ctx, 0), dp(ctx, 0), dp(ctx, 12));
         return tv;
     }
 
@@ -151,7 +156,7 @@ public final class RssDialog {
         bg.setColor(RssColors.dialogInputBg(ctx));
         bg.setCornerRadius(dp(ctx, 8));
         et.setBackgroundDrawable(bg);
-        et.setPadding(dp(ctx, 12), dp(ctx, 11), dp(ctx, 12), dp(ctx, 11));
+        et.setPadding(dp(ctx, 12), dp(ctx, 9), dp(ctx, 12), dp(ctx, 9));
         if (Build.VERSION.SDK_INT >= 21) {
             et.setShowSoftInputOnFocus(true);
         }
@@ -162,7 +167,7 @@ public final class RssDialog {
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(ctx, 6), dp(ctx, 2), dp(ctx, 6), dp(ctx, 4));
+        row.setPadding(dp(ctx, 0), dp(ctx, 6), dp(ctx, 0), dp(ctx, 2));
         return row;
     }
 
@@ -172,8 +177,8 @@ public final class RssDialog {
         b.setTextSize(15f);
         b.setGravity(Gravity.CENTER);
         b.setTextColor(color);
-        b.setPadding(dp(ctx, 14), dp(ctx, 9), dp(ctx, 14), dp(ctx, 9));
-        b.setMinHeight(dp(ctx, 36));
+        b.setPadding(dp(ctx, 12), dp(ctx, 7), dp(ctx, 12), dp(ctx, 7));
+        b.setMinHeight(dp(ctx, 32));
         b.setClickable(true);
         b.setFocusable(true);
         b.setBackgroundDrawable(pressBg(ctx, 8));
@@ -216,16 +221,92 @@ public final class RssDialog {
         return dialog;
     }
 
+    /**
+     * v5.6.39: wrapper that keeps the dialog's side gutter and paints the card's soft halo
+     * itself instead of relying on the platform elevation shadow. The platform shadow is
+     * tied to the card RenderNode and gets clipped into a hard straight edge by the
+     * WRAP_CONTENT dialog window, and its light falls almost only to the bottom/right, so the
+     * transition looked abrupt. Here the halo is rendered once into a half-resolution bitmap
+     * on a software canvas (where setShadowLayer works) and drawn under the card, matching
+     * the settings-page CardBox recipe — a soft, even spread on all four sides.
+     */
+    private static final class HaloFrame extends FrameLayout {
+        private static final int HALO_BLUR = 16;        // dp blur spread
+        private static final int HALO_DY = 3;           // dp downward bias
+        private static final int HALO_LIGHT = 0x30000000; // 19% black (light)
+        private static final int HALO_DARK = 0x66000000;  // 40% black (night)
+
+        private final Paint haloPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private final RectF rect = new RectF();
+        private final float radius;
+        private final int surfaceColor;
+        private final int shadowColor;
+        private final float blur;
+        private final float drop;
+        private Bitmap haloCache;
+        private int cacheW, cacheH;
+
+        HaloFrame(Context ctx) {
+            super(ctx);
+            radius = dp(ctx, 14);
+            surfaceColor = RssColors.dialogBg(ctx);
+            shadowColor = RssColors.isNight(ctx) ? HALO_DARK : HALO_LIGHT;
+            blur = dp(ctx, HALO_BLUR);
+            drop = dp(ctx, HALO_DY);
+            setWillNotDraw(false);
+        }
+
+        private Bitmap buildHalo(int w, int h, int pl, int pt, int pr, int pb) {
+            float s = 0.5f;
+            int bw = Math.max(1, (int) Math.ceil(w * s));
+            int bh = Math.max(1, (int) Math.ceil(h * s));
+            Bitmap bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(bmp);
+            c.scale(bw / (float) w, bh / (float) h);
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            p.setColor(surfaceColor);
+            if (Build.VERSION.SDK_INT >= 21) {
+                p.setShadowLayer(blur, 0f, drop, shadowColor);
+            }
+            rect.set(pl, pt, w - pr, h - pb);
+            c.drawRoundRect(rect, radius, radius, p);
+            return bmp;
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            super.onDetachedFromWindow();
+            if (haloCache != null) {
+                haloCache.recycle();
+                haloCache = null;
+            }
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            int w = getWidth(), h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            if (haloCache == null || cacheW != w || cacheH != h) {
+                if (haloCache != null) haloCache.recycle();
+                haloCache = buildHalo(w, h, getPaddingLeft(), getPaddingTop(),
+                        getPaddingRight(), getPaddingBottom());
+                cacheW = w;
+                cacheH = h;
+            }
+            c.drawBitmap(haloCache, null, new RectF(0, 0, w, h), haloPaint);
+        }
+    }
+
     static View wrapInMargin(Context ctx, View card, float marginDp) {
-        android.widget.FrameLayout outer = new android.widget.FrameLayout(ctx);
-        // Visible card edge keeps the 24dp horizontal margin; the padding also gives the elevation
-        // shadow room to spread without being clipped by the WRAP_CONTENT dialog window.
+        HaloFrame outer = new HaloFrame(ctx);
+        // Visible card edge keeps the 24dp side gutter; the vertical padding gives the halo
+        // (16dp blur + 3dp drop) room to fade out completely inside the dialog window.
         int hpad = dp(ctx, marginDp);
-        int vpad = dp(ctx, 16);
+        int vpad = dp(ctx, 22);
         outer.setPadding(hpad, vpad, hpad, vpad);
         outer.setClipToPadding(false);
         outer.setClipChildren(false);
-        outer.addView(card, new android.widget.FrameLayout.LayoutParams(
+        outer.addView(card, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return outer;
     }
@@ -304,7 +385,7 @@ public final class RssDialog {
         }
         LinearLayout inputWrap = new LinearLayout(activity);
         inputWrap.setOrientation(LinearLayout.VERTICAL);
-        inputWrap.setPadding(dp(activity, 8), dp(activity, 4), dp(activity, 8), dp(activity, 12));
+        inputWrap.setPadding(0, dp(activity, 2), 0, dp(activity, 8));
         inputWrap.addView(et, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         card.addView(inputWrap);
@@ -402,7 +483,7 @@ public final class RssDialog {
         final EditText[] edits = new EditText[n];
         LinearLayout wrap = new LinearLayout(activity);
         wrap.setOrientation(LinearLayout.VERTICAL);
-        wrap.setPadding(dp(activity, 8), dp(activity, 4), dp(activity, 8), dp(activity, 12));
+        wrap.setPadding(0, dp(activity, 2), 0, dp(activity, 8));
         for (int i = 0; i < n; i++) {
             TextView label = new TextView(activity);
             label.setText(labels[i]);
@@ -410,8 +491,7 @@ public final class RssDialog {
             label.setTextColor(RssColors.meta(activity));
             LinearLayout.LayoutParams lpLabel = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            if (i > 0) lpLabel.topMargin = dp(activity, 10);
-            lpLabel.leftMargin = dp(activity, 2);
+            if (i > 0) lpLabel.topMargin = dp(activity, 8);
             wrap.addView(label, lpLabel);
 
             String init = initial != null && i < initial.length ? initial[i] : null;
@@ -421,7 +501,7 @@ public final class RssDialog {
             edits[i] = et;
             LinearLayout.LayoutParams lpEdit = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lpEdit.topMargin = dp(activity, 5);
+            lpEdit.topMargin = dp(activity, 4);
             wrap.addView(et, lpEdit);
         }
         // v4.7: tap-to-pick rows (e.g. 分类) replace the free-text input with a read-only row
@@ -475,7 +555,7 @@ public final class RssDialog {
             final LinearLayout checkRow = new LinearLayout(activity);
             checkRow.setOrientation(LinearLayout.HORIZONTAL);
             checkRow.setGravity(Gravity.CENTER_VERTICAL);
-            checkRow.setPadding(dp(activity, 10), dp(activity, 6), dp(activity, 8), dp(activity, 12));
+            checkRow.setPadding(dp(activity, 10), dp(activity, 6), dp(activity, 10), dp(activity, 6));
             checkRow.setClickable(true);
             checkRow.setFocusable(true);
             checkRow.setBackgroundDrawable(pressBg(activity, 8));
@@ -523,8 +603,6 @@ public final class RssDialog {
             });
             LinearLayout.LayoutParams lpCheck = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lpCheck.leftMargin = dp(activity, 8);
-            lpCheck.rightMargin = dp(activity, 8);
             card.addView(checkRow, lpCheck);
         }
 
@@ -600,7 +678,7 @@ public final class RssDialog {
             item.setTextSize(16f);
             item.setGravity(Gravity.CENTER);
             item.setTextColor(i == checkedIndex ? RssColors.dialogAction(activity) : RssColors.dialogTitle(activity));
-            item.setPadding(dp(activity, 16), dp(activity, 15), dp(activity, 16), dp(activity, 15));
+            item.setPadding(dp(activity, 16), dp(activity, 12), dp(activity, 16), dp(activity, 12));
             item.setClickable(true);
             item.setFocusable(true);
             item.setBackgroundDrawable(pressBg(activity, 0));
@@ -613,11 +691,8 @@ public final class RssDialog {
             });
             card.addView(item, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            if (i < items.length - 1) card.addView(divider(activity, 16, 16));
+            if (i < items.length - 1) card.addView(divider(activity, 0, 0));
         }
-        View bottom = new View(activity);
-        bottom.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 6)));
-        card.addView(bottom);
 
         Dialog dialog = show(activity, wrapInMargin(activity, card, 24f), false);
         holder[0] = dialog;
@@ -641,7 +716,7 @@ public final class RssDialog {
             item.setTextSize(16f);
             item.setGravity(Gravity.CENTER);
             item.setTextColor(i == dangerIndex ? RssColors.danger(activity) : RssColors.dialogTitle(activity));
-            item.setPadding(dp(activity, 16), dp(activity, 15), dp(activity, 16), dp(activity, 15));
+            item.setPadding(dp(activity, 16), dp(activity, 12), dp(activity, 16), dp(activity, 12));
             item.setClickable(true);
             item.setFocusable(true);
             item.setBackgroundDrawable(pressBg(activity, 0));
@@ -654,11 +729,8 @@ public final class RssDialog {
             });
             card.addView(item, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            if (i < items.length - 1) card.addView(divider(activity, 16, 16));
+            if (i < items.length - 1) card.addView(divider(activity, 0, 0));
         }
-        View bottom = new View(activity);
-        bottom.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 6)));
-        card.addView(bottom);
 
         Dialog dialog = show(activity, wrapInMargin(activity, card, 24f), false);
         holder[0] = dialog;

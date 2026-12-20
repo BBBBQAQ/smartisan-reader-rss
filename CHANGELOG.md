@@ -1,10 +1,39 @@
 # 更新日志 · CHANGELOG
 
-版本号规则：`versionName` 随功能迭代递增，`versionCode` 从 3000 起逐版 +1（当前 `5.6.37 / 3066`）。
+版本号规则：`versionName` 随功能迭代递增，`versionCode` 从 3000 起逐版 +1（当前 `5.6.40 / 3069`）。
 
 > 说明：v1–v5.2 是项目的早期探索阶段（RSS 解析、首页列表、文章页、AI 重排版规则引擎、
 > 字号拆分、内置思源字体、图注居中、深色模式等），本文件自 v5.3 起逐版记录。
 > 更详细的逐版本验收记录见 [`eval/report.md`](eval/report.md)。
+
+## v5.6.40 / 3069（2026-12-20）
+
+- 统一收紧全部弹窗：内容对齐 16dp 单槽位、高度更紧凑（菜单类约 −13%，确认 / 输入类约 −11%）：
+  - 卡片内边距 `16dp 水平 / 12dp 垂直`（原四边 16dp）；标题、正文、输入框、分隔线、表单标签、复选框行、按钮行不再额外叠加 8dp 水平缩进，统一落在 16dp 内容槽位。
+  - 标题非居中 `(0,2,0,8)` / 居中 `(4,2,4,10)`；正文 `(0,0,0,12)`；输入框 `(12,9,12,9)`（高约 39dp）；输入壳与表单壳 `(0,2,0,8)`；字段标签去 2dp 缩进、字段间距 10→8dp、标签到输入框 5→4dp；复选框行 `(10,6,10,6)` 去掉左右 8dp margin。
+  - 按钮 `(12,7,12,7)`、`minHeight 32dp`（原 14/9/36）；按钮行 `(0,6,0,2)` 右缘齐 16dp。
+  - 菜单项 `(16,12,16,12)`（每项高约 51→45dp）；分隔线 `divider(0,0)` 与内容同槽位（原内缩 16dp）；删除底部 6dp 占位，卡片底不再多出 22dp。
+  - `RssDialogs.showAddFeedDialog`：body `(0,2,0,8)`、`urlTip` / `searchStatus` 去 2dp 缩进、结果分隔线 `divider(0,0)`。
+  - 晕影、圆角 14dp、描边、24dp 侧边距与 `HaloFrame` 机制（v5.6.39）保持不变。
+- 版本号：`versionCode 3069 / versionName 5.6.40`（`apktool.yml`、`AndroidManifest.xml`、关于卡片、`RssUpdate.CURRENT_VERSION`、`eval/Compare.java` 同步）。
+- 回归：Unit50 **pass=978 fail=0**（新增 `testV5640`）；Compare `v50/*.jsonl` 字节一致；模拟器实测文件夹菜单 946×791px（原 909，−13%）、分隔线距卡边 43px≈16dp、删除确认 480→429px、重命名输入 460→406px、编辑订阅 946×836px，顶底留白对称。
+
+## v5.6.39 / 3068（2026-12-20）
+
+- 弹窗四周阴影改为自绘柔和晕影，替换平台 `elevation` 阴影：
+  - 根因：`elevation 10dp` 阴影依附卡片 RenderNode，主光偏右下、左上偏淡，且 `wrapInMargin` 垂直仅留 16dp，`WRAP_CONTENT` 弹窗窗口把底部扩散裁成水平硬边。
+  - `RssDialog` 去掉 `setElevation`；`wrapInMargin` 返回自定义 `HaloFrame extends FrameLayout`：`onDraw` 先画晕影，`dispatchDraw` 再画卡片本体。
+  - 复用设置页 `CardBox` 配方：软件 Canvas 以 0.5× 半分辨率 `setShadowLayer` 一次绘制圆角矩形（圆角 14dp 同 `cardBg()`）并缓存 ARGB 位图（尺寸变化重建、`onDetachedFromWindow` 回收），硬件 Canvas 以 `FILTER_BITMAP_FLAG` 画回全尺寸。
+  - 参数：`HALO_BLUR = 16dp`、`HALO_DY = 3dp`，浅色 `0x30000000`（19% 黑）/ 夜间 `0x66000000`（40% 黑）；外层垂直 padding 16→22dp（水平 24dp 不变），四周渐隐完整无裁剪。
+- 版本号：`versionCode 3068 / versionName 5.6.39`；Unit50 **pass=959 fail=0**（新增 `testV5639`）；模拟器实测菜单卡片背景 139–140、近边 130–132（暗 8–9 级）、约 40–50px 四向对称渐隐，与设置页卡片同观感。
+
+## v5.6.38 / 3067（2026-12-20）
+
+- 文章页上下篇切换胶囊加上与设置卡片一致的柔和晕影：
+  - `RssArticleActivity` 新增内部类 `CapsuleHint extends TextView`，复用设置页 `CardBox` 配方：`HALO_BLUR = 12dp`、`HALO_DY = 2dp`、浅色 `0x0f000000` / 夜间 `0x40000000`、圆角 16dp；半分辨率（0.5×）软件 Canvas `setShadowLayer` 一次绘制并缓存，`draw()` 先画晕影再画胶囊本体，尺寸变化重建、`onDetachedFromWindow` 回收。
+  - 视图四周预留 `HALO_PAD = 12dp`：`hintBg()` 经 `InsetDrawable` 内缩，胶囊本身尺寸 / 圆角 / 描边不变；`setPadding` 须在 `setBackgroundDrawable` 之后（否则被背景 padding 覆盖）。
+  - 槽位与几何：`topMargin = dp(30 - HALO_PAD)`、`applyPagerOffset` 公式抵消边距，胶囊实际位置与 v5.6.37 一致；提交出画行程按含晕影整高计算，随切页一起滚出。
+- 版本号：`versionCode 3067 / versionName 5.6.38`；Unit50 **pass=944 fail=0**（新增 `testV5638`）；模拟器实测白底 255→边缘 247–248（约 7–8 级 / 30px 渐隐），与设置卡片 242→234 同观感。
 
 ## v5.6.37 / 3066（2026-12-20）
 

@@ -10,7 +10,9 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.RectF;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -2201,6 +2203,86 @@ public class RssArticleActivity extends BaseActivity {
         }
     }
 
+    /**
+     * v5.6.38: the capsule carries the same soft ambient halo as the settings cards
+     * (see RssSettingsActivity.CardBox). The view reserves HALO_PAD dp on every side,
+     * paints the pill inset inside that box and renders the pill's blurred silhouette
+     * once into a half-resolution ARGB bitmap on a software canvas (where setShadowLayer
+     * works), then draws it at full size underneath the pill. Because the halo lives
+     * inside the view bounds, the pill's visual position and size are unchanged; only
+     * the layout margins shrink by HALO_PAD so the pill still starts in the same slot.
+     */
+    private final class CapsuleHint extends TextView {
+        static final int HALO_PAD = 12;      // dp reserved around the pill for the halo
+        private static final int HALO_BLUR = 12;        // same soft halo as the settings cards
+        private static final int HALO_DY = 2;           // slight downward bias
+        private static final int HALO_LIGHT = 0x0f000000; // 6% black (light)
+        private static final int HALO_DARK = 0x40000000;  // 25% black (night)
+
+        private final Paint haloPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private final RectF haloRect = new RectF();
+        private final float radius;
+        private final float haloPad;
+        private final int surfaceColor;
+        private final int shadowColor;
+        private final float blur;
+        private final float drop;
+        private Bitmap haloCache;
+        private int cacheW, cacheH;
+
+        CapsuleHint(Context ctx) {
+            super(ctx);
+            radius = dp(16);
+            haloPad = dp(HALO_PAD);
+            surfaceColor = RssColors.panelBg(ctx);
+            shadowColor = RssColors.isNight(ctx) ? HALO_DARK : HALO_LIGHT;
+            blur = dp(HALO_BLUR);
+            drop = dp(HALO_DY);
+        }
+
+        private Bitmap buildHalo(int w, int h) {
+            float s = 0.5f;
+            int bw = Math.max(1, (int) Math.ceil(w * s));
+            int bh = Math.max(1, (int) Math.ceil(h * s));
+            Bitmap bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(bmp);
+            c.scale(bw / (float) w, bh / (float) h);
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            p.setColor(surfaceColor);
+            if (Build.VERSION.SDK_INT >= 21) {
+                p.setShadowLayer(blur, 0f, drop, shadowColor);
+            }
+            haloRect.set(haloPad, haloPad, w - haloPad, h - haloPad);
+            float r = Math.min(radius, Math.min(w - haloPad * 2f, h - haloPad * 2f) / 2f);
+            c.drawRoundRect(haloRect, r, r, p);
+            return bmp;
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            super.onDetachedFromWindow();
+            if (haloCache != null) {
+                haloCache.recycle();
+                haloCache = null;
+            }
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            int w = getWidth(), h = getHeight();
+            if (w > 0 && h > 0) {
+                if (haloCache == null || cacheW != w || cacheH != h) {
+                    if (haloCache != null) haloCache.recycle();
+                    haloCache = buildHalo(w, h);
+                    cacheW = w;
+                    cacheH = h;
+                }
+                canvas.drawBitmap(haloCache, null, new RectF(0, 0, w, h), haloPaint);
+            }
+            super.draw(canvas);
+        }
+    }
+
     private android.graphics.drawable.Drawable hintBg() {
         GradientDrawable gd = new GradientDrawable();
         gd.setCornerRadius(dp(16));
@@ -2220,12 +2302,15 @@ public class RssArticleActivity extends BaseActivity {
      * floating at a fixed screen position.
      */
     private void buildNavHint() {
-        navHint = new TextView(this);
+        navHint = new CapsuleHint(this);
         navHint.setTextSize(12.5f);
         navHint.setTextColor(RssColors.meta(this));
         navHint.setGravity(Gravity.CENTER);
-        navHint.setPadding(dp(12), dp(6), dp(12), dp(6));
-        navHint.setBackgroundDrawable(hintBg());
+        int halo = dp(CapsuleHint.HALO_PAD);
+        // v5.6.38: the InsetDrawable keeps the pill inset by the halo pad; set the view's
+        // padding AFTER the background because setBackgroundDrawable adopts background padding.
+        navHint.setBackgroundDrawable(new InsetDrawable(hintBg(), halo, halo, halo, halo));
+        navHint.setPadding(dp(12) + halo, dp(6) + halo, dp(12) + halo, dp(6) + halo);
         navHint.setAlpha(0f);
         navHint.setVisibility(View.INVISIBLE);
         navHint.setClickable(false);
@@ -2233,7 +2318,7 @@ public class RssArticleActivity extends BaseActivity {
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.gravity = Gravity.CENTER_HORIZONTAL | Gravity.TOP;
-        lp.topMargin = dp(30);
+        lp.topMargin = dp(30 - CapsuleHint.HALO_PAD);
         stage.addView(navHint, lp);
     }
 
@@ -2248,9 +2333,10 @@ public class RssArticleActivity extends BaseActivity {
         if (navHint == null) return;
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) navHint.getLayoutParams();
         boolean top = gravity == Gravity.TOP;
+        int halo = dp(CapsuleHint.HALO_PAD);
         lp.gravity = Gravity.CENTER_HORIZONTAL | (top ? Gravity.TOP : Gravity.BOTTOM);
-        lp.topMargin = top ? dp(30) : 0;
-        lp.bottomMargin = top ? 0 : dp(26) + (aiCard == null ? bottomInset : 0);
+        lp.topMargin = top ? dp(30) - halo : 0;
+        lp.bottomMargin = top ? 0 : dp(26) - halo + (aiCard == null ? bottomInset : 0);
         navHint.setLayoutParams(lp);
     }
 
@@ -2514,14 +2600,18 @@ public class RssArticleActivity extends BaseActivity {
             if (hasPreview) {
                 float seamY = pagerDir == RssArticleNav.DIR_PREV ? offset : H + offset;
                 int h = navHint.getHeight() > 0 ? navHint.getHeight()
-                        : (navHint.getMeasuredHeight() > 0 ? navHint.getMeasuredHeight() : dp(30));
-                // layout top margin is 30dp; screen centre = seamY + 1dp
+                        : (navHint.getMeasuredHeight() > 0 ? navHint.getMeasuredHeight()
+                        : dp(30) + dp(CapsuleHint.HALO_PAD) * 2);
+                // v5.6.38: the view's centre equals the pill's centre (the halo pad is
+                // symmetric), and the layout top margin is 30dp minus that pad — so the
+                // pill is still centred on seamY + 1dp at exactly the same place.
                 float exit = 0f;
                 if (exitP > 0f) {
                     float sign = pagerDir == RssArticleNav.DIR_PREV ? 1f : -1f;
                     exit = sign * (h / 2f + dp(2)) * Math.min(1f, exitP);
                 }
-                navHint.setTranslationY(seamY + dp(1) - h / 2f - dp(30) + exit);
+                navHint.setTranslationY(seamY + dp(1) - h / 2f
+                        - (dp(30) - dp(CapsuleHint.HALO_PAD)) + exit);
             } else {
                 // edge notice stays in its resting slot (top / above the AI panel) and fades
                 navHint.setTranslationY(0f);
