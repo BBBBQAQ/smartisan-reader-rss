@@ -261,7 +261,9 @@ public class RssFragment extends a implements RssBus.Listener {
                 RssStore.get(getActivity()).setRead(it.id, true);
                 it.read = true;
                 adapter.notifyDataSetChanged();
-                RssArticleActivity.open(getActivity(), it);
+                // v5.6.30: pass the active tab filter so the article page's pull-down /
+                // pull-up neighbours follow the category (and search / unread) list shown here
+                RssArticleActivity.open(getActivity(), it, currentCategory, keyword, unreadOnly);
             }
         });
         listView.setOnItemLongClickListener(new AdapterView.OnItemLongClickListener() {

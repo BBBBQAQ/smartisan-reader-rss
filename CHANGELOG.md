@@ -1,10 +1,71 @@
 # 更新日志 · CHANGELOG
 
-版本号规则：`versionName` 随功能迭代递增，`versionCode` 从 3000 起逐版 +1（当前 `5.6.29 / 3058`）。
+版本号规则：`versionName` 随功能迭代递增，`versionCode` 从 3000 起逐版 +1（当前 `5.6.37 / 3066`）。
 
 > 说明：v1–v5.2 是项目的早期探索阶段（RSS 解析、首页列表、文章页、AI 重排版规则引擎、
 > 字号拆分、内置思源字体、图注居中、深色模式等），本文件自 v5.3 起逐版记录。
 > 更详细的逐版本验收记录见 [`eval/report.md`](eval/report.md)。
+
+## v5.6.37 / 3066（2026-12-20）
+
+- 文章上下篇切换：胶囊提示随提交回弹完全滚出视口，不再在换页后滞留淡出：
+  - 根因：提交回弹结束时接缝到达舞台边缘，胶囊仍按居中公式停在边缘约半颗高度，直到动画结束进入 `onPagerCommitted` 才 `hideNavHintQuick()` 在已换页后原地淡出，观感割裂。
+  - `applyPagerOffset(offset)` 拆为单参委托 + `applyPagerOffset(offset, exitP)`；`exitP` 为提交回弹进度（0..1），拖拽与取消回弹传 0，原有居中和取消行为不变。
+  - 出画推移 `exit = sign * (h / 2 + 2dp) * min(1, exitP)`（PREV 向下、NEXT 向上，沿用实测胶囊高度 `h`）叠加到 `translationY`；`exitP = 1` 时胶囊整体越过舞台边缘 2dp、被完全裁切。
+  - `animatePagerTo` 更新回调仅在 `commit` 时传入 `getAnimatedFraction()`（满幅拖拽 `from == to` 也能推进）；`onPagerCommitted` 改 `hideNavHintNow()`（动画结束时已出画，落地直接收起）；取消路径保留 `hideNavHintQuick()`。
+- 版本号：`versionCode 3066 / versionName 5.6.37`（`apktool.yml`、`AndroidManifest.xml`、关于卡片、`RssUpdate.CURRENT_VERSION`、`eval/Compare.java` 同步）。
+- 回归：Unit50 **pass=928 fail=0**（新增 `testV5637` 重载 / 提交进度 / 推移公式与几何边界 / 提交立即收起 / 取消快速淡出断言）；Compare `v50/*.jsonl` 字节一致；10 倍动画时长逐帧截图验证 PREV / NEXT 胶囊在动画结束前完全滚出（舞台内额外胶囊像素归零），落地无残影，1x 实时正常。
+
+## v5.6.36 / 3065（2026-12-20）
+
+- 「进入上一篇」预览钉到上一篇文末，修复胶囊压住被截断正文：
+  - 根因：暂存预览页（`incomingWeb`）从未滚动——`DIR_NEXT` 方向它从底部进入、显示页顶正确；`DIR_PREV` 方向接缝处露出的却是首屏被页底硬切的半截正文，没有页脚留白，胶囊居中必压字；提交后新页停在开头也与拖动所见不一致。
+  - 新增 `PIN_BOTTOM_SCRIPT` / `withBottomPin(html)`，仅 `DIR_PREV` 暂存页在 `</body>` 前注入钉底脚本：加载即 `scrollTo(0, scrollHeight)`，`load`（捕获，覆盖懒加载图片）/ `resize` / `scroll` / `ResizeObserver` 自动重钉，`window.__rssPinBottomStop()` 释放。
+  - `prepareIncoming` 按方向注入；复用已就绪暂存页为 PREV 时再钉一次；`onStagingPainted` 显示 / 晋升前再钉；`promoteNow` / `fallbackPromote` 在接管前释放；新增 `evalJs(WebView, js)` 重载。
+  - 无页脚文章追加 `<style id="rss-tail">.rss-wrapper{padding-bottom:36px !important;}</style>` 补齐收尾留白。
+  - `showNavHint` 预先 `measure` 胶囊（`getHeight()` / `getMeasuredHeight()` / `dp(30)` 回退）；居中公式校准为 `seamY + dp(1) - h / 2 - dp(30)`。
+  - 行为：PREV 成为连续流转——拖动时上一篇末尾（末段正文 + 页脚「来源 / 查看原文」+ 36dp 留白）从接缝上方向上展开，提交落在上一篇末尾，继续上滑读上一篇正文。
+- 版本号：`versionCode 3065 / versionName 5.6.36`。
+- 回归：Unit50 **pass=911 fail=0**（新增 `testV5636`）；模拟器实测胶囊上下间隙各 67px、中心偏差 0px，刚打开即快速下拉的 `promotePending` 路径同样正确。
+
+## v5.6.35 / 3064（2026-12-20）
+
+- 切换胶囊在两篇内容间垂直居中：按实测高度定位 `translationY = seamY + dp(2) - h / 2 - dp(30)`（布局顶距 30dp），胶囊中心落在页脚留白与标题留白间隙中点（约接缝下方 2dp），不压正文 / 标题。
+- 版本号：`versionCode 3064 / versionName 5.6.35`；Unit50 **pass=892 fail=0**；模拟器逐像素验证偏差约 0.5dp。
+
+## v5.6.34 / 3063（2026-12-20）
+
+- 切换胶囊收进页眉留白，不再覆盖正文 / 标题：拖动时置为 `seamY - dp(30) + dp(4)`（接缝下方 4dp 的新页页眉留白内，随两页平移并由舞台裁切）；提交时 `hideNavHintQuick()` 在留白内溶出。
+- 版本号：`versionCode 3063 / versionName 5.6.34`；Unit50 **pass=894 fail=0**。
+
+## v5.6.33 / 3062（2026-12-20）
+
+- 切换胶囊改为附着接缝随新内容展开 / 收起：新增 `positionNavHint(gravity)`，预览拖拽时胶囊钉在两页接缝并随拖拽平移（下拉在接缝下方 2dp、上滑在接缝上方 12dp），由 `PagerStage` 边界自然裁切；首 / 末篇边缘提示仍停顶部 30dp / 底部 26dp 原槽位。提交立即 `hideNavHintNow()`，取消 `hideNavHintQuick()` 淡出。
+- 版本号：`versionCode 3062 / versionName 5.6.33`；Unit50 **pass=894 fail=0**。
+
+## v5.6.32 / 3061（2026-12-20）
+
+- 文章切换过渡标识统一为顶部胶囊：移除 v5.6.31 的 42dp 载入缓冲带（呼吸圆点、进度细线、分隔线）与两页衔接阴影（日 / 夜渐变），只保留纯页面平滚；复用「已经是第一篇」胶囊样式（`panelBg` 圆角 16dp + 0.5dp `divider` 描边 + 12.5sp `meta` 字），拖拽显示「进入上一篇 / 进入下一篇」，透明度 `hintAlpha(offset, 64dp)` 缓入；无相邻篇时同位置显示边缘提示。
+- `RssArticleNav` 移除 `bandLabel / bandAlpha / bandFill`，新增 `hintLabel / hintAlpha`。
+- 版本号：`versionCode 3061 / versionName 5.6.32`；Unit50 **pass=893 fail=0**。
+
+## v5.6.31 / 3060（2026-12-20）
+
+- 文章切换卡顿优化——双页对称 `PagePane` 架构，提交即角色互换零重载：
+  - 暂存页与主页同构（独立 WebView、页面底色加载遮罩、按文章 Referer 的图片拦截、带 owner 的 `ScrollBridge`、回调按 `wv == webView / incomingWeb` 动态分流）。
+  - `prepareIncoming` 在后台线程一次完成相邻文章渲染与作用域邻居解析（`Rendered`）；`promoteNow` 只交换引用并 `adoptRendered` 接管，不再 `loadDataWithBaseURL` 重载或二次拼装；慢页走 `promotePending` + 2.5s 看门狗 `fallbackPromote`。
+  - 滚动上报经 150ms 去抖再决定暂存方向，主页面首绘 320ms 后 / 晋级后 480ms 才启动下一轮暂存；`aiGen / trGen` 代数隔离迟到回调。
+  - 曾加入「进入上 / 下一篇」42dp 载入缓冲带，v5.6.32 按反馈移除。
+- 版本号：`versionCode 3060 / versionName 5.6.31`；Unit50 **pass=894 fail=0**。
+
+## v5.6.30 / 3059（2026-12-20）
+
+- 文章页顶部下滑读上一篇 / 尾部上滑读下一篇：
+  - 列表作用域：`RssFragment` 打开文章时传入 `currentCategory / keyword / unreadOnly`；`RssStore.getAdjacentArticle` 在相同过滤条件与 `pub_time DESC, id DESC` 排序下按 `(pub_time, id)` 取相邻篇（只看未读时保留当前篇位置，搜索关键词同样生效）。
+  - 手势与平滚：`PagerStage` + `ScrollBridge`（页面脚本上报 `scrollY / maxScroll`）；滚到顶 / 底后继续下拉 / 上滑超过 8dp 接管，上 / 下一篇以 1:1 跟手平滚进入；取消或不足 22% 页高（且速度 ≤ 650px/s）按 `RssArticleNav.settleDuration`（170–320ms，无过冲回弹）柔和归位，达到阈值或轻扫 > 650px/s 提交。
+  - 首 / 末篇阻尼 `rubberBand`（上限 min(12% 页高, 72dp)）+ 边缘提示胶囊「已经是第一篇 / 已经是最后一篇」。
+  - 新增纯规则类 `RssArticleNav.java`（`rubberBand / shouldCommit / settleDuration / previewDirection / progress`，无 Android 依赖）。
+- 版本号：`versionCode 3059 / versionName 5.6.30`；Unit50 **pass=861 fail=0**。
 
 ## v5.6.29 / 3058（2026-12-20）
 

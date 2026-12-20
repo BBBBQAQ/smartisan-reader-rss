@@ -809,6 +809,73 @@ public class RssStore extends SQLiteOpenHelper {
         return out;
     }
 
+    /**
+     * v5.6.30: nearest article above / below {@code currentId} in the list order used by
+     * the home page ({@code pub_time DESC, id DESC}), restricted to the same category tab,
+     * search keyword and unread-only filter the reader entered from.
+     *
+     * @param newer true for the article directly above in the list (上一篇), false for the
+     *              one directly below (下一篇)
+     */
+    public synchronized RssItem getAdjacentArticle(long currentId, long currentPubTime,
+                                                   String category, String keyword,
+                                                   boolean unreadOnly, boolean newer) {
+        if (currentId <= 0) return null;
+        List<String> args = new ArrayList<>();
+        StringBuilder where = new StringBuilder();
+        if (category != null) {
+            where.append("IFNULL(f.category,'')=? ");
+            args.add(normalizeCategory(category));
+        }
+        if (unreadOnly) {
+            // the current article has already been marked read on open; keep it in its own
+            // ordering set so its unread neighbours are still the ones shown in the list
+            if (where.length() > 0) where.append("AND ");
+            where.append("(IFNULL(a.read,0)=0 OR a.id=?) ");
+            args.add(String.valueOf(currentId));
+        }
+        if (keyword != null && keyword.trim().length() > 0) {
+            if (where.length() > 0) where.append("AND ");
+            where.append("(a.title LIKE ? OR a.summary LIKE ? OR f.title LIKE ?) ");
+            String kw = "%" + keyword.trim() + "%";
+            args.add(kw);
+            args.add(kw);
+            args.add(kw);
+        }
+        if (where.length() > 0) where.append("AND ");
+        if (newer) {
+            where.append("(a.pub_time>? OR (a.pub_time=? AND a.id>?)) ");
+            args.add(String.valueOf(currentPubTime));
+            args.add(String.valueOf(currentPubTime));
+            args.add(String.valueOf(currentId));
+        } else {
+            where.append("(a.pub_time<? OR (a.pub_time=? AND a.id<?)) ");
+            args.add(String.valueOf(currentPubTime));
+            args.add(String.valueOf(currentPubTime));
+            args.add(String.valueOf(currentId));
+        }
+        String sql = SELECT_WITH_FEED + "WHERE " + where
+                + (newer ? " ORDER BY a.pub_time ASC, a.id ASC LIMIT 1"
+                         : " ORDER BY a.pub_time DESC, a.id DESC LIMIT 1");
+        Cursor c = null;
+        try {
+            c = getReadableDatabase().rawQuery(sql, args.toArray(new String[0]));
+            if (c != null && c.moveToNext()) {
+                RssItem it = readItem(c);
+                it.feedTitle = c.getString(c.getColumnIndex("feed_title"));
+                int ci = c.getColumnIndex("feed_category");
+                it.feedCategory = ci >= 0 ? normalizeCategory(c.getString(ci)) : DEFAULT_CATEGORY;
+                int li = c.getColumnIndex("feed_layout_plan");
+                it.feedLayoutPlan = li >= 0 && c.getString(li) != null ? c.getString(li) : "";
+                return it;
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (c != null) c.close();
+        }
+        return null;
+    }
+
     public synchronized RssItem getArticle(long id) {
         Cursor c = null;
         try {

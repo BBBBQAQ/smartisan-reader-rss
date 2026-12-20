@@ -1038,7 +1038,7 @@ public class RssSettingsActivity extends BaseActivity {
         aboutBox.addView(aboutName, lpName);
 
         TextView aboutVersion = new TextView(this);
-        aboutVersion.setText("版本 5.6.29");
+        aboutVersion.setText("版本 5.6.37");
         aboutVersion.setTextSize(12.5f);
         aboutVersion.setTextColor(RssColors.meta(this));
         aboutVersion.setGravity(Gravity.CENTER);

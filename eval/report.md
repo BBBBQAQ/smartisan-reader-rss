@@ -1,19 +1,19 @@
-# v4.7 → v5.6.29 重排版验收报告（规则引擎，统一排版风格）
+# v4.7 → v5.6.37 重排版验收报告（规则引擎，统一排版风格）
 
-同一份冻结 RSS 原文（eval/corpus）分别跑 v4.7 基线代码与 v5.6.29 当前代码（仅规则方案）。
+同一份冻结 RSS 原文（eval/corpus）分别跑 v4.7 基线代码与 v5.6.37 当前代码（仅规则方案）。
 
 ## 一、汇总对比
 
 | 源 | 版本 | 空正文/危险残留 | 文本保留(默认/规则) | 图片 原文→默认/规则 | 噪音 原文→清理后 | 方案类型 |
 |---|---|---|---|---|---|---|
 | gcores | v4.7 | — | 96% / 96% | 132 → 132/107 | 1 → 0 | 规则
-| gcores | **v5.6.29** | 0 / 0 | 96% / 96% | 132 → 132/132 | 1 → 0 | 规则 + article
+| gcores | **v5.6.37** | 0 / 0 | 96% / 96% | 132 → 132/132 | 1 → 0 | 规则 + article
 | sspai | v4.7 | — | 90% / 90% | 0 → 0/0 | 11 → 1 | 规则
-| sspai | **v5.6.29** | 0 / 0 | 77% / 77% | 0 → 0/0 | 11 → 0 | 规则 + news
+| sspai | **v5.6.37** | 0 / 0 | 77% / 77% | 0 → 0/0 | 11 → 0 | 规则 + news
 | engadget | v4.7 | — | 100% / 100% | 20 → 19/0 | 0 → 0 | 规则
-| engadget | **v5.6.29** | 0 / 0 | 100% / 100% | 20 → 19/19 | 0 → 0 | 规则 + news
+| engadget | **v5.6.37** | 0 / 0 | 100% / 100% | 20 → 19/19 | 0 → 0 | 规则 + news
 | sspai_full | v4.7 | — | 94% | 13 → 13/13 | 4 → 0 | 规则
-| sspai_full | **v5.6.29** | 0 | 94% / 94% | 13 → 13/13 | 4 → 0 | 规则 + article
+| sspai_full | **v5.6.37** | 0 | 94% / 94% | 13 → 13/13 | 4 → 0 | 规则 + article
 
 
 > sspai 有 2 条为纯平台导语摘要（整条 description 即 Matrix 平台固定导语，RSS 未提供正文）；裁掉导语句并保留剩余摘要文本（不白屏、无导语噪音）。剔除这 2 条后文本保留率：默认 89% / 规则 89%。空正文=0。
@@ -32,7 +32,7 @@
 
 ## 四、验收对照
 
-| 指标 | 目标 | v5.6.29 实测 | 结论 |
+| 指标 | 目标 | v5.6.37 实测 | 结论 |
 |---|---|---|---|
 | gcores 图片保全 | 132/132 | 132 | ✅ |
 | sspai_full 图片保全 | 13/13 | 13 | ✅ |
@@ -64,14 +64,14 @@
 - 图注净增（清理后 − 原文）：0
 
 ### sspai_full（extractArticle 全文 + 单篇 apply）
-- 原文 plain=4569 → v5.6.29 默认 4298 / 规则 4298（v4.7 默认 4298 / 规则 4298）
+- 原文 plain=4569 → v5.6.37 默认 4298 / 规则 4298（v4.7 默认 4298 / 规则 4298）
 - 图片 13 → 默认 13 / 规则 13；图注 0 → 0
 - 开头残留分隔线：否；表格横滚容器：无；代码块横滚容器：无
 - 内容类型识别：article（普通文章）
 
 ## 六、原始数据
 
-- `v50/<feed>.jsonl`：v5.6.29 逐条结果（与 baseline 同结构，便于逐篇 diff）
+- `v50/<feed>.jsonl`：v5.6.37 逐条结果（与 baseline 同结构，便于逐篇 diff）
 
 
 ### 改了什么
@@ -1252,3 +1252,183 @@
     - 订阅管理页：标题栏 bounds 收缩为 `[66,198]`，ListView 从 y=198 起、顶部 padding 41px，首行仍位于 y=239 与修复前一致；注入 15 条测试订阅并展开分组后滚动，行文字从半透明阴影下穿过（深色 / 浅色均为渐变阴影，无纯色带）；触摸阴影区域仍可拖动列表；测试后已恢复原 1 条订阅数据。
     - 关于卡片显示「版本 5.6.29」；`logcat FATAL EXCEPTION / too large` = 0。
 - 构建产物：`build/rss_signed_v5629.apk` = `../锤子阅读-RSS版.apk`（19,902,145 字节，`versionCode 3058 / versionName 5.6.29`，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481…` 不变，sha1 `d824316f2e1ec385238ffaf5c7de7c781ffe4e20`）。已同步 GitHub 并发布 Release v5.6.29。
+---
+
+## 五十四、v5.6.30 文章页顶部下滑读上一篇 / 尾部上滑读下一篇（随页平滚 + 克制动效，本地构建未上传）（2026-12-20）
+
+- 背景：文章页需要「文章顶部下滑」阅读上一篇、「文章尾部上滑」阅读下一篇；上/下一篇按进入文章时所在分类标签判定；新内容随页面平滚进入，手势与载入动画要流畅、有质感，并符合锤子克制、精确、无回弹的审美。按用户要求先本地处理，不提交、不推送 GitHub。
+- 改动：
+  - **列表作用域传入**：`RssFragment` 打开文章时传入 `currentCategory`、`keyword`、`unreadOnly`（`RssArticleActivity.open(ctx, it, category, keyword, unreadOnly)`，并保留原 `open(ctx, it)` 默认全部）；`RssArticleActivity` 读取 `EXTRA_SCOPE_CATEGORY / EXTRA_SCOPE_KEYWORD / EXTRA_SCOPE_UNREAD`。
+  - **同标签前后篇判定**：`RssStore.getAdjacentArticle(currentId, currentPubTime, category, keyword, unreadOnly, newer)` 在 `getArticles` 相同的过滤与 `pub_time DESC, id DESC` 排序下，用 `(pub_time, id)` 行值比较取相邻一条（上一篇 `ASC` 最近、下一篇 `DESC` 最近）；「只看未读」时以 `(read=0 OR id=当前文章)` 保留当前文章在序列中的位置，切换后已读的旧文章自然从相邻候选中排除；搜索关键词同样生效。`load()` 在工作线程中随文章一起解析前后篇并传入 `buildAndShow`，不阻塞首屏。
+  - **边缘手势与平滚**：新增 `PagerStage`（FrameLayout）与 `ScrollBridge`（页面脚本上报 `scrollY/maxScroll`，含 `scroll/resize/load/ResizeObserver` 与翻译注入后刷新）。WebView 正常滚动到顶/底后，手指继续下拉/上滑超过 8dp 即由 stage 接管：新页面以 1:1 跟手从上方（上一篇）/下方（下一篇）平滚进入，当前页同步移出，边界精确衔接；中途取消或距离不足按 `RssArticleNav.settleDuration`（170–320ms，`easeOut` / `PathInterpolator(0.22,1,0.36,1)`，无过冲回弹）柔和归位；达到 22% 页高或轻扫速度 >650px/s（且位移 ≥6%）提交切换。
+  - **锤子风格细节**：首/末篇边缘使用阻尼 `rubberBand`（上限 min(12% 页高, 72dp)），配一枚细描边浅底小胶囊提示「已经是第一篇 / 已经是最后一篇」，随拖拽淡入、松手淡出，不用突兀 Toast；两页接缝处叠加 10dp 渐变柔和投影（日间 `#1c000000`、夜间 `#48000000`，上一篇落向下方 / 下一篇浮向上方）；预览页加载态沿用页面底色 + 应用既有大号加载菊花，就绪后 180ms 淡出，避免白屏与跳变。
+  - **无闪烁切换与状态隔离**：`ensureIncomingPage()` 懒创建唯一预览 WebView（禁用 JS，图片拦截按目标文章自己的 Referer：`interceptFor(RssItem, ...)`）；提交后主页面在预览下方重载，待新页 `onPageCommitVisible/onPageFinished` 首次绘制再一帧内撤下预览（1.8s watchdog 兜底），保证无缝；`buildPreviewHtml` 与主页面共用 `buildHtmlWith` 模板。切换时 `resetAiForArticle` 让 AI 卡片回到新文章缓存摘要或空态；新增 `aiGen` / `trGen` 代数保护，丢弃上一篇迟到的 AI 总结与翻译回调；`onResume` 字体/主题变化时同步重建预览。
+  - **纯规则类**：新增 `RssArticleNav.java`（`rubberBand`、`shouldCommit`、`settleDuration`、`previewDirection`、`progress`，无 Android 依赖可单测）。
+  - 版本号同步为 **3059 / 5.6.30**：`apktool.yml`、`AndroidManifest.xml`、`RssSettingsActivity` 关于卡片「版本 5.6.30」、`RssUpdate.CURRENT_VERSION`、`eval/Compare.java` 全部标签。
+- 验证：
+  - Unit50：新增 `testV5630()`（阻尼/提交/时长/预览方向边界 + 作用域 SQL、手势、桥接、预览与状态隔离源码断言 + 版本四处与更新提示边界），**RESULT pass=861 fail=0**。
+  - Compare：`v50/*.jsonl` 3 个文件与上版字节一致；报告前 74 行替换为 v5.6.30 输出，规范化版本号后 diff=0；`eval/report.md` 更新为本节（共 1276 行）。
+  - 模拟器实测（emulator-5554，1080×2160，Android 11；确定性测试数据：2 订阅源「综合测试源」未分类 6 篇 +「Tech 测试源」Tech 6 篇，共 12 篇；截图 `work/shots/v5630/`）：
+    - **分类作用域**：Tech 标签打开第 3 篇，顶部下拉得到 Tech 第 2 篇（不串到综合）；连续下拉/上滑可在 Tech 第 1–6 篇内前后走通；「全部」标签按 T1,Z1,T2,Z2… 交替，综合第 3 篇下拉为 Tech 第 3 篇、 Tech 第 3 篇底部上滑为综合第 3 篇、Tech 第 2 篇下拉为综合第 1 篇、综合第 1 篇上滑为 Tech 第 2 篇；「未分类」标签 综合第 2 篇下拉为综合第 1 篇。
+    - **只看未读**：开启「未读」后列表为综合 4/5/6；打开 5 下拉到 4，4 底部上滑直接到 6（跳过已读的 5）；返回首页显示「没有未读文章」，且筛选状态保持。
+    - **手势与动画**：抓拍拖拽中帧可见上一篇从顶、下一篇从底随手指 1:1 平滚，接缝阴影柔和；小幅拖动取消后截图与拖拽前逐像素一致；首篇下拉/末篇上滑显示阻尼边缘与提示胶囊（浅色 / 深色均正常），松手回弹回原位置（与拖拽前截图一致）；深色模式下预览页底色、文字、阴影与卡片一致。
+    - **稳定性**：连续快速滑动跨越 4+ 篇文章、深浅主题切换后继续翻页均正常；`logcat FATAL EXCEPTION / too large` = 0；已恢复浅色主题。
+- 构建产物：`build/rss_signed_v5630.apk` = `../锤子阅读-RSS版.apk`（19,910,337 字节，`versionCode 3059 / versionName 5.6.30`，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481…` 不变，sha1 `db511dff28a9efd55de8d3a80b72e703713587df`）。按用户要求未提交、未推送 GitHub（本地仓库与 Release 仍停在 v5.6.29）。
+
+---
+
+## 五十五、v5.6.31 文章切换卡顿优化（双页角色互换，零重载交接）＋「进入上/下一篇」载入缓冲带（本地构建，未上传）（2026-12-20）
+
+- 反馈：v5.6.30 切入下一篇时内容出现卡顿；切换上/下篇缺少载入缓冲带与「进入上/下一篇」标识，交互质感需要提升。按要求继续本地处理，不提交、不推送 GitHub。
+- 卡顿根因：v5.6.30 在松手提交后先让主 WebView 重新 `loadDataWithBaseURL` 渲染同一篇文章（后台再跑一次 Jsoup 整理 / 翻译标记 / HTML 拼装，界面线程重新解析文档），待 `onPageCommitVisible` 才撤下预览页；随后立即撤下预览并启动下一篇预览加载（界面线程 `loadDataWithBaseURL` 大文档 + 图片请求），与揭示帧/新页绘制撞在一起，造成可见卡顿与重排闪烁。
+- 改动：
+  - **双页对称架构（`PagePane` / `createPagePane` / `configurePageWebView` / `loadPageInto`）**：主页面与隐藏暂存页改为两个完全相同的页面容器（各自独立 WebView + 页面底色加载菊花遮罩），暂存页同样启用 JS、注册带 owner 的 `ScrollBridge`（只接受当前活跃 WebView 的上报）、同款 `WebViewClient`（图片拦截按该页绑定文章的 Referer：`interceptFor(article, ...)`；回调按 `wv == webView` / `wv == incomingWeb` 动态分流角色，因此角色互换后无需重绑）。
+  - **提交即角色互换（`promoteNow`，零重载）**：`prepareIncoming` 在后台线程一次性完成相邻文章的全部渲染与作用域邻居解析（`renderArticle` 生成完整 `Rendered`：HTML、段落、翻译缓存签名、AI 缓存、前后篇、布局方案）；松手提交时不再 `load(target.id)`、不再二次拼装或重载文档，只交换 `webContainer/webView/progress` 与 `incomingPage/incomingWeb/incomingLoading` 引用并 `adoptRendered(r, true)` 接管文章状态、翻译缓存与 AI 卡片，同时把旧活跃页转为下一轮暂存页。新文章在滚动进入前已由暂存页完整绘制，提交后同帧接管，无白屏、无重排。
+  - **慢页兜底**：若提交时暂存页尚未绘制完成，进入 `promotePending` 等待（`onStagingPainted` 首绘同帧 `promoteNow`；2.5s 看门狗与构建失败路径走 `fallbackPromote` 回退到普通 `load()` 并复位位移），期间缓冲带持续显示。
+  - **帧预算让路（去抖动）**：`ScrollBridge` 上报滚轮/滚动后经 150ms 去抖再决定暂存方向（`schedulePreviewRefresh`），主页面首绘 320ms 后、晋级后 480ms 后才启动下一轮暂存；不再在揭示帧同步触发预览构建。翻译/AI 回调隔离（`aiGen`/`trGen`、`owner` 校验）保持；字体/主题变化（`applyReload`）先 `invalidateStaging()` 失效旧预览再延迟重建；`applyInPlaceUpgrade` 沿用全文升级逻辑。
+  - **载入缓冲带（`buildLoadBand` / `BufferDots`）**：`stage` 顶部（上一篇）/底部（下一篇，自动避让 AI 卡片与手势条）新增 42dp 平坦横带——页面底色、内侧 0.5dp 发丝分隔线、居中「进入上一篇 / 进入下一篇」12.5sp 次级文字、左侧三枚依次呼吸的圆点（自绘 `BufferDots`，无图片资源）与内侧 2dp 强调色进度细线；随拖动 `bandAlpha` 渐显（`RssArticleNav.bandAlpha`，64dp 行程缓入）、细线按 `bandFill` 填充至 22% 提交阈值；提交后保留至交接完成（`scheduleBandFade(420L)`）再 220ms 淡出，慢页加载时持续显示，取消（`hideBandQuick` 140ms）或回退即淡出；首末篇仍使用既有阻尼边缘 + 胶囊提示。
+  - **纯规则与测试**：`RssArticleNav` 新增 `bandLabel`、`bandAlpha`、`bandFill`；Unit50 更新 v5.6.30 断言并新增 `testV5631()`（缓冲带标签/透明度/填充边界 + 双页对称、晋级换页不重载/不重拼 HTML、暂存邻居解析、promotePending 看门狗与兜底、桥接 owner 校验、去抖时序、加载器局部捕获、版本四处与更新提示边界）。
+  - 版本号同步为 **3060 / 5.6.31**：`apktool.yml`、`AndroidManifest.xml`、`RssSettingsActivity` 关于卡片「版本 5.6.31」、`RssUpdate.CURRENT_VERSION`、`eval/Compare.java` 全部标签。
+- 验证：
+  - Unit50：**RESULT pass=894 fail=0**。
+  - Compare：`v50/*.jsonl` 3 个文件与上版字节一致；报告前 75 行替换为 v5.6.31 输出（规范化版本号后逐行一致，仅新增对比输出行）；`eval/report.md` 更新为本节（共 1300 行）。
+  - 模拟器实测（emulator-5554，1080×2160，Android 11，确定性 12 篇测试数据；截图 `work/shots/v5631/`）：
+    - **缓冲带**：顶部下拉显示「进入上一篇」+ 三枚呼吸圆点 + 发丝进度线（`prev_band_mid`、`band_prev_closeup`），底部上滑显示「进入下一篇」（`next_band_mid`、`next_band_mid2`）；深色主题下底色、分隔线、圆点与强调线均正常（`dark_prev_band_mid`、`dark_prev_end`）；小幅拖动取消后缓冲带淡出且页面与取消前逐像素一致；首篇顶部下拉仍为阻尼 + 「已经是第一篇」胶囊（`edge_first_hint`）。
+    - **交接**：提交后新文章标题/正文/页脚在同一帧完整呈现、无加载遮罩闪现、无白屏或内容跳动；晋级后的页面可正常滚动、触发新一轮暂存与再次前后切换（在晋级页上返回顶部下拉回到原文章、继续上下篇走通）。
+    - **分类作用域**：Tech 标签内 Tech 第 3 篇下拉为 Tech 第 2 篇，继续下拉到 Tech 第 1 篇触发首篇提示；「全部」标签按 T1,Z1,T2,Z2… 交替连续前后切换正常。
+    - **稳定性**：连续快速滑动跨越 4+ 篇、深/浅主题切换后继续翻页均正常；`logcat FATAL EXCEPTION` = 0；已恢复浅色主题与关闭态。
+- 构建产物：`build/rss_signed_v5631.apk` = `../锤子阅读-RSS版.apk`（19,914,433 字节，`versionCode 3060 / versionName 5.6.31`，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481…` 不变，sha1 `380914ccfd7aac17e30fd932a686101335063d72`）。按要求未提交、未推送 GitHub（`smartisan-reader-rss` 仓库与 Release 仍停在 v5.6.29）。
+
+---
+
+## 五十六、v5.6.32 文章切换过渡标识统一为顶部胶囊（移除缓冲栏与衔接阴影）（本地构建，未上传）（2026-12-20）
+
+- 反馈：v5.6.31 的切换效果过于花哨——不需要专门加一栏（缓冲带），也不需要两页衔接处的阴影；统一改用页面顶部「已经是第一篇」那种胶囊样式作为上/下篇过渡标识即可。按要求继续本地处理，不提交、不推送 GitHub。
+- 改动（`RssArticleActivity.java`、`RssArticleNav.java`）：
+  - **移除载入缓冲带**：删除 42dp 横带（`loadBand` / `buildLoadBand` / `positionBand` / `setBandProgress` / `showBand` / `hideBandNow` / `hideBandQuick` / `scheduleBandFade` / `BufferDots` 自绘圆点 / 进度细线与分隔线）及 `RssArticleNav.bandLabel`、`bandAlpha`、`bandFill`。
+  - **移除衔接阴影**：删除 `seamShadow` 叠加层与 `seamGradient`（日夜两套 10dp 渐变）、`updateSeamShadow`，两页交界处不再有任何投影或描边装饰，纯页面平滚衔接。
+  - **统一顶部胶囊提示（`navHint` / `buildNavHint`）**：复用原「已经是第一篇 / 已经是最后一篇」的胶囊样式（`hintBg()`：`panelBg` 圆角 16dp + 0.5dp `divider` 描边；12.5sp `meta` 文字；内边距 12×6dp），固定居中于页面顶部 `topMargin 30dp`。拖拽上/下篇时显示「进入上一篇 / 进入下一篇」（`RssArticleNav.hintLabel`），透明度随行程经 `hintAlpha(offset, 64dp)` 缓入；无相邻篇时同位置显示边缘提示。提交后胶囊保留至 `promoteNow` 再经 `scheduleNavHintFade(420L)` 淡出（慢页等待绘制期间持续显示，`fallbackPromote` 即淡出）；取消时 `hideNavHintQuick` 160ms 淡出。
+  - 版本号同步为 **3061 / 5.6.32**：`apktool.yml`、`AndroidManifest.xml`、`RssSettingsActivity` 关于卡片「版本 5.6.32」、`RssUpdate.CURRENT_VERSION`、`eval/Compare.java` 全部标签。
+- 验证：
+  - Unit50：`testV5631()` 重写为 `testV5632()`（胶囊标签/透明度边界 + 双页对称、零重载晋级、暂存去抖等回归 + 缓冲带与阴影彻底移除、单胶囊样式与拖动/提交/取消接线 + 版本四处与更新提示边界）；`testV5630()` 的接缝断言更新为无 `seamShadow`/`seamGradient`，**RESULT pass=893 fail=0**。
+  - Compare：`v50/*.jsonl` 3 个文件与上版字节一致；报告前 74 行替换为 v5.6.32 输出，规范化版本号后一致。
+  - 模拟器实测（emulator-5554，1080×2160，Android 11，确定性 12 篇测试数据；截图 `work/shots/v5632/`）：
+    - 顶部下拉预览：标题居中显示「进入上一篇」胶囊，两页之间无阴影，随手指平滚（`prev_capsule_mid.png`）；松手提交后胶囊保留至交接完成（`prev_capsule_handoff.png`），随后淡出、新文章完整呈现（`prev_committed.png`）。
+    - 底部上滑预览：顶部显示「进入下一篇」胶囊（`next_capsule_mid.png`）；小幅拖动松手取消后胶囊淡出、页面与拖拽前一致（`cancel_after.png`）。
+    - 首篇顶部下拉：阻尼边缘 + 「已经是第一篇」胶囊，与参考截图样式一致（`edge_first_capsule.png`）；连续滑动跨越 4+ 篇正常。
+    - 稳定性：`logcat FATAL EXCEPTION / too large` = 0。
+- 构建产物：`build/rss_signed_v5632.apk` = `../锤子阅读-RSS版.apk`（19,914,433 字节，`versionCode 3061 / versionName 5.6.32`，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481…` 不变，sha1 `1cb6083c0632c6d0ecd56a70759aaaf51dc54eb3`）。按要求未提交、未推送 GitHub（`smartisan-reader-rss` 仓库与 Release 仍停在 v5.6.29）。
+
+---
+
+## 五十七、v5.6.33 切换胶囊改为附着接缝随新内容展开/收起（不再固定漂浮）（本地构建，未上传）（2026-12-20）
+
+- 反馈：v5.6.32 的胶囊固定在页面顶部漂浮，不像属于内容；应与「已经是第一篇」胶囊观感一致，在切换处随新内容展开 / 收起。按要求继续本地处理，不提交、不推送 GitHub。
+- 改动（`RssArticleActivity.java`）：
+  - **胶囊附着接缝**：新增 `positionNavHint(gravity)`，预览拖拽期间胶囊不再停在屏幕顶部 30dp，而是钉在两页接缝处并随拖拽平移，由 `PagerStage` 边界自然裁切：
+    - 下拉上一篇：接缝 = 当前页顶边（上一篇底边进入处），胶囊置于接缝下方 2dp（落在被推下页面的标题上边距内，不遮挡标题），`translationY = offset - dp(30) + dp(2)`。
+    - 上滑下一篇：接缝 = 下一篇顶边进入处，胶囊置于接缝上方 12dp（两页交界、原标题页脚与下一篇标题之间），`translationY = H + offset - h - dp(42)`。
+    - 拖拽过程中胶囊随接缝滑入（透明度仍按 `RssArticleNav.hintAlpha(offset, 64dp)` 缓入），提交时接缝移出舞台、胶囊随边缘收起（`onPagerCommitted` 立即 `hideNavHintNow()` 复位，不再停留淡出）；取消时随页面回弹滑回边缘并 `hideNavHintQuick()` 160ms 淡出。
+  - **边缘提示保持原效果**：首篇 / 末篇的「已经是第一篇 / 已经是最后一篇」仍停在顶部 30dp / 底部 26dp（+手势条）原槽位，仅随拖拽淡入淡出（`translationY = 0`），与参考截图一致且不压标题。
+  - **清理**：`onPagerCommitted` 移除上一版「提交后固定保留再淡出」逻辑；`promoteNow` 中的 `scheduleNavHintFade(420L)` 保留为慢页交接兜底（胶囊已因裁切不可见时为空操作）。
+  - 版本号同步为 **3062 / 5.6.33**：`apktool.yml`、`AndroidManifest.xml`、`RssSettingsActivity` 关于卡片「版本 5.6.33」、`RssUpdate.CURRENT_VERSION`、`eval/Compare.java` 全部标签。
+- 验证：
+  - Unit50：更新 v5.6.33 胶囊接缝附着 / 收起断言与版本边界，**RESULT pass=894 fail=0**。
+  - Compare：`v50/*.jsonl` 3 个文件与上版字节一致；报告前 74 行替换为 v5.6.33 输出，规范化版本号后一致。
+  - 模拟器实测（emulator-5554，1080×2160，Android 11，确定性 12 篇测试数据；截图 `work/shots/v5633/`）：
+    - 下拉上一篇：小幅拖动胶囊出现在接缝下方、紧贴标题上方留白处（`prev_seam_small.png`），大幅拖动随接缝下移（`prev_seam_big.png`），不压标题；松手取消后页面复原、胶囊随边缘收起（`prev_cancel_after.png`）。
+    - 上滑下一篇：拖动中胶囊位于旧页页脚与下一篇标题之间的接缝上方，随新页内容上移展开（`next_seam_mid.png`）；提交后新页完整呈现、胶囊随接缝移出舞台收起，无固定漂浮残影。
+    - 首篇顶部下拉：「已经是第一篇」胶囊仍位于顶部原槽位、标题上方留白，与参考截图一致（`edge_first_capsule.png`）；末篇上滑「已经是最后一篇」位于 AI 卡片上方原槽位。
+    - 稳定性：`logcat FATAL EXCEPTION / too large` = 0。
+- 构建产物：`build/rss_signed_v5633.apk` = `../锤子阅读-RSS版.apk`（19,914,433 字节，`versionCode 3062 / versionName 5.6.33`，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481…` 不变，sha1 `49f6274c92aa8c8efe5ae27a862d8a8db4222633`）。按要求未提交、未推送 GitHub（`smartisan-reader-rss` 仓库与 Release 仍停在 v5.6.29）。
+
+---
+
+## 五十八、v5.6.34 切换胶囊收进页眉留白，不再覆盖正文/标题（本地构建，未上传）（2026-12-20）
+
+- 反馈：v5.6.33 的胶囊在拖动时压在文章内容上（如「进入下一篇」压住当前页底部页脚来源行、或贴住新页标题），需要去掉覆盖。按要求继续本地处理，不提交、不推送 GitHub。
+- 改动（`RssArticleActivity.java`）：
+  - **胶囊改放接缝下方 4dp、页眉留白内**：预览拖拽时 `seamY = (PREV ? offset : H + offset)`，`navHint.setTranslationY(seamY - dp(30) + dp(4))`。胶囊始终落在接缝下方那一页的顶部留白（页面 `padding-top:28px` + 标题 `margin-top`，约 37dp 空白，胶囊高约 27dp）内：
+    - 上滑下一篇：胶囊贴在下一篇顶边下方 4dp，随新页从底部进入，位于新页标题上方，绝不压当前页页脚与下一篇标题。
+    - 下拉上一篇：胶囊贴在接缝（当前页顶边）下方 4dp，随当前页被推下而在其页眉留白中展开，位于当前页标题上方，不覆盖标题。
+    - 胶囊仍随 `PagerStage` 边界裁切：取消时随回弹滑回边缘并 160ms 快速淡出；提交时落定新页后在页眉留白内 `hideNavHintQuick()` 溶出（`onPagerCommitted` 由 `hideNavHintNow` 改为 `hideNavHintQuick`）。
+  - 首篇 / 末篇边缘提示（「已经是第一篇 / 已经是最后一篇」）保持原槽位与原地淡入淡出不变。
+  - 版本号沿用本版本 **3063 / 5.6.34**（`apktool.yml`、`AndroidManifest.xml`、`RssSettingsActivity`「版本 5.6.34」、`RssUpdate.CURRENT_VERSION`、`eval/Compare.java`）。
+- 验证：
+  - Unit50：胶囊定位断言更新为 `seamY` + `seamY - dp(30) + dp(4)`，并断言不再使用 `offset - dp(30)` / `H + offset - h` 旧公式；`RESULT pass=894 fail=0`。
+  - Compare：`v50/*.jsonl` 与上版字节一致；报告前 74 行替换为 v5.6.34 输出。
+  - 模拟器实测（emulator-5554，浅色，12 篇确定性数据；截图 `work/shots/v5634/`）：
+    - 上滑下一篇（`next_capsule_mid.png`、`next_capsule_more.png`）：胶囊「进入下一篇」位于下一篇标题上方的页眉留白内、紧贴接缝下方，随新页上移；无覆盖页脚/标题；提交后新文章完整呈现且胶囊消失（`next_committed.png`）。
+    - 下拉上一篇（`prev_capsule_small.png`、`prev_capsule_big.png`）：胶囊「进入上一篇」位于当前页标题上方留白，随页下移；提交后落在 Tech 第3篇且胶囊消失（`prev_committed.png`）。
+    - 稳定性：`logcat FATAL EXCEPTION / too large` = 0。
+- 构建产物：`build/rss_signed_v5634.apk` = `../锤子阅读-RSS版.apk`（19,914,433 字节，`versionCode 3063 / versionName 5.6.34`，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481…` 不变，sha1 `8838c766d7f63115534b16a56aeda2194d218266`）。按要求未提交、未推送 GitHub（`smartisan-reader-rss` 仓库与 Release 仍停在 v5.6.29）。
+
+---
+
+## 五十九、v5.6.35 切换胶囊在两篇内容间垂直居中（本地构建，未上传）（2026-12-20）
+
+- 反馈：v5.6.34 胶囊贴在接缝下方 4dp、偏靠新标题，页脚与新标题之间的留白上下不均；希望胶囊在「上一篇内容末尾（页脚行）」与「下一篇内容开头（标题）」之间垂直居中。
+- 改动（`RssArticleActivity.java`，`applyPagerOffset`）：
+  - 依据两页固定留白计算空隙中心：上方页面 `.footer` 底部内边距约 32dp（页脚文字墨迹底到页底），下方页面 `.rss-wrapper` 顶部 `padding-top:28px` + 标题 `margin-top:4px` 约 37dp（页顶到标题墨迹顶），间隙中点约在接缝下方 2dp。
+  - 胶囊按实测高度居中：`int h = navHint.getHeight() > 0 ? navHint.getHeight() : dp(30);` `navHint.setTranslationY(seamY + dp(2) - h / 2f - dp(30))`（布局顶距 30dp，屏幕中心 = `seamY + 2dp`）；胶囊跨在不可见的接缝两侧，两页底色一致，上下均为空白页眉/页脚留白，不压文字。
+  - PREV / NEXT 方向共用同一公式（接缝上方恒为上一页页脚留白、下方恒为下一页标题留白），上滑从底部随新页进入，下拉随当前页下移；取消随回弹滑回边缘，提交在留白内溶出（`hideNavHintQuick` 不变）。首篇 / 末篇边缘提示槽位不变。
+  - 版本号同步为 **3064 / 5.6.35**（`apktool.yml`、`AndroidManifest.xml`、`RssSettingsActivity`、`RssUpdate.CURRENT_VERSION`、`eval/Compare.java`）。
+- 验证：
+  - Unit50：胶囊定位断言更新为 `seamY + dp(2) - h / 2f - dp(30)` 与实测高度回退，并断言不再使用旧公式；**RESULT pass=892 fail=0**。
+  - Compare：`v50/*.jsonl` 与上版字节一致；报告前 74 行替换为 v5.6.35 输出。
+  - 模拟器实测（emulator-5554，浅色，12 篇确定性数据；截图 `work/shots/v5635/`）：
+    - 上滑下一篇（`next_capsule_centered.png`、`next_capsule_centered_more.png`）：「进入下一篇」位于旧页页脚行与新页标题之间正中央；逐像素测量：页脚墨迹底 1508px、标题墨迹顶 1691px（间隙中心 1599.5px），胶囊 1570–1626px（中心 1598px），偏差约 0.5dp；提交后新页完整呈现且胶囊消失（`next_committed.png`）。
+    - 下拉上一篇（`prev_capsule_centered.png`）：「进入上一篇」位于上一篇正文末行与当前标题之间居中；取消/提交均正常。
+    - 稳定性：`logcat FATAL EXCEPTION / too large` = 0。
+- 构建产物：`build/rss_signed_v5635.apk` = `../锤子阅读-RSS版.apk`（19,914,433 字节，`versionCode 3064 / versionName 5.6.35`，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481…` 不变，sha1 `022931b514303b3d210a7c0e074111eb564f1434`）。按要求未提交、未推送 GitHub（`smartisan-reader-rss` 仓库与 Release 仍停在 v5.6.29）。
+
+
+---
+
+## 六十、v5.6.36 「进入上一篇」预览钉到上一篇文末：胶囊真正落在两篇之间的留白（本地构建，未上传）（2026-12-20）
+
+- 反馈：「进入上一篇」有时仍会遮盖正文（附图中胶囊正压在被截断的正文行上），效果不稳定，要求彻底检查优化。
+- 根因定位：
+  - 暂存预览页（`incomingWeb`）从未滚动：`DIR_NEXT` 时它从底部进入、显示页顶恰好正确；`DIR_PREV` 时它在上方，接缝处露出的其实是**文章首屏靠下的一截，正文被页底硬切**，接缝上方根本没有留白（首屏末尾恰好是空白时才看着正常，所以「有时不对」）。
+  - 上一版按「上方有约 32–36dp 页脚留白、下方约 37dp 页眉留白」计算居中，NEXT 方向（当前页已滚到底、页脚在接缝上方）成立；PREV 方向假设不成立，胶囊便压在被截断的正文上。提交后新页直接停在文章开头，也与拖动中看到的内容不一致。
+- 改动（`RssArticleActivity.java`）：
+  - **PREV 暂存页钉底**：新增 `PIN_BOTTOM_SCRIPT` 与 `withBottomPin(html)`，只在 `DIR_PREV` 的暂存页 HTML 的 `</body>` 前注入脚本：加载即 `window.scrollTo(0, scrollHeight)`；监听 `load`（捕获，覆盖懒加载图片）、`resize`、`scroll` 与 `ResizeObserver(documentElement)`，页面撑高后自动重新钉底；`window.__rssPinBottomStop()` 可关闭。`prepareIncoming` 以 `dir == DIR_PREV ? withBottomPin(out.html) : out.html` 载入暂存页；同一暂存文章被复用为 PREV 且已就绪时再次调用 `__rssPinBottom()`。
+  - **显示前再钉一次**：`onStagingPainted` 在 `markIncomingReady()` / `promoteNow()` 之前对 PREV 暂存页调用 `__rssPinBottom()`；新增 `evalJs(WebView, js)` 重载供暂存页使用。
+  - **晋升即释放**：`promoteNow` 换页后在 `adoptRendered(r, true)` 之前对新的活跃页调用 `__rssPinBottomStop()`（保证滚动重报读到的是底部位置，且用户可向上正常滚动）；`fallbackPromote` 同样对 `incomingWeb` 释放。
+  - **无页脚文章同样收尾留白**：`buildHtmlWith` 在 `it.link` 为空时追加 `<style id="rss-tail">.rss-wrapper{padding-bottom:36px !important;}</style>`，与有页脚时的底部留白一致，保证任何文章末尾都有空白承托接缝。
+  - **居中校准**：`showNavHint` 内对胶囊 `measure`（优先 `getHeight()`，其次 `getMeasuredHeight()`，再回退 `dp(30)`）；位置公式改为 `navHint.setTranslationY(seamY + dp(1) - h / 2f - dp(30))`（接缝下方 1dp 为中心）。
+  - 版本号五处同步为 **3065 / 5.6.36**（`apktool.yml`、`AndroidManifest.xml`、`RssSettingsActivity`、`RssUpdate.CURRENT_VERSION`、`eval/Compare.java`）。
+  - 行为说明：PREV 变为真正的连续无缝流转——拖动时上一篇末尾（末段正文、页脚「来源 / 查看原文」、36dp 底部留白）从接缝上方向上展开；提交后落在上一篇末尾，继续向上滑读上一篇正文（到顶后可再下拉进入更早一篇），在末尾上滑回到下一篇开头。
+- 验证：
+  - Unit50：新增 `testV5636()`（钉底脚本/仅 PREV 注入/首绘前再钉/晋升前释放顺序/复用再钉/`evalJs` 重载/居中公式与实测高度/无页脚样式/版本四处与更新提示边界），并更新胶囊定位断言；**RESULT pass=911 fail=0**。
+  - Compare：`v50/*.jsonl` 3 个文件与上版字节一致；报告前 74 行替换为 v5.6.36 输出。
+  - 模拟器实测（emulator-5554，1080×2160，Android 11，12 篇确定性数据；截图 `work/shots/v5636/`）：
+    - 下拉预览（`02_prev_mid.png`、`03_prev_more.png`）：接缝上方为上一篇第 30 段末行 + 页脚「综合测试源 / 查看原文」+ 底部留白，下方为当前篇标题；胶囊「进入上一篇」逐像素测量上下间隙各 67px、中心偏差 0px（胶囊 78px 高，居中）。
+    - 提交（`04_prev_landed.png`、`13_prev_fast_landed.png`）：落到上一篇（综合第 2 篇·第 2 条）末尾，页脚完整；文章刚打开即快速下拉（暂存未就绪的 `promotePending` 路径）同样正确钉底并落地。
+    - 上滑下一篇（`05_next_small.png`、`07_next_early.png`、`08_next_landed.png`）：胶囊「进入下一篇」位于页脚与下一篇标题之间，实测上下间隙各 67px、偏差 0px；提交后落在 Tech 第 3 篇开头。
+    - 取消（`06_next_cancel_after.png` 与 `04_prev_landed.png` 逐字节一致）；首篇边缘提示（`10_edge_first.png`「已经是第一篇」原槽位）与取消（`11_edge_after.png`）不变。
+    - 稳定性：连续跨多篇切换正常；`logcat FATAL EXCEPTION / too large` = 0。
+- 构建产物：`build/rss_signed_v5636.apk` = `../锤子阅读-RSS版.apk`（19,914,433 字节，`versionCode 3065 / versionName 5.6.36`，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481…` 不变，sha1 `fd056520cddc446307ebe8fbdc8c7db4060ff17d`）。按要求未提交、未推送 GitHub（`smartisan-reader-rss` 仓库与 Release 仍停在 v5.6.29）。
+
+
+---
+
+## 六十一、v5.6.37 胶囊随提交切换滚出：不再在页面切换后滞留淡出（本地构建，未上传）（2026-12-20）
+
+- 反馈：进入上一篇 / 下一篇时，胶囊应随文章页面切换一同滚入消失，而不是切换完成后再突然消失，观感割裂。
+- 复现与根因：把系统动画时长放大 10 倍逐帧截图（`work/shots/v5637/`），PREV 提交时接缝滑到舞台底边、NEXT 滑到顶边后，胶囊按 `seamY + 1dp` 定位仍有一半（约 39px）停在边缘；提交动画结束触发 `onPagerCommitted` 才 `hideNavHintQuick()` 原地 160ms 淡出（页面已经换好），形成「切换后再消失」；且此时 `applyPagerOffset` 的拖动/回弹公式没有让胶囊随切换行程继续出画。
+- 改动（`RssArticleActivity.java`）：
+  - `applyPagerOffset(float offset)` 改为调用 `applyPagerOffset(offset, 0f)`，新增重载 `applyPagerOffset(float offset, float exitP)`；`exitP` 为提交回弹的 0..1 进度，拖拽与取消传 0（居中定位完全不变）。
+  - 胶囊位置新增出画推移：`exit = sign * (h / 2f + dp(2)) * Math.min(1f, exitP)`（PREV 向 +、NEXT 向 -，沿用实测高度 `h`），`translationY = seamY + dp(1) - h / 2f - dp(30) + exit`。`exitP = 1` 时胶囊中心越过舞台边缘 `h/2 + 2dp`，整个胶囊完全出画；位移随回弹进度平滑单调，与接缝 1:1 行程叠加，不压正文。
+  - `animatePagerTo` 的 `onAnimationUpdate` 改为 `applyPagerOffset(value, commit ? a.getAnimatedFraction() : 0f)`，即只在提交回弹时携带出画进度（取消回弹不启用；从满幅拖拽直接松手时 `from == to` 也能凭 fraction 把胶囊推出）。
+  - `onPagerCommitted` 的两次 `hideNavHintQuick()` 改为 `hideNavHintNow()`：动画结束时胶囊已被舞台裁切完全移出，页面交接后直接收起（无肉眼可见淡出），不再出现切换后的延迟消失。取消路径 `onPagerCancelled` 仍保留 `hideNavHintQuick()`（alpha 已由 `hintAlpha(offset)` 在回弹到 0 时归零）。
+  - 版本号五处同步为 **3066 / 5.6.37**（`apktool.yml`、`AndroidManifest.xml`、`RssSettingsActivity`、`RssUpdate.CURRENT_VERSION`、`eval/Compare.java`）。
+- 验证：
+  - Unit50：更新旧胶囊公式/提交隐藏断言；新增 `testV5637()`（重载与入口、commit 才传 `getAnimatedFraction()`、推移公式与符号、几何边界：`exitP=1` 时 PREV 顶边 > 舞台底、NEXT 底边 < 0，`exitP=0` 时居中不变、提交处 `hideNavHintNow()` 且无 `hideNavHintQuick()`、取消仍快速淡出、版本四处与更新边界）；并把自比较正例升级到 `v5.6.38`。**RESULT pass=928 fail=0**。
+  - Compare：`v50/*.jsonl` 3 个文件与上版字节一致；报告前 74 行替换为 v5.6.37 输出，`eval/report.md` 共 1412 行。
+  - 模拟器实测（emulator-5554，1080×2160，Android 11；10 倍动画时长逐帧 + 1x 实时）：
+    - 修复前对照（`00_before_v5636_half_capsule_edge_1x10.png`）：PREV 提交末帧胶囊残留在舞台底边约 30px 高（半颗），切换后原地淡出。
+    - 修复后 PREV（`01_prev_drag_1x10.png` → `02_prev_exit_edge_1x10.png` → `03_prev_gone_1x10.png` → `04_prev_landed_1x10.png`）：胶囊随接缝下滑，在舞台底边逐步裁切；逐帧统计舞台内胶囊底/顶边距与背景像素：额外胶囊像素 78 → 74 → 49 → 37 → **0**（settle 第 5 帧起完全为 0，AI 栏基线 186 行不变），动画结束前已完全滚出，落地无残影。
+    - 修复后 NEXT（`05_next_drag_1x10.png`、`06_next_exit_edge_1x10.png`、`07_next_landed_1x10.png`）：胶囊随接缝上滑，`next_settle_4` 在顶边被裁切、`next_settle_5` 起额外胶囊像素为 0（完全滚出），落地后新页顶部无胶囊残留。
+    - 1x 实时：`09_realtime_prev_drag`（居中无偏移）→ `10_realtime_prev_landed` 落在上一篇文末；`11_realtime_next_drag` → `12_realtime_next_landed` 落在下一篇开头；`logcat FATAL EXCEPTION / too large` = 0。
+- 构建产物：`build/rss_signed_v5637.apk` = `../锤子阅读-RSS版.apk`（19,914,433 字节，`versionCode 3066 / versionName 5.6.37`，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变，sha1 `d9527f9e00580220deedaf7f20ffabbcbc9156cc`）。按要求未提交、未推送 GitHub（`smartisan-reader-rss` 仓库与 Release 仍停在 v5.6.29）。

@@ -7,19 +7,27 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
+import android.view.VelocityTracker;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.Interpolator;
 import android.view.animation.PathInterpolator;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -45,6 +53,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import com.smartisan.reader.activities.BaseActivity;
 import smartisan.widget.TitleBar;
 
@@ -57,9 +66,13 @@ public class RssArticleActivity extends BaseActivity {
     private static final String EXTRA_CONTENT = "rss_article_content";
     private static final String EXTRA_AUTHOR = "rss_article_author";
     private static final String EXTRA_FEED = "rss_article_feed";
+    // v5.6.30: list scope the article was opened from (category tab / search / unread filter)
+    private static final String EXTRA_SCOPE_CATEGORY = "rss_article_scope_category";
+    private static final String EXTRA_SCOPE_KEYWORD = "rss_article_scope_keyword";
+    private static final String EXTRA_SCOPE_UNREAD = "rss_article_scope_unread";
 
     private WebView webView;
-    private LinearLayout webContainer;
+    private FrameLayout webContainer;
     private View stateView;
     private View progress;
     private int bottomInset;
@@ -71,6 +84,87 @@ public class RssArticleActivity extends BaseActivity {
     private String renderedSig = "";
     /** v5.6.12: increments on every load/retry/destroy so stale background work is ignored. */
     private volatile int loadGen;
+
+    // ---- v5.6.30: pull-down = 上一篇, pull-up = 下一篇 (same tab scope as the list) ----
+    private String scopeCategory;
+    private String scopeKeyword;
+    private boolean scopeUnread;
+    /** Frame that hosts the current page and the preloaded neighbour preview. */
+    private PagerStage stage;
+    /** Staging pane: the neighbour rendered by a second, identical WebView (hidden). */
+    private FrameLayout incomingPage;
+    private WebView incomingWeb;
+    private View incomingLoading;
+    private boolean incomingLoaderVisible;
+    private volatile RssItem incomingItem;
+    private int incomingDir;
+    private String incomingKey = "";
+    private volatile int incomingGen;
+    /** v5.6.31: everything built for the staged neighbour — adopted on hand-off without rebuilding. */
+    private Rendered incomingRendered;
+    private boolean incomingReady;
+    /** Neighbours of the article currently shown, resolved from the same list scope. */
+    private RssItem prevItem;
+    private RssItem nextItem;
+    private long neighborsForId = -1;
+    private String loadedArticleKey = "";
+    // page scroll state reported by the in-page script (background bridge thread -> volatile)
+    private volatile int pageScrollY;
+    private volatile int pageMaxScroll;
+    private volatile boolean pageScrollKnown;
+    private final AtomicBoolean scrollCheckPending = new AtomicBoolean(false);
+    // gesture state
+    private final Handler uiHandler = new Handler(Looper.getMainLooper());
+    private VelocityTracker pagerVt;
+    private ValueAnimator pagerAnim;
+    private int pagerDir;
+    private float pagerOffset;
+    private float pagerAnchorY;
+    private boolean pagerEdgeMode;
+    private float pagerTopAnchorY = Float.NaN;
+    private float pagerBottomAnchorY = Float.NaN;
+    private boolean pagerTouching;
+    // v5.6.32: one quiet capsule at the top for the hand-off ("进入上一篇 / 进入下一篇")
+    // and the edge notice ("已经是第一篇 / 已经是最后一篇")
+    private TextView navHint;
+    private int hintToken;
+    private Runnable hintFadeRunnable;
+    /** v5.6.31: hand-off committed before the staged page finished painting. */
+    private boolean promotePending;
+    private RssItem promoteTarget;
+    private int promoteToken;
+    private Runnable promoteWatchdog;
+    /** v5.6.31: quiet window so staging never competes with the visible page's frames. */
+    private long previewNotBefore;
+    private boolean previewRefreshPosted;
+
+    /** v5.6.31: an article fully rendered to reader HTML plus the state adopted with it. */
+    private static final class Rendered {
+        RssItem article;
+        RssLayout.Plan plan;
+        String key;
+        String sig;
+        String fontClass;
+        String html;
+        String rawHtml;
+        String plain;
+        List<String> paras;
+        String trSig;
+        String aiSig;
+        String cachedAi;
+        Map<Integer, String> cachedTr;
+        int titleIndex;
+        RssItem prev;
+        RssItem next;
+        boolean hasNav;
+    }
+
+    /** v5.6.31: one page pane = WebView + its loading overlay. Both panes are identical. */
+    private static final class PagePane {
+        FrameLayout box;
+        WebView web;
+        View loader;
+    }
 
     // v4.2: AI summary card (collapsed by default, expands to show the generated summary)
     private LinearLayout aiCard;
@@ -85,6 +179,8 @@ public class RssArticleActivity extends BaseActivity {
     private boolean aiRequested;
     // v4.5: retry progress + cancelable request
     private RssAi.Request aiReq;
+    /** v5.6.30: bumps when the article switches / the card resets; stale AI callbacks are ignored. */
+    private volatile int aiGen;
     private int aiAttempt;
     private int aiMaxAttempts = RssAi.MAX_ATTEMPTS;
     private String aiLastError = "";
@@ -94,6 +190,8 @@ public class RssArticleActivity extends BaseActivity {
     private boolean trOn;
     private boolean trBusy;
     private RssAi.Request trReq;
+    /** v5.6.30: bumps whenever a translation request is started / cancelled; stale callbacks are ignored. */
+    private volatile int trGen;
     /** Translated paragraphs of the current article, indexed by data-tr order. */
     private final Map<Integer, String> trMap = new HashMap<Integer, String>();
     /** Plain text of each translatable block in the cleaned article HTML (for translation). */
@@ -112,6 +210,15 @@ public class RssArticleActivity extends BaseActivity {
 
 
     public static void open(Context ctx, RssItem it) {
+        open(ctx, it, null, null, false);
+    }
+
+    /**
+     * v5.6.30: opens an article remembering the list scope it was tapped from, so the
+     * pull-down / pull-up neighbours are resolved inside that same category tab (and the
+     * active search keyword / unread-only filter, when present).
+     */
+    public static void open(Context ctx, RssItem it, String category, String keyword, boolean unreadOnly) {
         if (ctx == null || it == null) return;
         Intent i = new Intent(ctx, RssArticleActivity.class);
         i.putExtra(EXTRA_ID, it.id);
@@ -120,6 +227,9 @@ public class RssArticleActivity extends BaseActivity {
         i.putExtra(EXTRA_CONTENT, it.content);
         i.putExtra(EXTRA_AUTHOR, it.author);
         i.putExtra(EXTRA_FEED, it.feedTitle);
+        if (category != null) i.putExtra(EXTRA_SCOPE_CATEGORY, category);
+        if (keyword != null && keyword.trim().length() > 0) i.putExtra(EXTRA_SCOPE_KEYWORD, keyword.trim());
+        if (unreadOnly) i.putExtra(EXTRA_SCOPE_UNREAD, true);
         if (!(ctx instanceof android.app.Activity)) {
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         }
@@ -132,6 +242,10 @@ public class RssArticleActivity extends BaseActivity {
         super.onCreate(savedInstanceState);
         lastTrMode = RssPrefs.aiTrMode(this);
         fontClass = RssPrefs.articleFontClass(this);
+        scopeCategory = getIntent().getStringExtra(EXTRA_SCOPE_CATEGORY);
+        scopeKeyword = getIntent().getStringExtra(EXTRA_SCOPE_KEYWORD);
+        if (scopeKeyword != null && scopeKeyword.trim().length() == 0) scopeKeyword = null;
+        scopeUnread = getIntent().getBooleanExtra(EXTRA_SCOPE_UNREAD, false);
 
         final RelativeLayout root = new RelativeLayout(this);
         root.setBackgroundColor(RssColors.pageBg(this));
@@ -191,16 +305,25 @@ public class RssArticleActivity extends BaseActivity {
             }
         });
 
-        // v4.2: vertical container hosts the WebView; the AI card is a bottom-peeking panel
-        // that sits above it (v4.4).
-        webContainer = new LinearLayout(this);
-        webContainer.setOrientation(LinearLayout.VERTICAL);
-        webContainer.setBackgroundColor(RssColors.pageBg(this));
+        // v5.6.30/v5.6.31: stage hosts two identical page panes — the visible article and a
+        // hidden staging pane that renders the neighbour completely. Committing a hand-off
+        // swaps their roles (no reload, no rebuild), so the new article is on screen in the
+        // same frame it finishes rolling in.
         RelativeLayout.LayoutParams lpWeb = new RelativeLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         // BELOW must point at a direct child of root; title_bar itself lives inside titleRoot.
         lpWeb.addRule(RelativeLayout.BELOW, titleRoot.getId());
-        root.addView(webContainer, lpWeb);
+        stage = new PagerStage(this);
+        stage.setBackgroundColor(RssColors.pageBg(this));
+        root.addView(stage, lpWeb);
+
+        PagePane mainPane = createPagePane();
+        webContainer = mainPane.box;
+        webView = mainPane.web;
+        progress = mainPane.loader;
+        progress.setVisibility(View.VISIBLE);
+        stage.addView(webContainer, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         // v4.5: title bar bottom shadow drawn above the WebView, directly over the article.
         View topShadow = new View(this);
@@ -225,116 +348,13 @@ public class RssArticleActivity extends BaseActivity {
         lpDivider.addRule(RelativeLayout.BELOW, titleRoot.getId());
         root.addView(topDivider, lpDivider);
 
-        webView = new WebView(this);
-        webView.setBackgroundColor(RssColors.pageBg(this));
-        webContainer.addView(webView, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        // loading indicator + error state overlay (built in code to avoid <merge> layouts)
-        progress = new FrameLayout(this);
-        progress.setBackgroundColor(RssColors.loadingBg(this));
-        android.widget.ProgressBar pb = new android.widget.ProgressBar(this);
-        try {
-            pb.setIndeterminateDrawable(getResources().getDrawable(R.drawable.ic_loading_large));
-        } catch (Throwable ignored) {
-        }
-        FrameLayout.LayoutParams pbLp = new FrameLayout.LayoutParams(dp(48), dp(48));
-        pbLp.gravity = android.view.Gravity.CENTER;
-        ((FrameLayout) progress).addView(pb, pbLp);
-        progress.setClickable(false);
-        webContainer.addView(progress, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        // v5.6.32: overlays live above the panes; the staging pane is inserted at index 1
+        buildNavHint();
 
         stateView = buildErrorView();
-        webContainer.addView(stateView, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         stateView.setVisibility(View.GONE);
-
-        WebSettings ws = webView.getSettings();
-        ws.setJavaScriptEnabled(true);
-        ws.setDomStorageEnabled(false);
-        ws.setLoadsImagesAutomatically(true);
-        ws.setBlockNetworkImage(false);
-        ws.setAllowFileAccess(true);
-        ws.setAllowFileAccessFromFileURLs(true);
-        ws.setAllowUniversalAccessFromFileURLs(true);
-        ws.setUseWideViewPort(true);
-        ws.setLoadWithOverviewMode(true);
-        ws.setBuiltInZoomControls(false);
-        ws.setDisplayZoomControls(false);
-        ws.setTextZoom(100);
-        ws.setCacheMode(WebSettings.LOAD_DEFAULT);
-        // v4.7: feed bodies mix http images into an https-ish page; the WebView must not block them.
-        try {
-            if (Build.VERSION.SDK_INT >= 21) ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-        } catch (Throwable ignored) {
-        }
-        webView.setWebViewClient(new WebViewClient() {
-            // v4.7: images are fetched here so they carry a Referer of the article's site and
-            // a browser-like User-Agent. Several CDNs (e.g. cdnfile.sspai.com) reject image
-            // requests without the right Referer (403), which is why feed images failed to load.
-            @Override
-            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                try {
-                    if (request != null && request.getUrl() != null) {
-                        return intercept(request.getUrl().toString(), request.getRequestHeaders());
-                    }
-                } catch (Throwable ignored) {
-                }
-                return super.shouldInterceptRequest(view, request);
-            }
-
-            @Override
-            public WebResourceResponse shouldInterceptRequest(WebView view, String url) {
-                try {
-                    return intercept(url, null);
-                } catch (Throwable ignored) {
-                }
-                return super.shouldInterceptRequest(view, url);
-            }
-
-            @Override
-            public void onPageStarted(WebView view, String url, Bitmap favicon) {
-                super.onPageStarted(view, url, favicon);
-            }
-
-            @Override
-            public void onPageCommitVisible(WebView view, String url) {
-                super.onPageCommitVisible(view, url);
-                // v5.6.12: reveal the article as soon as the main document is painted; slow
-                // images keep loading underneath instead of holding the spinner over the text.
-                if (progress != null) progress.setVisibility(View.GONE);
-            }
-
-            @Override
-            public void onPageFinished(WebView view, String url) {
-                super.onPageFinished(view, url);
-                pageShown = true;
-                if (progress != null) progress.setVisibility(View.GONE);
-                // v5.4: cached translations must be injected only after the page has loaded;
-                // otherwise the script runs against the old/blank document and is lost.
-                if (trOn && webView != null) {
-                    if (!trParas.isEmpty() && trMap.size() >= trParas.size()) {
-                        for (Map.Entry<Integer, String> e : trMap.entrySet()) {
-                            injectTranslation(e.getKey(), e.getValue());
-                        }
-                    } else if (!trBusy && trReq == null) {
-                        startTranslate();
-                    }
-                }
-            }
-
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                if (url == null) return false;
-                if (url.startsWith("http://") || url.startsWith("https://")) {
-                    RssDialogs.openBrowser(RssArticleActivity.this, url);
-                    return true;
-                }
-                return false;
-            }
-        });
-        webView.setWebChromeClient(new WebChromeClient());
+        stage.addView(stateView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         // v4.4: AI summary card is a full-width bottom-peeking panel: it is pinned to the very
         // bottom edge of the screen (under the system navigation inset, no solid strip underneath),
@@ -351,11 +371,11 @@ public class RssArticleActivity extends BaseActivity {
                 public void onLayoutChange(View v, int left, int top, int right, int bottom,
                                            int oldLeft, int oldTop, int oldRight, int oldBottom) {
                     int h = bottom - top;
-                    if (h <= 0 || webContainer == null) return;
-                    ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) webContainer.getLayoutParams();
+                    if (h <= 0 || stage == null) return;
+                    ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) stage.getLayoutParams();
                     if (lp.bottomMargin != h) {
                         lp.bottomMargin = h;
-                        webContainer.setLayoutParams(lp);
+                        stage.setLayoutParams(lp);
                     }
                 }
             });
@@ -383,11 +403,18 @@ public class RssArticleActivity extends BaseActivity {
         showLoading();
         final int gen = ++loadGen;
         final Context appCtx = getApplicationContext();
+        // v5.6.30: a new document starts at the top again; the bridge will refresh these
+        pageScrollY = 0;
+        pageMaxScroll = 0;
+        pageScrollKnown = false;
+        final String cat = scopeCategory;
+        final String kw = scopeKeyword;
+        final boolean onlyUnread = scopeUnread;
         new Thread(new Runnable() {
             @Override
             public void run() {
-                RssItem it = null;
                 try {
+                    RssItem it = null;
                     if (id > 0) it = RssStore.get(appCtx).getArticle(id);
                     if (it == null) {
                         it = new RssItem();
@@ -397,11 +424,36 @@ public class RssArticleActivity extends BaseActivity {
                         it.author = getIntent().getStringExtra(EXTRA_AUTHOR);
                         it.feedTitle = getIntent().getStringExtra(EXTRA_FEED);
                     }
-                    item = it;
                     if (it.id > 0 && !it.read) {
                         RssStore.get(appCtx).setRead(it.id, true);
                         it.read = true;
                     }
+                    final RssItem article = it;
+                    // v5.6.30: resolve the neighbours in the entered tab scope off the UI thread
+                    RssItem navPrev = null;
+                    RssItem navNext = null;
+                    if (article.id > 0) {
+                        try {
+                            RssStore store = RssStore.get(appCtx);
+                            navPrev = store.getAdjacentArticle(article.id, article.pubTime, cat, kw, onlyUnread, true);
+                            navNext = store.getAdjacentArticle(article.id, article.pubTime, cat, kw, onlyUnread, false);
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                    final Rendered r = renderArticle(article,
+                            article.content == null ? "" : article.content,
+                            RssPrefs.articleFontClass(RssArticleActivity.this),
+                            renderedSignature(), true, navPrev, navNext);
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (gen != loadGen || isFinishing() || isDestroyed() || webView == null) return;
+                            // v5.6.12: paint the stored content immediately instead of blocking the
+                            // page on fetching the original web page; the full article upgrades behind it.
+                            adoptRendered(r, false);
+                            startFullContentFetch(article, gen);
+                        }
+                    });
                 } catch (Throwable t) {
                     runOnUiThread(new Runnable() {
                         @Override
@@ -409,132 +461,9 @@ public class RssArticleActivity extends BaseActivity {
                             if (gen == loadGen && !isFinishing() && !isDestroyed()) showError();
                         }
                     });
-                    return;
                 }
-                final RssItem article = it;
-                final String excerpt = article.content == null ? "" : article.content;
-                final boolean needFull = RssService.needsFullContent(article);
-                // v5.6.12: paint the feed content immediately instead of blocking the page on
-                // fetching the original web page; the full article upgrades in behind it.
-                buildAndShow(article, excerpt, gen);
-                if (!needFull || gen != loadGen) return;
-                new Thread(new Runnable() {
-                    @Override
-                    public void run() {
-                        final String full = RssService.fetchFullContent(appCtx, article);
-                        if (full == null || full.length() == 0) return;
-                        if (gen != loadGen || isFinishing() || isDestroyed()) return;
-                        // upgrade the page in place once the original article was extracted
-                        buildAndShow(article, full, gen);
-                    }
-                }, "rss-full-content").start();
             }
         }, "rss-article-load").start();
-    }
-
-    /** v5.6.12: builds the reader page for {@code content} off the UI thread and shows it. */
-    private void buildAndShow(final RssItem it, final String content, final int gen) {
-        final String curFontClass = RssPrefs.articleFontClass(RssArticleActivity.this);
-        // v6.0: only the rule-based plan is applied
-        final RssLayout.Plan parsed = RssLayout.parsePlan(it.feedLayoutPlan);
-        plan = parsed == null ? RssLayout.defaultPlan() : parsed;
-        String rawHtml = content;
-        try {
-            rawHtml = RssLayout.apply(plan, content, it.title, it.feedTitle, it.link);
-        } catch (Throwable ignored) {
-        }
-        // v5.4: stamp translatable blocks with data-tr="i" and collect their plain text
-        // v5.6.7: the article title is translated first (index 0) alongside the body blocks
-        RssTranslate.Prepared prep = RssTranslate.prepare(rawHtml, it.title);
-        rawHtml = prep.html;
-        final List<String> paras = new ArrayList<String>(prep.paragraphs);
-        final String html = buildHtml(it, rawHtml, curFontClass, prep.titleIndex);
-        final String plain = RssParser.plainText(rawHtml);
-        // v5.5.5: cached translations / AI summary persisted with the article row.
-        // Only reused while the AI settings signature still matches.
-        final String trSig = RssTranslate.cacheSig(
-                RssPrefs.aiTrUrl(RssArticleActivity.this),
-                RssPrefs.aiTrModel(RssArticleActivity.this),
-                RssPrefs.aiTrPrompt(RssArticleActivity.this))
-                + "|" + RssTranslate.paragraphsSig(paras);
-        final String aiSig = RssTranslate.cacheSig(
-                RssPrefs.aiUrl(RssArticleActivity.this),
-                RssPrefs.aiModel(RssArticleActivity.this),
-                RssPrefs.aiPrompt(RssArticleActivity.this));
-        final Map<Integer, String> cachedTr = (it.id > 0 && trSig.equals(it.trSig))
-                ? RssTranslate.decodeMap(it.trCache)
-                : new HashMap<Integer, String>();
-        final String cachedAi = (it.id > 0 && aiSig.equals(it.aiSig) && it.aiSummary != null)
-                ? it.aiSummary.trim() : "";
-        // v5.4: translation state is per article; reset when a different article is loaded
-        String key = articleKey(it);
-        if (!key.equals(trArticleKey)) {
-            cancelTranslate();
-            trMap.clear();
-            // v5.5.4: translation mode decides the initial state. "翻译常开" starts
-            // translating every article on open (when a key is configured); "手动启用"
-            // keeps the old behaviour and starts untranslated until the reader taps
-            // the title-bar button.
-            trOn = RssPrefs.aiTrAlwaysOn(RssArticleActivity.this)
-                    && RssAi.isTranslateConfigured(RssArticleActivity.this);
-            trBusy = false;
-            trArticleKey = key;
-        }
-        final String rawHtml0 = rawHtml;
-        final boolean sameArticle = trParas.size() == paras.size()
-                && trParas.equals(paras);
-        runOnUiThread(new Runnable() {
-            @Override
-            public void run() {
-                if (gen != loadGen || isFinishing() || isDestroyed()) return;
-                loaded = true;
-                fontClass = curFontClass;
-                aiPlain = plain;
-                renderedSig = RssPrefs.articleFontClass(RssArticleActivity.this) + "|"
-                        + RssPrefs.articleFontFamily(RssArticleActivity.this) + "|"
-                        + RssPrefs.articleFontWeight(RssArticleActivity.this) + "|"
-                        + RssColors.isNight(RssArticleActivity.this);
-                lastRawHtml = rawHtml0;
-                lastBodyClass = curFontClass;
-                trTitleIndex = prep.titleIndex;
-                trCacheSig = trSig;
-                aiCacheSig = aiSig;
-                if (!sameArticle) {
-                    // v5.6.12: an in-place upgrade changed the text; drop the old translation
-                    // request so stale paragraphs cannot be injected into the new document.
-                    if (trBusy || trReq != null) cancelTranslate();
-                    trParas.clear();
-                    trParas.addAll(paras);
-                    trMap.clear();
-                    // v5.5.5: restore cached translations (only indices still present)
-                    if (!cachedTr.isEmpty()) {
-                        for (Map.Entry<Integer, String> e : cachedTr.entrySet()) {
-                            if (e.getKey() != null && e.getKey() >= 0 && e.getKey() < paras.size()) {
-                                trMap.put(e.getKey(), e.getValue());
-                            }
-                        }
-                    }
-                }
-                // v5.5.5: restore a cached AI summary — no repeat request on reopen
-                if (cachedAi.length() > 0 && !"done".equals(aiState)) {
-                    aiSummary = cachedAi;
-                    aiState = "done";
-                    aiError = "";
-                    aiRequested = false;
-                }
-                webView.loadDataWithBaseURL("file:///android_asset/", html, "text/html", "utf-8", null);
-                webView.clearHistory();
-                refreshAiCard();
-                refreshTranslateButton();
-                if (trOn) {
-                    if (trMap.size() >= trParas.size() && !trParas.isEmpty()) {
-                        // all paragraphs cached: onPageFinished restores them once the page is ready
-                    } else {
-                        startTranslate();
-                    }
-                }
-            }
-        });
     }
 
     /** Stable key of an article (id when stored, otherwise its link) used to keep translation state. */
@@ -542,6 +471,374 @@ public class RssArticleActivity extends BaseActivity {
         if (it == null) return "";
         if (it.id > 0) return "id:" + it.id;
         return "link:" + (it.link == null ? "" : it.link);
+    }
+
+    /**
+     * v5.6.31: renders one article completely (layout plan, AI translation stamps, reader HTML
+     * and its cached translation / summary state). Runs off the UI thread for both the active
+     * page and the hidden staging pane, so a hand-off never has to build anything.
+     */
+    private Rendered renderArticle(RssItem it, String content, String font, String sig,
+                                   boolean withNav, RssItem navPrev, RssItem navNext) {
+        Rendered r = new Rendered();
+        r.article = it;
+        r.key = articleKey(it);
+        r.sig = sig;
+        r.fontClass = font;
+        r.plan = RssLayout.parsePlan(it.feedLayoutPlan);
+        if (r.plan == null) r.plan = RssLayout.defaultPlan();
+        String rawHtml = content == null ? "" : content;
+        try {
+            rawHtml = RssLayout.apply(r.plan, rawHtml, it.title, it.feedTitle, it.link);
+        } catch (Throwable ignored) {
+        }
+        // v5.4: stamp translatable blocks with data-tr="i" and collect their plain text
+        // v5.6.7: the article title is translated first (index 0) alongside the body blocks
+        RssTranslate.Prepared prep = RssTranslate.prepare(rawHtml, it.title);
+        rawHtml = prep.html;
+        r.rawHtml = rawHtml;
+        r.titleIndex = prep.titleIndex;
+        r.paras = new ArrayList<String>(prep.paragraphs);
+        r.html = buildHtmlWith(it, rawHtml, font, prep.titleIndex, r.plan);
+        r.plain = RssParser.plainText(rawHtml);
+        // v5.5.5: cached translations / AI summary persisted with the article row.
+        // Only reused while the AI settings signature still matches.
+        r.trSig = RssTranslate.cacheSig(
+                RssPrefs.aiTrUrl(RssArticleActivity.this),
+                RssPrefs.aiTrModel(RssArticleActivity.this),
+                RssPrefs.aiTrPrompt(RssArticleActivity.this))
+                + "|" + RssTranslate.paragraphsSig(r.paras);
+        r.aiSig = RssTranslate.cacheSig(
+                RssPrefs.aiUrl(RssArticleActivity.this),
+                RssPrefs.aiModel(RssArticleActivity.this),
+                RssPrefs.aiPrompt(RssArticleActivity.this));
+        r.cachedTr = (it.id > 0 && r.trSig.equals(it.trSig))
+                ? RssTranslate.decodeMap(it.trCache)
+                : new HashMap<Integer, String>();
+        r.cachedAi = (it.id > 0 && r.aiSig.equals(it.aiSig) && it.aiSummary != null)
+                ? it.aiSummary.trim() : "";
+        r.prev = navPrev;
+        r.next = navNext;
+        r.hasNav = withNav;
+        return r;
+    }
+
+    /**
+     * Adopts a rendered article as the active page. With {@code promote == true} the document
+     * is already loaded and painted in the (formerly staging) active WebView, so nothing is
+     * reloaded — only state and per-article caches are switched over.
+     */
+    private void adoptRendered(Rendered r, boolean promote) {
+        item = r.article;
+        plan = r.plan;
+        loaded = true;
+        fontClass = r.fontClass;
+        aiPlain = r.plain;
+        loadedArticleKey = r.key;
+        renderedSig = r.sig;
+        lastRawHtml = r.rawHtml;
+        lastBodyClass = r.fontClass;
+        trTitleIndex = r.titleIndex;
+        trCacheSig = r.trSig;
+        aiCacheSig = r.aiSig;
+        if (r.hasNav) {
+            prevItem = r.prev;
+            nextItem = r.next;
+            neighborsForId = r.article.id;
+        }
+        // v5.4: translation state is per article; reset when a different article is shown
+        cancelTranslate();
+        trMap.clear();
+        trParas.clear();
+        trParas.addAll(r.paras);
+        // v5.5.4: translation mode decides the initial state. "翻译常开" starts translating
+        // every article on open (when a key is configured); "手动启用" keeps the old behaviour
+        // and starts untranslated until the reader taps the title-bar button.
+        trOn = RssPrefs.aiTrAlwaysOn(this) && RssAi.isTranslateConfigured(this);
+        trBusy = false;
+        trArticleKey = r.key;
+        if (!r.cachedTr.isEmpty()) {
+            for (Map.Entry<Integer, String> e : r.cachedTr.entrySet()) {
+                if (e.getKey() != null && e.getKey() >= 0 && e.getKey() < trParas.size()) {
+                    trMap.put(e.getKey(), e.getValue());
+                }
+            }
+        }
+        // v5.6.30: a switched article starts from its own AI card state
+        resetAiForArticle(r.cachedAi);
+        refreshAiCard();
+        refreshTranslateButton();
+        pageScrollY = 0;
+        pageMaxScroll = 0;
+        pageScrollKnown = false;
+        if (!promote) {
+            loadPageInto(webView, r.article, r.html, -1);
+            if (trOn) {
+                if (!trParas.isEmpty() && trMap.size() >= trParas.size()) {
+                    // all paragraphs cached: onPageFinished restores them once the page is ready
+                } else {
+                    startTranslate();
+                }
+            }
+            return;
+        }
+        // v5.6.31: promoted page is already on screen — re-sync scroll and restore translations
+        evalJs("if(window.__rssReportScroll)window.__rssReportScroll();");
+        if (trOn) {
+            if (!trParas.isEmpty() && trMap.size() >= trParas.size()) {
+                for (Map.Entry<Integer, String> e : trMap.entrySet()) {
+                    injectTranslation(e.getKey(), e.getValue());
+                }
+            } else if (!trBusy && trReq == null) {
+                startTranslate();
+            }
+        }
+    }
+
+    /** v5.6.31: re-renders the current article in place after a typography / theme change. */
+    private void applyReload(Rendered r) {
+        lastRawHtml = r.rawHtml;
+        lastBodyClass = r.fontClass;
+        trTitleIndex = r.titleIndex;
+        trCacheSig = r.trSig;
+        aiCacheSig = r.aiSig;
+        plan = r.plan;
+        fontClass = r.fontClass;
+        aiPlain = r.plain;
+        renderedSig = r.sig;
+        pageScrollY = 0;
+        pageMaxScroll = 0;
+        pageScrollKnown = false;
+        loadPageInto(webView, item, r.html, -1);
+        // v5.4: cached translations are restored in onPageFinished; if nothing is cached yet,
+        // start translating right away.
+        if (trOn && trMap.isEmpty()) startTranslate();
+        // v5.6.31: the staged neighbour was built with the old typography — restage after idle
+        invalidateStaging();
+        schedulePreviewRefresh(320L);
+    }
+
+    /** v5.6.12: upgrades the page in place once the original article's full text arrives. */
+    private void applyInPlaceUpgrade(Rendered r) {
+        boolean sameArticle = trParas.size() == r.paras.size() && trParas.equals(r.paras);
+        plan = r.plan;
+        fontClass = r.fontClass;
+        aiPlain = r.plain;
+        renderedSig = r.sig;
+        lastRawHtml = r.rawHtml;
+        lastBodyClass = r.fontClass;
+        trTitleIndex = r.titleIndex;
+        trCacheSig = r.trSig;
+        aiCacheSig = r.aiSig;
+        pageScrollY = 0;
+        pageMaxScroll = 0;
+        pageScrollKnown = false;
+        if (!sameArticle) {
+            // v5.6.12: an in-place upgrade changed the text; drop the old translation
+            // request so stale paragraphs cannot be injected into the new document.
+            if (trBusy || trReq != null) cancelTranslate();
+            trParas.clear();
+            trParas.addAll(r.paras);
+            trMap.clear();
+            if (!r.cachedTr.isEmpty()) {
+                for (Map.Entry<Integer, String> e : r.cachedTr.entrySet()) {
+                    if (e.getKey() != null && e.getKey() >= 0 && e.getKey() < r.paras.size()) {
+                        trMap.put(e.getKey(), e.getValue());
+                    }
+                }
+            }
+        }
+        if (r.cachedAi.length() > 0 && !"done".equals(aiState)) {
+            aiSummary = r.cachedAi;
+            aiState = "done";
+            aiError = "";
+            aiRequested = false;
+        }
+        refreshAiCard();
+        refreshTranslateButton();
+        loadPageInto(webView, item, r.html, -1);
+        if (trOn) {
+            if (!trParas.isEmpty() && trMap.size() >= trParas.size()) {
+                // restored in onPageFinished
+            } else {
+                startTranslate();
+            }
+        }
+        schedulePreviewRefresh(300L);
+    }
+
+    /** v5.6.12: fetches the original article in the background and upgrades the page in place. */
+    private void startFullContentFetch(final RssItem article, final int gen) {
+        if (article == null || !RssService.needsFullContent(article)) return;
+        final Context appCtx = getApplicationContext();
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final String full;
+                try {
+                    full = RssService.fetchFullContent(appCtx, article);
+                } catch (Throwable t) {
+                    return;
+                }
+                if (full == null || full.length() == 0) return;
+                if (gen != loadGen || isFinishing() || isDestroyed()) return;
+                final Rendered r;
+                try {
+                    r = renderArticle(article, full,
+                            RssPrefs.articleFontClass(RssArticleActivity.this),
+                            renderedSignature(), false, null, null);
+                } catch (Throwable t) {
+                    return;
+                }
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (gen != loadGen || isFinishing() || isDestroyed() || webView == null) return;
+                        if (item == null || item.id != article.id) return;
+                        applyInPlaceUpgrade(r);
+                    }
+                });
+            }
+        }, "rss-full-content").start();
+    }
+
+    /** v5.6.31: shared WebView setup for both the active and the staging pane. */
+    @SuppressLint("SetJavaScriptEnabled")
+    private void configurePageWebView(final WebView wv) {
+        wv.setBackgroundColor(RssColors.pageBg(this));
+        // v5.6.30: no glow / stretch — the page itself rolls once the edge is reached
+        wv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        wv.addJavascriptInterface(new ScrollBridge(wv), "RssScrollBridge");
+        WebSettings ws = wv.getSettings();
+        ws.setJavaScriptEnabled(true);
+        ws.setDomStorageEnabled(false);
+        ws.setLoadsImagesAutomatically(true);
+        ws.setBlockNetworkImage(false);
+        ws.setAllowFileAccess(true);
+        ws.setAllowFileAccessFromFileURLs(true);
+        ws.setAllowUniversalAccessFromFileURLs(true);
+        ws.setUseWideViewPort(true);
+        ws.setLoadWithOverviewMode(true);
+        ws.setBuiltInZoomControls(false);
+        ws.setDisplayZoomControls(false);
+        ws.setTextZoom(100);
+        ws.setCacheMode(WebSettings.LOAD_DEFAULT);
+        // v4.7: feed bodies mix http images into an https-ish page; the WebView must not block them.
+        try {
+            if (Build.VERSION.SDK_INT >= 21) ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+        } catch (Throwable ignored) {
+        }
+        wv.setWebChromeClient(new WebChromeClient());
+    }
+
+    /** v5.6.31: builds one page pane (WebView + full-page loading overlay). */
+    private PagePane createPagePane() {
+        PagePane pane = new PagePane();
+        FrameLayout box = new FrameLayout(this);
+        box.setBackgroundColor(RssColors.pageBg(this));
+        WebView wv = new WebView(this);
+        configurePageWebView(wv);
+        FrameLayout loader = new FrameLayout(this);
+        loader.setBackgroundColor(RssColors.loadingBg(this));
+        android.widget.ProgressBar pb = new android.widget.ProgressBar(this);
+        try {
+            pb.setIndeterminateDrawable(getResources().getDrawable(R.drawable.ic_loading_large));
+        } catch (Throwable ignored) {
+        }
+        FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(dp(48), dp(48));
+        plp.gravity = Gravity.CENTER;
+        loader.addView(pb, plp);
+        loader.setClickable(false);
+        box.addView(wv, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        box.addView(loader, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        pane.box = box;
+        pane.web = wv;
+        pane.loader = loader;
+        return pane;
+    }
+
+    /**
+     * v5.6.31: loads a rendered page into {@code wv}, binding its image requests to
+     * {@code article}'s own Referer and routing paint callbacks by the WebView's current role
+     * (active or staging), so a promoted page keeps working without being reloaded.
+     */
+    private void loadPageInto(final WebView wv, final RssItem article, final String html,
+                              final int stageGen) {
+        if (wv == null) return;
+        wv.setWebViewClient(new WebViewClient() {
+            // v4.7: images are fetched here so they carry a Referer of the article's site and
+            // a browser-like User-Agent. Several CDNs (e.g. cdnfile.sspai.com) reject image
+            // requests without the right Referer (403), which is why feed images failed to load.
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                try {
+                    if (request != null && request.getUrl() != null) {
+                        return interceptFor(article, request.getUrl().toString(), request.getRequestHeaders());
+                    }
+                } catch (Throwable ignored) {
+                }
+                return super.shouldInterceptRequest(view, request);
+            }
+
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, String url) {
+                try {
+                    return interceptFor(article, url, null);
+                } catch (Throwable ignored) {
+                }
+                return super.shouldInterceptRequest(view, url);
+            }
+
+            @Override
+            public void onPageCommitVisible(WebView view, String url) {
+                super.onPageCommitVisible(view, url);
+                if (wv == webView) {
+                    // v5.6.12: reveal the article as soon as the main document is painted; slow
+                    // images keep loading underneath instead of holding the spinner over the text.
+                    if (progress != null) progress.setVisibility(View.GONE);
+                    onMainPagePainted();
+                } else if (wv == incomingWeb) {
+                    onStagingPainted(stageGen);
+                }
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                if (wv == webView) {
+                    pageShown = true;
+                    if (progress != null) progress.setVisibility(View.GONE);
+                    onMainPagePainted();
+                    // v5.4: cached translations must be injected only after the page has loaded;
+                    // otherwise the script runs against the old/blank document and is lost.
+                    if (trOn && webView != null) {
+                        if (!trParas.isEmpty() && trMap.size() >= trParas.size()) {
+                            for (Map.Entry<Integer, String> e : trMap.entrySet()) {
+                                injectTranslation(e.getKey(), e.getValue());
+                            }
+                        } else if (!trBusy && trReq == null) {
+                            startTranslate();
+                        }
+                    }
+                } else if (wv == incomingWeb) {
+                    onStagingPainted(stageGen);
+                }
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                if (url == null) return false;
+                if (url.startsWith("http://") || url.startsWith("https://")) {
+                    RssDialogs.openBrowser(RssArticleActivity.this, url);
+                    return true;
+                }
+                return false;
+            }
+        });
+        wv.loadDataWithBaseURL("file:///android_asset/", html, "text/html", "utf-8", null);
+        wv.clearHistory();
     }
 
     private View buildErrorView() {
@@ -624,6 +921,12 @@ public class RssArticleActivity extends BaseActivity {
     }
 
     private String buildHtml(RssItem it, String content, String bodyClass, int titleTrIndex) {
+        return buildHtmlWith(it, content, bodyClass, titleTrIndex, plan);
+    }
+
+    /** v5.6.30: same page template for the current article and for the neighbour preview. */
+    private String buildHtmlWith(RssItem it, String content, String bodyClass, int titleTrIndex,
+                                 RssLayout.Plan pagePlan) {
         StringBuilder sb = new StringBuilder(4096);
         sb.append("<html><head><title></title><meta charset='utf-8'>");
         sb.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no\">");
@@ -640,7 +943,7 @@ public class RssArticleActivity extends BaseActivity {
                 sb.append("<style id=\"rss-fonts\">").append(faceCss).append("</style>");
             }
             sb.append("<style id=\"rss-plan\">")
-                    .append(RssLayout.css(plan, RssColors.isNight(this), fs,
+                    .append(RssLayout.css(pagePlan, RssColors.isNight(this), fs,
                             RssPrefs.articleFontFamilyCss(this),
                             RssPrefs.fontWeightCss(RssPrefs.articleFontWeight(this)),
                             latin))
@@ -649,6 +952,11 @@ public class RssArticleActivity extends BaseActivity {
         }
         // v4.1: keep every feed image proportional regardless of stale width/height attributes
         sb.append("<style id=\"rss-img\">.rss-wrapper .content img{height:auto !important;max-width:100% !important;}</style>");
+        if (TextUtils.isEmpty(it.link)) {
+            // v5.6.36: no footer -> keep the same bottom breathing room as the footer's
+            // padding, so a page always ends in blank space at the hand-off seam
+            sb.append("<style id=\"rss-tail\">.rss-wrapper{padding-bottom:36px !important;}</style>");
+        }
         if (RssColors.isNight(this)) {
             sb.append("<style id=\"rss-dark\">");
             sb.append("html,body{background:#1b1b1b !important;color:#c8c8c8 !important;}");
@@ -697,6 +1005,24 @@ public class RssArticleActivity extends BaseActivity {
             sb.append("<div class=\"footer\"><h6>").append(escape(it.feedTitle == null ? "RSS" : it.feedTitle))
                     .append("</h6><a href=\"").append(escapeAttr(it.link)).append("\">查看原文</a></div>");
         }
+        // v5.6.30: report scroll position / range to the native edge hand-off
+        sb.append("<script>(function(){");
+        sb.append("function rep(){try{");
+        sb.append("var y=window.pageYOffset||document.documentElement.scrollTop||(document.body?document.body.scrollTop:0)||0;");
+        sb.append("var d=document.documentElement,b=document.body;");
+        sb.append("var sh=Math.max(d?d.scrollHeight:0,b?b.scrollHeight:0);");
+        sb.append("var vh=window.innerHeight||(d?d.clientHeight:0)||0;");
+        sb.append("var mx=sh-vh;if(mx<0)mx=0;");
+        sb.append("if(window.RssScrollBridge)window.RssScrollBridge.update(Math.round(y),Math.round(mx));");
+        sb.append("}catch(e){}}");
+        sb.append("window.__rssReportScroll=rep;");
+        sb.append("window.addEventListener('scroll',rep,{passive:true});");
+        sb.append("window.addEventListener('resize',rep,false);");
+        sb.append("window.addEventListener('load',rep,false);");
+        sb.append("document.addEventListener('DOMContentLoaded',rep,false);");
+        sb.append("document.addEventListener('load',rep,true);");
+        sb.append("if(window.ResizeObserver){try{new ResizeObserver(rep).observe(document.body);}catch(e){}}");
+        sb.append("rep();})();</script>");
         sb.append("</div></body></html>");
         return sb.toString();
     }
@@ -775,10 +1101,11 @@ public class RssArticleActivity extends BaseActivity {
         }
         // show a pending placeholder under every not-yet-translated block
         for (int idx : pendingIdx) injectTranslation(idx, null);
+        final int gen = ++trGen;
         trReq = RssAi.translateAll(this, pending, new RssAi.TranslateCallback() {
             @Override
             public void onParagraph(int index, String translation) {
-                if (isFinishing() || isDestroyed() || !trOn) return;
+                if (gen != trGen || isFinishing() || isDestroyed() || !trOn) return;
                 if (index < 0 || index >= pendingIdx.size()) return;
                 int paraIdx = pendingIdx.get(index);
                 trMap.put(paraIdx, translation);
@@ -788,6 +1115,7 @@ public class RssArticleActivity extends BaseActivity {
 
             @Override
             public void onDone(String error, boolean cancelled) {
+                if (gen != trGen) return;
                 if (isFinishing() || isDestroyed()) return;
                 trReq = null;
                 trBusy = false;
@@ -844,6 +1172,7 @@ public class RssArticleActivity extends BaseActivity {
     }
 
     private void cancelTranslate() {
+        trGen++;
         RssAi.Request r = trReq;
         trReq = null;
         if (r != null) r.cancel();
@@ -916,7 +1245,7 @@ public class RssArticleActivity extends BaseActivity {
             sb.append("tr.className='rss-tr").append(error ? " rss-tr-error" : "").append("';")
                     .append("tr.textContent=").append(jsString(translation)).append(";");
         }
-        sb.append("})();");
+        sb.append("if(window.__rssReportScroll)window.__rssReportScroll();})();");
         return sb.toString();
     }
 
@@ -982,13 +1311,14 @@ public class RssArticleActivity extends BaseActivity {
         if (aiCard != null) {
             aiCard.setPadding(padH, dp(12), padH, dp(12) + bottomInset);
         }
-        if (webContainer != null) {
-            // With the AI panel the WebView already stops above it; without it the container
-            // keeps the last lines above the gesture bar while its background fills the edge.
-            int padBottom = aiCard == null ? bottomInset : 0;
-            if (webContainer.getPaddingBottom() != padBottom) {
-                webContainer.setPadding(0, 0, 0, padBottom);
-            }
+        // With the AI panel the WebViews already stop above it; without it each pane keeps the
+        // last lines above the gesture bar while its background fills the edge.
+        int padBottom = aiCard == null ? bottomInset : 0;
+        if (webContainer != null && webContainer.getPaddingBottom() != padBottom) {
+            webContainer.setPadding(0, 0, 0, padBottom);
+        }
+        if (incomingPage != null && incomingPage.getPaddingBottom() != padBottom) {
+            incomingPage.setPadding(0, 0, 0, padBottom);
         }
     }
 
@@ -1281,6 +1611,45 @@ public class RssArticleActivity extends BaseActivity {
         }
     }
 
+    /**
+     * v5.6.30: when the page switches to a neighbour, the AI card starts from that article's
+     * own persisted summary (or collapsed empty) — never the previous article's state.
+     */
+    private void resetAiForArticle(String cachedAi) {
+        aiGen++;
+        if (aiAnim != null) {
+            aiAnim.cancel();
+            aiAnim = null;
+        }
+        if (aiReq != null) {
+            aiReq.cancel();
+            aiReq = null;
+        }
+        aiRequested = false;
+        aiExpanded = false;
+        aiAttempt = 0;
+        aiLastError = "";
+        aiError = "";
+        if (aiBodyWrap != null) {
+            aiBodyWrap.setVisibility(View.GONE);
+            aiBodyWrap.setAlpha(1f);
+            aiBodyWrap.setTranslationY(0f);
+            ViewGroup.LayoutParams lp = aiBodyWrap.getLayoutParams();
+            if (lp != null) {
+                lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                aiBodyWrap.setLayoutParams(lp);
+            }
+        }
+        if (aiCard != null) aiCard.setTranslationY(0f);
+        if (cachedAi != null && cachedAi.length() > 0) {
+            aiSummary = cachedAi;
+            aiState = "done";
+        } else {
+            aiSummary = "";
+            aiState = "";
+        }
+    }
+
     private void requestAiSummary() {
         if (aiRequested) return;
         aiRequested = true;
@@ -1299,12 +1668,16 @@ public class RssArticleActivity extends BaseActivity {
         refreshAiCard();
         final String title = item == null ? "" : item.title;
         final String plain = aiPlain;
+        final String reqKey = loadedArticleKey;
+        final int reqGen = ++aiGen;
         // v4.5: automatic multi-round retry when the model fails or returns nothing usable;
         // tapping the card (or leaving the page) interrupts the loop.
         aiReq = RssAi.summarize(this, title, plain, new RssAi.RetryCallback() {
             @Override
             public void onAttempt(int attempt, int maxAttempts, String lastError) {
                 if (isFinishing() || isDestroyed()) return;
+                // v5.6.30: a late retry from a previous article must not touch the new card
+                if (reqGen != aiGen || reqKey == null || !reqKey.equals(loadedArticleKey)) return;
                 aiAttempt = attempt;
                 aiMaxAttempts = maxAttempts;
                 if (lastError != null) aiLastError = lastError;
@@ -1315,6 +1688,7 @@ public class RssArticleActivity extends BaseActivity {
             @Override
             public void onResult(String summary, String error, boolean cancelled, int attempts) {
                 if (isFinishing() || isDestroyed()) return;
+                if (reqGen != aiGen || reqKey == null || !reqKey.equals(loadedArticleKey)) return;
                 aiReq = null;
                 aiRequested = false;
                 if (summary != null && summary.length() > 0) {
@@ -1412,9 +1786,13 @@ public class RssArticleActivity extends BaseActivity {
 
     /** v4.7: referer sent with intercepted image requests: scheme://host/ of the article. */
     private String articleReferer() {
+        return articleReferer(item);
+    }
+
+    private static String articleReferer(RssItem target) {
         try {
-            if (item != null && !TextUtils.isEmpty(item.link)) {
-                URL url = new URL(item.link);
+            if (target != null && !TextUtils.isEmpty(target.link)) {
+                URL url = new URL(target.link);
                 String protocol = url.getProtocol();
                 String host = url.getHost();
                 if (protocol != null && host != null) {
@@ -1469,6 +1847,11 @@ public class RssArticleActivity extends BaseActivity {
      * browser-like User-Agent (several CDNs reject hotlink requests with 403).
      */
     public WebResourceResponse intercept(String str, Map<String, String> map) throws Throwable {
+        return interceptFor(item, str, map);
+    }
+
+    /** v5.6.30: same image interception for a given article (preview uses its own referer). */
+    private WebResourceResponse interceptFor(RssItem target, String str, Map<String, String> map) throws Throwable {
         if (!isImageRequest(str, map)) return null;
         if (!str.startsWith("http://") && !str.startsWith("https://")) return null;
         // v5.6.12: hit the article-image disk cache first (reopening an article or changing
@@ -1485,7 +1868,7 @@ public class RssArticleActivity extends BaseActivity {
             conn.setReadTimeout(15000);
             conn.setInstanceFollowRedirects(true);
             conn.setRequestProperty("User-Agent", RssFetcher.UA);
-            String referer = articleReferer();
+            String referer = articleReferer(target);
             if (referer != null) conn.setRequestProperty("Referer", referer);
             conn.setRequestProperty("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8");
             String cookie = null;
@@ -1544,6 +1927,861 @@ public class RssArticleActivity extends BaseActivity {
                 } catch (Throwable ignored) {
                 }
             }
+        }
+    }
+
+    // ---- v5.6.30/v5.6.31: article hand-off (pull down at top = 上一篇, pull up at bottom = 下一篇) ----
+
+    /**
+     * FrameLayout that lets the article's WebView scroll normally until the finger pulls
+     * outward at the very top / bottom; from there it takes over and rolls the neighbour
+     * page in with the finger (1:1, no overshoot). A single quiet capsule at the top
+     * ("进入上一篇 / 进入下一篇", or the edge notice) is the only transition marker.
+     */
+    private final class PagerStage extends FrameLayout {
+        PagerStage(Context context) {
+            super(context);
+        }
+
+        @Override
+        public boolean onInterceptTouchEvent(MotionEvent ev) {
+            return stageIntercept(ev);
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent ev) {
+            return stageTouch(ev);
+        }
+    }
+
+    /** JS bridge for one WebView; reports from the hidden staging page are ignored. */
+    public final class ScrollBridge {
+        private final WebView owner;
+
+        ScrollBridge(WebView owner) {
+            this.owner = owner;
+        }
+
+        @JavascriptInterface
+        public void update(int y, int max) {
+            onPageScrollReported(owner, y, max);
+        }
+    }
+
+    private void onPageScrollReported(WebView owner, int y, int max) {
+        if (owner == null || owner != webView) return;
+        if (y < 0) y = 0;
+        if (max < 0) max = 0;
+        pageScrollY = y;
+        pageMaxScroll = max;
+        pageScrollKnown = true;
+        if (promotePending || pagerDir != 0 || pagerAnim != null) return;
+        if (!scrollCheckPending.compareAndSet(false, true)) return;
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                scrollCheckPending.set(false);
+                if (isFinishing() || isDestroyed()) return;
+                // v5.6.31: debounced — stage the neighbour only after scrolling settles, so
+                // building / loading the hidden page never lands on a visible scroll frame.
+                schedulePreviewRefresh(150L);
+            }
+        });
+    }
+
+    private void evalJs(String js) {
+        evalJs(webView, js);
+    }
+
+    private void evalJs(WebView wv, String js) {
+        if (wv == null || js == null) return;
+        try {
+            if (Build.VERSION.SDK_INT >= 19) wv.evaluateJavascript(js, null);
+            else wv.loadUrl("javascript:" + js);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void onMainPagePainted() {
+        evalJs("if(window.__rssReportScroll)window.__rssReportScroll();");
+        schedulePreviewRefresh(320L);
+    }
+
+    private final Runnable previewRefreshRunnable = new Runnable() {
+        @Override
+        public void run() {
+            previewRefreshPosted = false;
+            long wait = previewNotBefore - SystemClock.uptimeMillis();
+            if (wait > 0) {
+                previewRefreshPosted = true;
+                uiHandler.postDelayed(this, wait);
+                return;
+            }
+            refreshPreviewForScroll();
+        }
+    };
+
+    /** v5.6.31: schedules staging of the hidden neighbour after a quiet window. */
+    private void schedulePreviewRefresh(long delayMs) {
+        if (stage == null) return;
+        long when = SystemClock.uptimeMillis() + Math.max(0L, delayMs);
+        if (when > previewNotBefore) previewNotBefore = when;
+        if (previewRefreshPosted) return;
+        previewRefreshPosted = true;
+        uiHandler.postDelayed(previewRefreshRunnable,
+                Math.max(0L, previewNotBefore - SystemClock.uptimeMillis()));
+    }
+
+    private void cancelPreviewRefresh() {
+        previewRefreshPosted = false;
+        uiHandler.removeCallbacks(previewRefreshRunnable);
+    }
+
+    private int stageHeight() {
+        int h = stage == null ? 0 : stage.getHeight();
+        if (h <= 0) h = getResources().getDisplayMetrics().heightPixels;
+        return Math.max(1, h);
+    }
+
+    private boolean isAtTop() {
+        return !pageScrollKnown || pageScrollY <= 2;
+    }
+
+    private boolean isAtBottom() {
+        return pageScrollKnown && (pageMaxScroll <= 0 || pageScrollY >= pageMaxScroll - 2);
+    }
+
+    /** Chooses / refreshes the hidden neighbour preview for the current scroll position. */
+    private void refreshPreviewForScroll() {
+        if (promotePending || pagerDir != 0 || pagerAnim != null) return;
+        if (!loaded || item == null || stage == null || webView == null) return;
+        if (neighborsForId != item.id) return;
+        int dir = RssArticleNav.previewDirection(pageScrollKnown, pageScrollY, pageMaxScroll,
+                stageHeight(), prevItem != null, nextItem != null, incomingDir);
+        if (dir == 0) return;
+        RssItem target = dir == RssArticleNav.DIR_PREV ? prevItem : nextItem;
+        if (target == null) return;
+        prepareIncoming(target, dir);
+    }
+
+    /**
+     * v5.6.36: a PREVIOUS-article preview is stacked ABOVE the current page, so the part of it
+     * that meets the seam is its END (footer + bottom padding), never a cut mid-article line.
+     * The staged document is therefore pinned to the bottom of its own scroll range: on load,
+     * on every layout growth (lazy images / fonts), and it may be released via
+     * {@code __rssPinBottomStop()} as soon as the page is promoted to the active role.
+     */
+    private static final String PIN_BOTTOM_SCRIPT =
+            "<script>(function(){var st=window.__rssPinBottomState;" +
+            "if(!st){st=window.__rssPinBottomState={on:true,hooked:false};}" +
+            "st.on=true;" +
+            "function pin(){if(!st.on||!st.pin)return;try{" +
+            "var d=document.documentElement,b=document.body;" +
+            "var sh=Math.max(d?d.scrollHeight:0,b?b.scrollHeight:0);" +
+            "window.scrollTo(0,sh);}catch(e){}}" +
+            "st.pin=pin;window.__rssPinBottom=pin;" +
+            "window.__rssPinBottomStop=function(){st.on=false;};" +
+            "if(!st.hooked){st.hooked=true;" +
+            "window.addEventListener('load',pin,true);document.addEventListener('load',pin,true);" +
+            "window.addEventListener('resize',pin,false);" +
+            "window.addEventListener('scroll',pin,{passive:true});" +
+            "if(window.ResizeObserver){try{new ResizeObserver(pin).observe(document.documentElement);}catch(e){}}}" +
+            "pin();if(window.requestAnimationFrame)requestAnimationFrame(pin);" +
+            "setTimeout(pin,60);setTimeout(pin,220);})();</script>";
+
+    /** Injects the PREV-preview bottom pin before {@code </body>}. */
+    private static String withBottomPin(String html) {
+        if (html == null) return null;
+        int i = html.lastIndexOf("</body>");
+        if (i < 0) return html + PIN_BOTTOM_SCRIPT;
+        return html.substring(0, i) + PIN_BOTTOM_SCRIPT + html.substring(i);
+    }
+
+    /**
+     * v5.6.31: renders {@code target} into the hidden staging pane (identical WebView and
+     * full reader HTML, its own neighbours resolved in the same list scope). A no-op when
+     * that article is already staged.
+     */
+    private void prepareIncoming(final RssItem target, int dir) {
+        if (target == null || dir == 0) return;
+        String key = articleKey(target) + "|" + renderedSignature();
+        if (key.equals(incomingKey) && incomingItem != null && incomingItem.id == target.id) {
+            incomingDir = dir;
+            // v5.6.36: same article re-used for PREV — make sure its end is at the seam
+            if (dir == RssArticleNav.DIR_PREV && incomingReady) {
+                evalJs(incomingWeb, "window.__rssPinBottom&&window.__rssPinBottom();");
+            }
+            return;
+        }
+        ensureIncomingPage();
+        if (incomingPage == null || incomingWeb == null) return;
+        final int gen = ++incomingGen;
+        incomingItem = target;
+        incomingDir = dir;
+        incomingKey = key;
+        incomingRendered = null;
+        incomingReady = false;
+        incomingLoaderVisible = true;
+        int H = stageHeight();
+        incomingPage.setVisibility(View.INVISIBLE);
+        incomingPage.setTranslationY(dir == RssArticleNav.DIR_PREV ? -H : H);
+        showIncomingLoader();
+        final String font = RssPrefs.articleFontClass(this);
+        final String sig = renderedSignature();
+        final String cat = scopeCategory;
+        final String kw = scopeKeyword;
+        final boolean onlyUnread = scopeUnread;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                Rendered r;
+                try {
+                    RssStore store = RssStore.get(RssArticleActivity.this.getApplicationContext());
+                    RssItem p = null;
+                    RssItem n = null;
+                    if (target.id > 0) {
+                        p = store.getAdjacentArticle(target.id, target.pubTime, cat, kw, onlyUnread, true);
+                        n = store.getAdjacentArticle(target.id, target.pubTime, cat, kw, onlyUnread, false);
+                    }
+                    r = renderArticle(target, target.content == null ? "" : target.content,
+                            font, sig, true, p, n);
+                } catch (Throwable t) {
+                    r = null;
+                }
+                final Rendered out = r;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (gen != incomingGen || isFinishing() || isDestroyed()) return;
+                        if (out == null || incomingWeb == null) {
+                            // staging failed: a later pass retries; a pending commit falls back
+                            incomingKey = "";
+                            incomingItem = null;
+                            incomingRendered = null;
+                            incomingReady = false;
+                            if (promotePending) fallbackPromote();
+                            return;
+                        }
+                        incomingRendered = out;
+                        // v5.6.36: PREV previews show the previous article's ending at the seam
+                        loadPageInto(incomingWeb, target,
+                                dir == RssArticleNav.DIR_PREV ? withBottomPin(out.html) : out.html,
+                                gen);
+                    }
+                });
+            }
+        }, "rss-article-preview").start();
+    }
+
+    /** Lazily creates the staging pane (identical to the active pane) below the stage overlays. */
+    private void ensureIncomingPage() {
+        if (incomingPage != null || stage == null) return;
+        PagePane staging = createPagePane();
+        incomingPage = staging.box;
+        incomingWeb = staging.web;
+        incomingLoading = staging.loader;
+        incomingLoading.setAlpha(0f);
+        incomingLoading.setVisibility(View.GONE);
+        incomingPage.setVisibility(View.INVISIBLE);
+        int pad = webContainer == null ? 0 : webContainer.getPaddingBottom();
+        incomingPage.setPadding(0, 0, 0, pad);
+        stage.addView(incomingPage, 1, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    /** Drops the staged neighbour (typography / theme changed); it is rebuilt after idle. */
+    private void invalidateStaging() {
+        incomingGen++;
+        incomingItem = null;
+        incomingRendered = null;
+        incomingReady = false;
+        incomingKey = "";
+        if (incomingPage != null) {
+            incomingPage.setVisibility(View.INVISIBLE);
+        }
+    }
+
+    private android.graphics.drawable.Drawable hintBg() {
+        GradientDrawable gd = new GradientDrawable();
+        gd.setCornerRadius(dp(16));
+        gd.setColor(RssColors.panelBg(this));
+        gd.setStroke(Math.max(1, Math.round(0.5f * getResources().getDisplayMetrics().density)),
+                RssColors.divider(this));
+        return gd;
+    }
+
+    // ---- v5.6.32: unified capsule hint (hand-off indicator + edge notice) ----
+
+    /**
+     * v5.6.32: the single quiet capsule. It replaces the former edge-only hint and the
+     * dedicated buffer strip: one pill, same surface as the reader chrome, used for
+     * "进入上一篇 / 进入下一篇" while dragging and for the edge notice when there is no
+     * neighbour to enter. v5.6.33: anchored to the incoming page / page edge instead of
+     * floating at a fixed screen position.
+     */
+    private void buildNavHint() {
+        navHint = new TextView(this);
+        navHint.setTextSize(12.5f);
+        navHint.setTextColor(RssColors.meta(this));
+        navHint.setGravity(Gravity.CENTER);
+        navHint.setPadding(dp(12), dp(6), dp(12), dp(6));
+        navHint.setBackgroundDrawable(hintBg());
+        navHint.setAlpha(0f);
+        navHint.setVisibility(View.INVISIBLE);
+        navHint.setClickable(false);
+        navHint.setFocusable(false);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.gravity = Gravity.CENTER_HORIZONTAL | Gravity.TOP;
+        lp.topMargin = dp(30);
+        stage.addView(navHint, lp);
+    }
+
+    /**
+     * v5.6.33: the capsule lives in a page's top header gutter (30dp above the title, the
+     * same slot as the 「已经是第一篇」 edge notice) or, for the last-article edge notice,
+     * above the AI panel. v5.6.34: it never sits over article text — while dragging it
+     * rides a page surface (the incoming page's gutter for "next", the outgoing page's
+     * gutter for "previous") so it unfolds and folds away with the content itself.
+     */
+    private void positionNavHint(int gravity) {
+        if (navHint == null) return;
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) navHint.getLayoutParams();
+        boolean top = gravity == Gravity.TOP;
+        lp.gravity = Gravity.CENTER_HORIZONTAL | (top ? Gravity.TOP : Gravity.BOTTOM);
+        lp.topMargin = top ? dp(30) : 0;
+        lp.bottomMargin = top ? 0 : dp(26) + (aiCard == null ? bottomInset : 0);
+        navHint.setLayoutParams(lp);
+    }
+
+    private void showNavHint(String label) {
+        if (navHint == null) return;
+        hintToken++;
+        if (hintFadeRunnable != null) {
+            uiHandler.removeCallbacks(hintFadeRunnable);
+            hintFadeRunnable = null;
+        }
+        navHint.animate().cancel();
+        navHint.setText(label);
+        try {
+            // v5.6.36: measure now so centring is exact from the very first dragged frame
+            navHint.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        } catch (Throwable ignored) {
+        }
+        navHint.setTranslationY(0f);
+        navHint.setAlpha(0f);
+        navHint.setVisibility(View.VISIBLE);
+    }
+
+    private void hideNavHintNow() {
+        hintToken++;
+        if (hintFadeRunnable != null) {
+            uiHandler.removeCallbacks(hintFadeRunnable);
+            hintFadeRunnable = null;
+        }
+        if (navHint != null) {
+            navHint.animate().cancel();
+            navHint.setTranslationY(0f);
+            navHint.setAlpha(0f);
+            navHint.setVisibility(View.INVISIBLE);
+        }
+    }
+
+    /** Soft fade for cancelled drags. */
+    private void hideNavHintQuick() {
+        if (navHint == null || navHint.getVisibility() != View.VISIBLE) {
+            hideNavHintNow();
+            return;
+        }
+        final int tok = ++hintToken;
+        if (hintFadeRunnable != null) {
+            uiHandler.removeCallbacks(hintFadeRunnable);
+            hintFadeRunnable = null;
+        }
+        navHint.animate().cancel();
+        navHint.animate().alpha(0f).setDuration(160L).setInterpolator(easeOut())
+                .withEndAction(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (navHint != null && tok == hintToken) {
+                            navHint.setAlpha(0f);
+                            navHint.setVisibility(View.INVISIBLE);
+                        }
+                    }
+                }).start();
+    }
+
+    /** Keeps the capsule up through the hand-off, then lets it fade away. */
+    private void scheduleNavHintFade(long delayMs) {
+        if (navHint == null || navHint.getVisibility() != View.VISIBLE) return;
+        final int tok = ++hintToken;
+        if (hintFadeRunnable != null) uiHandler.removeCallbacks(hintFadeRunnable);
+        hintFadeRunnable = new Runnable() {
+            @Override
+            public void run() {
+                hintFadeRunnable = null;
+                if (navHint == null || tok != hintToken) return;
+                navHint.animate().cancel();
+                navHint.animate().alpha(0f).setDuration(220L).setInterpolator(easeOut())
+                        .withEndAction(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (navHint != null && tok == hintToken) {
+                                    navHint.setAlpha(0f);
+                                    navHint.setVisibility(View.INVISIBLE);
+                                }
+                            }
+                        }).start();
+            }
+        };
+        uiHandler.postDelayed(hintFadeRunnable, Math.max(0L, delayMs));
+    }
+
+    // ---- loaders ----
+
+    private void showIncomingLoader() {
+        if (incomingLoading == null) return;
+        incomingLoaderVisible = true;
+        try {
+            incomingLoading.animate().cancel();
+        } catch (Throwable ignored) {
+        }
+        incomingLoading.setAlpha(1f);
+        incomingLoading.setVisibility(View.VISIBLE);
+    }
+
+    /** Fades the staging loader away once the staged document is painted. */
+    private void markIncomingReady() {
+        if (incomingReady) return;
+        incomingReady = true;
+        if (incomingLoading == null) return;
+        final View loader = incomingLoading;
+        incomingLoaderVisible = false;
+        try {
+            loader.animate().cancel();
+            loader.animate().alpha(0f).setDuration(180L).setInterpolator(easeOut())
+                    .withEndAction(new Runnable() {
+                        @Override
+                        public void run() {
+                            // only hide when it actually finished fading (not re-shown meanwhile)
+                            if (loader.getAlpha() <= 0.01f) loader.setVisibility(View.GONE);
+                        }
+                    }).start();
+        } catch (Throwable t) {
+            loader.setVisibility(View.GONE);
+        }
+    }
+
+    /** Staging page painted: mark it ready and finish a pending hand-off on this frame. */
+    private void onStagingPainted(int gen) {
+        if (gen != incomingGen || incomingWeb == null || incomingRendered == null) return;
+        if (incomingDir == RssArticleNav.DIR_PREV) {
+            // v5.6.36: belt and braces — re-pin the staged end before it can be seen
+            evalJs(incomingWeb, "window.__rssPinBottom&&window.__rssPinBottom();");
+        }
+        markIncomingReady();
+        if (promotePending) promoteNow();
+    }
+
+    // ---- touch handling on the stage ----
+
+    private boolean stageIntercept(MotionEvent ev) {
+        if (promotePending || pagerAnim != null) return true;
+        if (!loaded || item == null || webView == null || progress == null) return false;
+        if (progress.getVisibility() == View.VISIBLE) return false;
+        int action = ev.getActionMasked();
+        float y = ev.getY();
+        float slop = dp(8);
+        if (action == MotionEvent.ACTION_DOWN) {
+            pagerTouching = true;
+            pagerTopAnchorY = isAtTop() ? y : Float.NaN;
+            pagerBottomAnchorY = isAtBottom() ? y : Float.NaN;
+            return false;
+        }
+        if (!pagerTouching) return false;
+        if (action == MotionEvent.ACTION_MOVE) {
+            boolean atTop = isAtTop();
+            boolean atBottom = isAtBottom();
+            if (atTop) {
+                if (Float.isNaN(pagerTopAnchorY)) pagerTopAnchorY = y;
+                float raw = y - pagerTopAnchorY;
+                if (raw > slop) return beginPagerDrag(ev, RssArticleNav.DIR_PREV, raw);
+            } else {
+                pagerTopAnchorY = Float.NaN;
+            }
+            if (atBottom) {
+                if (Float.isNaN(pagerBottomAnchorY)) pagerBottomAnchorY = y;
+                float raw = y - pagerBottomAnchorY;
+                if (raw < -slop) return beginPagerDrag(ev, RssArticleNav.DIR_NEXT, raw);
+            } else {
+                pagerBottomAnchorY = Float.NaN;
+            }
+            return false;
+        }
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            pagerTouching = false;
+            pagerTopAnchorY = Float.NaN;
+            pagerBottomAnchorY = Float.NaN;
+        }
+        return false;
+    }
+
+    private boolean beginPagerDrag(MotionEvent ev, int dir, float raw) {
+        pagerDir = dir;
+        pagerEdgeMode = false;
+        RssItem target = null;
+        if (item != null && neighborsForId == item.id) {
+            target = dir == RssArticleNav.DIR_PREV ? prevItem : nextItem;
+        }
+        if (target == null) {
+            pagerEdgeMode = true;
+            if (incomingPage != null) incomingPage.setVisibility(View.INVISIBLE);
+            positionNavHint(dir == RssArticleNav.DIR_PREV ? Gravity.TOP : Gravity.BOTTOM);
+            showNavHint(dir == RssArticleNav.DIR_PREV ? "已经是第一篇" : "已经是最后一篇");
+        } else {
+            positionNavHint(Gravity.TOP);
+            showNavHint(RssArticleNav.hintLabel(dir));
+            prepareIncoming(target, dir);
+            if (incomingPage != null) {
+                int H = stageHeight();
+                incomingPage.setVisibility(View.VISIBLE);
+                incomingPage.setTranslationY(dir == RssArticleNav.DIR_PREV ? -H : H);
+            }
+        }
+        pagerAnchorY = ev.getY() - raw;
+        pagerOffset = 0f;
+        if (webContainer != null) webContainer.setTranslationY(0f);
+        if (pagerVt != null) {
+            try {
+                pagerVt.recycle();
+            } catch (Throwable ignored) {
+            }
+        }
+        pagerVt = VelocityTracker.obtain();
+        pagerVt.addMovement(ev);
+        applyDragRaw(ev.getY() - pagerAnchorY);
+        return true;
+    }
+
+    private void applyDragRaw(float raw) {
+        int H = stageHeight();
+        if (pagerEdgeMode) {
+            float limit = Math.min(H * 0.12f, dp(72));
+            applyPagerOffset(RssArticleNav.rubberBand(raw, limit));
+        } else {
+            if (raw > H) raw = H;
+            else if (raw < -H) raw = -H;
+            applyPagerOffset(raw);
+        }
+    }
+
+    private void applyPagerOffset(float offset) {
+        applyPagerOffset(offset, 0f);
+    }
+
+    /**
+     * v5.6.37: {@code exitP} is the 0..1 progress of a commit settle (0 while dragging or
+     * cancelling). On commit the capsule rides the seam all the way out of the stage — an
+     * extra half-height + 2dp in the travel direction scaled by the settle progress — so it
+     * is already fully clipped beyond the edge when the switch completes, instead of
+     * hanging half-visible at the edge and dissolving after the page swap.
+     */
+    private void applyPagerOffset(float offset, float exitP) {
+        int H = stageHeight();
+        pagerOffset = offset;
+        if (webContainer != null) webContainer.setTranslationY(offset);
+        boolean hasPreview = !pagerEdgeMode && incomingItem != null && incomingPage != null;
+        if (hasPreview) {
+            float base = pagerDir == RssArticleNav.DIR_PREV ? -H : H;
+            incomingPage.setTranslationY(base + offset);
+        }
+        // v5.6.35/v5.6.36: the capsule never covers article text and sits vertically centred in
+        // the REAL whitespace between the two articles' content. Both directions now put a
+        // page's genuine end above the seam (the current page is at its bottom for NEXT; the
+        // staged PREVIOUS page is pinned to its bottom for PREV — see withBottomPin):
+        //  - above the seam: the page's last footer line plus its 36dp bottom padding (~39dp);
+        //  - below the seam: the next page's 28dp top padding + title margin (~37dp);
+        // so the middle of that gap is ~1dp below the seam (measured on device: the ink gap
+        // between the footer line and the next title centres 3px above seam + 2dp). The pill
+        // is centred there with its measured height, straddling the (invisible) seam — blank
+        // on both sides:
+        //  - NEXT: it enters from the bottom edge riding the incoming page;
+        //  - PREV: it is pushed down with the outgoing page, riding the staged page's end.
+        // The stage clips it at the edge, so on cancel it folds back out and on commit it is
+        // carried fully past the edge with the page switch — never a fixed HUD.
+        if (pagerDir != 0 && navHint != null && navHint.getVisibility() == View.VISIBLE) {
+            if (hasPreview) {
+                float seamY = pagerDir == RssArticleNav.DIR_PREV ? offset : H + offset;
+                int h = navHint.getHeight() > 0 ? navHint.getHeight()
+                        : (navHint.getMeasuredHeight() > 0 ? navHint.getMeasuredHeight() : dp(30));
+                // layout top margin is 30dp; screen centre = seamY + 1dp
+                float exit = 0f;
+                if (exitP > 0f) {
+                    float sign = pagerDir == RssArticleNav.DIR_PREV ? 1f : -1f;
+                    exit = sign * (h / 2f + dp(2)) * Math.min(1f, exitP);
+                }
+                navHint.setTranslationY(seamY + dp(1) - h / 2f - dp(30) + exit);
+            } else {
+                // edge notice stays in its resting slot (top / above the AI panel) and fades
+                navHint.setTranslationY(0f);
+            }
+            navHint.setAlpha(RssArticleNav.hintAlpha(offset, dp(64)));
+        }
+    }
+
+    private boolean stageTouch(MotionEvent ev) {
+        if (promotePending || pagerAnim != null) return true;
+        int action = ev.getActionMasked();
+        if (pagerDir == 0) return true;
+        if (action == MotionEvent.ACTION_MOVE) {
+            if (pagerVt != null) pagerVt.addMovement(ev);
+            applyDragRaw(ev.getY() - pagerAnchorY);
+            return true;
+        }
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            float vy = 0f;
+            if (pagerVt != null) {
+                try {
+                    pagerVt.addMovement(ev);
+                    pagerVt.computeCurrentVelocity(1000);
+                    vy = pagerVt.getYVelocity();
+                } catch (Throwable ignored) {
+                }
+                try {
+                    pagerVt.recycle();
+                } catch (Throwable ignored) {
+                }
+                pagerVt = null;
+            }
+            int dir = pagerDir;
+            float offset = pagerOffset;
+            if (pagerEdgeMode) {
+                animatePagerTo(0f, false, vy, dir, offset);
+            } else {
+                boolean commit = action == MotionEvent.ACTION_UP
+                        && RssArticleNav.shouldCommit(dir, offset, vy, stageHeight());
+                int H = stageHeight();
+                float end = commit ? (dir == RssArticleNav.DIR_PREV ? H : -H) : 0f;
+                animatePagerTo(end, commit, vy, dir, offset);
+            }
+            return true;
+        }
+        if (action == MotionEvent.ACTION_DOWN) return true;
+        return true;
+    }
+
+    private void animatePagerTo(final float endOffset, final boolean commit,
+                                float velocityY, final int dir, float startOffset) {
+        if (pagerAnim != null) {
+            ValueAnimator prev = pagerAnim;
+            pagerAnim = null;
+            prev.cancel();
+        }
+        long dur = RssArticleNav.settleDuration(dir, startOffset, velocityY, stageHeight(), commit);
+        ValueAnimator anim = ValueAnimator.ofFloat(startOffset, endOffset);
+        anim.setDuration(dur);
+        anim.setInterpolator(easeOut());
+        anim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+            @Override
+            public void onAnimationUpdate(ValueAnimator a) {
+                float value = ((Float) a.getAnimatedValue()).floatValue();
+                // v5.6.37: on commit the settle progress carries the capsule out with the seam
+                applyPagerOffset(value, commit ? a.getAnimatedFraction() : 0f);
+            }
+        });
+        anim.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (pagerAnim != animation) return;
+                pagerAnim = null;
+                if (commit) {
+                    RssItem target = null;
+                    if (item != null && neighborsForId == item.id) {
+                        target = dir == RssArticleNav.DIR_PREV ? prevItem : nextItem;
+                    }
+                    onPagerCommitted(target);
+                } else {
+                    onPagerCancelled(dir);
+                }
+            }
+        });
+        pagerAnim = anim;
+        anim.start();
+    }
+
+    private void onPagerCancelled(int dir) {
+        int H = stageHeight();
+        if (webContainer != null) webContainer.setTranslationY(0f);
+        if (incomingPage != null) {
+            incomingPage.setVisibility(View.INVISIBLE);
+            incomingPage.setTranslationY(dir == RssArticleNav.DIR_PREV ? -H : H);
+        }
+        hideNavHintQuick();
+        pagerDir = 0;
+        pagerOffset = 0f;
+        pagerEdgeMode = false;
+        pagerTopAnchorY = Float.NaN;
+        pagerBottomAnchorY = Float.NaN;
+        pagerTouching = false;
+    }
+
+    /**
+     * v5.6.32: the drag reached the neighbour. Its page is already rendered in the staging
+     * pane, so committing is a role swap — no reload, no rebuild, no flash. The capsule
+     * keeps naming the neighbour through the hand-off and fades once the page is in place.
+     */
+    private void onPagerCommitted(RssItem target) {
+        pagerDir = 0;
+        pagerOffset = 0f;
+        pagerEdgeMode = false;
+        pagerTopAnchorY = Float.NaN;
+        pagerBottomAnchorY = Float.NaN;
+        pagerTouching = false;
+        // v5.6.37: the commit settle already carried the capsule fully past the stage edge,
+        // so it is clipped out by the time the swap lands — drop it now, never fade it after
+        hideNavHintNow();
+        if (target == null || target.id <= 0 || incomingItem == null || incomingItem.id != target.id) {
+            if (webContainer != null) webContainer.setTranslationY(0f);
+            if (incomingPage != null) incomingPage.setVisibility(View.INVISIBLE);
+            hideNavHintNow();
+            return;
+        }
+        try {
+            if (!target.read) {
+                RssStore.get(getApplicationContext()).setRead(target.id, true);
+                target.read = true;
+            }
+        } catch (Throwable ignored) {
+        }
+        if (incomingRendered != null && incomingRendered.article != null
+                && incomingRendered.article.id == target.id && incomingReady) {
+            promoteNow();
+        } else {
+            promotePending = true;
+            promoteTarget = target;
+            final int tok = ++promoteToken;
+            if (promoteWatchdog != null) uiHandler.removeCallbacks(promoteWatchdog);
+            promoteWatchdog = new Runnable() {
+                @Override
+                public void run() {
+                    if (!promotePending || tok != promoteToken) return;
+                    // staging never painted in time: fall back to an ordinary reload
+                    fallbackPromote();
+                }
+            };
+            uiHandler.postDelayed(promoteWatchdog, 2500L);
+        }
+    }
+
+    /** v5.6.31: swaps the staged page into the active role and adopts its article state. */
+    private void promoteNow() {
+        final Rendered r = incomingRendered;
+        final RssItem pendingTarget = promoteTarget != null ? promoteTarget : incomingItem;
+        promotePending = false;
+        promoteToken++;
+        if (promoteWatchdog != null) {
+            uiHandler.removeCallbacks(promoteWatchdog);
+            promoteWatchdog = null;
+        }
+        promoteTarget = null;
+        if (r == null || incomingPage == null || incomingWeb == null) {
+            promoteTarget = pendingTarget;
+            fallbackPromote();
+            return;
+        }
+        final FrameLayout oldBox = webContainer;
+        final WebView oldWeb = webView;
+        final View oldLoader = progress;
+        // staging -> active
+        webContainer = incomingPage;
+        webView = incomingWeb;
+        progress = incomingLoading;
+        // previously active pane -> staging, reused for the next neighbour
+        incomingPage = oldBox;
+        incomingWeb = oldWeb;
+        incomingLoading = oldLoader;
+        incomingItem = null;
+        incomingRendered = null;
+        incomingReady = false;
+        incomingKey = "";
+        incomingDir = 0;
+        incomingLoaderVisible = false;
+        incomingGen++;
+        cancelPreviewRefresh();
+        if (incomingWeb != null) {
+            try {
+                incomingWeb.stopLoading();
+            } catch (Throwable ignored) {
+            }
+        }
+        if (incomingPage != null) {
+            incomingPage.setVisibility(View.INVISIBLE);
+            incomingPage.setTranslationY(0f);
+        }
+        if (incomingLoading != null) {
+            try {
+                incomingLoading.animate().cancel();
+            } catch (Throwable ignored) {
+            }
+            incomingLoading.setAlpha(0f);
+            incomingLoading.setVisibility(View.GONE);
+        }
+        if (webContainer != null) {
+            webContainer.setVisibility(View.VISIBLE);
+            webContainer.setTranslationY(0f);
+            webContainer.setAlpha(1f);
+        }
+        if (progress != null) {
+            try {
+                progress.animate().cancel();
+            } catch (Throwable ignored) {
+            }
+            progress.setAlpha(0f);
+            progress.setVisibility(View.GONE);
+        }
+        final int gen = ++loadGen;
+        // v5.6.36: the staged page may be paused at its end (PREV preview) — it is the live page
+        // now, so the bottom pin must let go before the reader can scroll it
+        evalJs(webView, "window.__rssPinBottomStop&&window.__rssPinBottomStop();");
+        adoptRendered(r, true);
+        scheduleNavHintFade(420L);
+        schedulePreviewRefresh(480L);
+        startFullContentFetch(r.article, gen);
+    }
+
+    /** v5.6.31: graceful fallback when the staged page could not be shown in time. */
+    private void fallbackPromote() {
+        RssItem target = promoteTarget;
+        promotePending = false;
+        promoteToken++;
+        if (promoteWatchdog != null) {
+            uiHandler.removeCallbacks(promoteWatchdog);
+            promoteWatchdog = null;
+        }
+        promoteTarget = null;
+        pagerDir = 0;
+        pagerOffset = 0f;
+        pagerEdgeMode = false;
+        if (webContainer != null) webContainer.setTranslationY(0f);
+        if (incomingPage != null) {
+            incomingPage.setVisibility(View.INVISIBLE);
+            incomingPage.setTranslationY(0f);
+        }
+        if (incomingLoading != null) {
+            try {
+                incomingLoading.animate().cancel();
+            } catch (Throwable ignored) {
+            }
+            incomingLoading.setAlpha(0f);
+            incomingLoading.setVisibility(View.GONE);
+        }
+        hideNavHintQuick();
+        if (incomingWeb != null) {
+            evalJs(incomingWeb, "window.__rssPinBottomStop&&window.__rssPinBottomStop();");
+        }
+        if (target != null && target.id > 0) {
+            load(target.id);
         }
     }
 
@@ -1609,40 +2847,34 @@ public class RssArticleActivity extends BaseActivity {
                 reload();
             }
         }
+        // v5.6.30: keep the hidden neighbour preview in step with typography / theme changes
+        schedulePreviewRefresh(360L);
     }
 
     /** Re-renders the current article with the latest typography preferences (no refetch). */
     private void reload() {
         final RssItem it = item;
         if (it == null) return;
+        final String font = RssPrefs.articleFontClass(this);
+        final String sig = renderedSignature();
         new Thread(new Runnable() {
             @Override
             public void run() {
                 // v5.6.12: re-render only what is already stored — never refetch the original
                 // page just because the reader changed font size / theme / translation state.
-                String content = it.content == null ? "" : it.content;
-                String rawHtml = content;
+                final Rendered r;
                 try {
-                    rawHtml = RssLayout.apply(plan, content, it.title, it.feedTitle, it.link);
-                } catch (Throwable ignored) {
+                    r = renderArticle(it, it.content == null ? "" : it.content, font, sig,
+                            false, null, null);
+                } catch (Throwable t) {
+                    return;
                 }
-                // v5.4: keep the data-tr stamps so translations can be re-injected after re-render
-                // v5.6.7: the title keeps index 0 alongside the body blocks
-                RssTranslate.Prepared prep = RssTranslate.prepare(rawHtml, it.title);
-                rawHtml = prep.html;
-                final String rawHtml0 = rawHtml;
-                final String html = buildHtml(it, rawHtml, fontClass, prep.titleIndex);
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
                         if (isFinishing() || isDestroyed() || webView == null) return;
-                        lastRawHtml = rawHtml0;
-                        lastBodyClass = fontClass;
-                        trTitleIndex = prep.titleIndex;
-                        webView.loadDataWithBaseURL("file:///android_asset/", html, "text/html", "utf-8", null);
-                        // v5.4: cached translations are restored in onPageFinished; if nothing is
-                        // cached yet, start translating right away.
-                        if (trOn && trMap.isEmpty()) startTranslate();
+                        if (item != it) return;
+                        applyReload(r);
                     }
                 });
             }
@@ -1658,6 +2890,7 @@ public class RssArticleActivity extends BaseActivity {
     @Override
     protected void onDestroy() {
         loadGen++;
+        incomingGen++;
         cancelTranslate();
         if (aiReq != null) {
             aiReq.cancel();
@@ -1666,6 +2899,38 @@ public class RssArticleActivity extends BaseActivity {
         if (aiAnim != null) {
             aiAnim.cancel();
             aiAnim = null;
+        }
+        if (pagerAnim != null) {
+            ValueAnimator anim = pagerAnim;
+            pagerAnim = null;
+            anim.cancel();
+        }
+        if (pagerVt != null) {
+            try {
+                pagerVt.recycle();
+            } catch (Throwable ignored) {
+            }
+            pagerVt = null;
+        }
+        cancelPreviewRefresh();
+        if (promoteWatchdog != null) {
+            uiHandler.removeCallbacks(promoteWatchdog);
+            promoteWatchdog = null;
+        }
+        if (hintFadeRunnable != null) {
+            uiHandler.removeCallbacks(hintFadeRunnable);
+            hintFadeRunnable = null;
+        }
+        hintToken++;
+        if (incomingWeb != null) {
+            try {
+                incomingWeb.stopLoading();
+                incomingWeb.setWebViewClient(new WebViewClient());
+                incomingWeb.removeAllViews();
+                incomingWeb.destroy();
+            } catch (Exception ignored) {
+            }
+            incomingWeb = null;
         }
         if (webView != null) {
             try {
