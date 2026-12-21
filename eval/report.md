@@ -1998,3 +1998,142 @@
   - 提交：commit `471010e`：`release: 同步 v5.6.46（主题切换「开灯 / 关灯」柔和过渡：按钮先行翻转、620ms smootherstep 快照溶解与半正弦亮度纱、系统栏延迟切换、主页切换当下同步换肤返回不再二次过渡）`；tag `v5.6.46`（annotated）已推送；`main` `53e13f0..471010e` 已推送。
   - GitHub Release：`https://github.com/BBBBQAQ/smartisan-reader-rss/releases/tag/v5.6.46`（标题「锤子阅读 · RSS 版 v5.6.46」，Latest），资产 `smartisan-reader-rss-5.6.46.apk`（19,934,913 字节，sha1 `0070740c5b218705e3f90aada6ec509eb7242277`，sha256 `1d39ce71f45fb7731b5a5750498d70bda4f3092a6d660b1abe07acb9cfc42a5b`，证书 SHA-1 不变）；Release 说明含更新内容、安装包校验与回归结果。
 - 构建产物：`build/rss_signed_v5646.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3075 / versionName 5.6.46`，19,934,913 字节，sha1 `0070740c5b218705e3f90aada6ec509eb7242277`，sha256 `1d39ce71f45fb7731b5a5750498d70bda4f3092a6d660b1abe07acb9cfc42a5b`）。
+
+## 八十九、v5.6.46 关于卡片「发现新版本」提示并入版本号同一行（本地构建，未提交，未传 GitHub）（2026-12-21）
+
+- 用户反馈（第二十二轮）：「发现新版本 不应该再增加一行」（附设置页关于卡片截图：版本 5.6.45 下方多出一行「发现新版本 v5.6.46 · 点击查看」）。
+- 改动（`rss_src/com/smartisan/reader/rss/RssSettingsActivity.java`）：
+  - 删除独立的 `aboutUpdate` TextView 及其布局，关于卡片恢复固定紧凑高度；更新提示改为直接写在版本号行上：`版本 5.6.46 · 发现新版本 vX.Y.Z`（强调色，按压态更深），整行可点，点击直接打开对应 Release 页。
+  - 新增 `versionLineColors(boolean hint)`（普通态：meta 色 / 按压 accentText；提示态：accentText / 按压 accent）、`clearUpdateHint(TextView)`（恢复「版本 5.6.46」、普通配色、contentDescription「版本 5.6.46，点击检查更新」及「立即检查」点击行为）、字段 `versionCheckAction`（保存检查动作，清除提示后恢复监听）。
+  - 版本行点击逻辑整理为 `checkAction`：检查中显示「版本 5.6.46 · 检查中…」，返回后先 `clearUpdateHint`，失败 Toast / 发现新版本 `applyUpdateHint` + Toast / 已是最新 Toast。
+  - 顺序修正：`aboutVersion` 的「检查更新」监听必须在 `RssUpdate.check(...)` 之前安装——缓存新鲜时 `onUpdate` 同步回调 `applyUpdateHint` 会替换点击监听为打开 Release 页，若之后才设置初始监听会把提示点击覆盖回「重新检查」。
+  - `RssUpdate.check` 回调在手动检查进行中（`versionCheckBusy`）时忽略，避免覆盖「检查中…」文案。版本号保持 **3075 / 5.6.46**。
+- 验证：
+  - Unit50：更新「v5.6.27 settings about update hint present」「v5.6.45 settings version line is tappable and checks for updates」两条断言，新增「v5.6.46 new-version hint is inline on the version line, no extra row」（含 `!set.contains("aboutUpdate")`、提示/清除/配色/动作字段及监听安装先于 `RssUpdate.check` 的顺序断言）；**RESULT pass=1071 fail=0**（备份 `Unit50.java.bak5645s`）。
+  - Compare：`/tmp/cmp5645t` 重编译运行，`v50/*.jsonl` 与上一版逐字节一致（DIFF_CLEAN）。
+  - 模拟器实测（emulator-5554，重装新包；向 `shared_prefs/rss_prefs.xml` 注入缓存 `update_latest_tag=v5.6.47` 与新鲜时间戳模拟新版）：
+    - 设置页关于卡片版本行显示为单行「版本 5.6.46 · 发现新版本 v5.6.47」（强调蓝），其下无第二行，slogan 紧接其后，卡片高度与无更新时一致；截图 `shots/v5645/41_update_hint_inline.png`。
+    - 点击该行：`ActivityTaskManager` 记录 `START u0 {act=android.intent.action.VIEW dat=https://github.com/...}`，由 WebView 浏览器打开 Release 页（修复前因监听顺序问题点击会改为重新检查）。
+    - 缓存改为当前版本 v5.6.46 后重开：版本行恢复普通单行「版本 5.6.46」（meta 色，无提示）；截图 `shots/v5645/42_update_hint_none.png`。
+    - 无 FATAL 日志；测后已把缓存恢复为 v5.6.46 并关闭应用。
+- 构建产物：`build/rss_signed_v5646.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3075 / versionName 5.6.46`，19,934,913 字节，证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变；sha1 `8ec64bceb5a82f1abc4209ece783970aae892d23`，sha256 `a2e4d3cd31768bc3f831751b2eff746ca40871bd401ff37c85c3d355378660a1`）。按要求未提交、未推送 GitHub（仓库仍停在 `ed5cac2` / Release v5.6.46）。
+
+## 九十、v5.6.46「翻译常开」下新增子选项：翻译系统相同语言内容（开启 / 关闭）（本地构建，未提交，未传 GitHub）（2026-12-21）
+
+- 用户需求（第二十三轮）：「翻译常开 下 添加一个子选项，用户可选 开启/关闭 系统相同语言内容翻译」。
+- 语义与默认值：
+  - 该子选项只在「翻译模式 = 翻译常开」时显示并生效；「手动启用」下隐藏。
+  - **开启（默认，保持原有行为）**：翻译常开对所有文章生效，与系统语言相同的文章也会自动翻译。
+  - **关闭**：翻译常开只自动翻译与系统语言不同的文章；与系统语言相同的文章保持原文、不发起翻译请求（标题栏翻译按钮仍可手动点按翻译）。
+- 改动：
+  - 新增 `rss_src/com/smartisan/reader/rss/RssLang.java`（纯 JVM、可单测）：按文字系统统计样本前 1200 字符（汉字 / 假名 / 谚文 / 拉丁 / 西里尔 / 阿拉伯 / 天城 / 泰 / 希腊 / 希伯来），把系统语言（`Locale.getDefault().getLanguage()`，忽略 `-CN` / `_BR` 后缀）映射到常用文字系统：zh→汉字且假名占比 < 1/4；ja→有假名且不弱于汉字；ko→谚文主导；en/fr/de/es 等→拉丁；ru/uk 等→西里尔；ar/fa 等→阿拉伯；hi 等→天城；th→泰；el→希腊；he→希伯来。样本字母数 < 12 或未知语言一律返回 false（不跳过，保守按原行为翻译）。已知局限：拉丁字母语言之间不区分（英/法/德同为拉丁）。
+  - `RssPrefs`：新增 `KEY_AI_TR_SAME_LANG = "ai_tr_same_lang"`、`aiTrSameLang(Context)`（缺省 true，仅存 "0" 时关闭）、`setAiTrSameLang(Context, boolean)`（写 "1"/"0"，`apply()` 异步落盘）。
+  - `RssSettingsActivity`：在「翻译模式」分段下新增子行 `settingRow("翻译系统相同语言内容", 开启/关闭)`，仅当模式为翻译常开时 `VISIBLE`，点击在开启 / 关闭之间切换并即时更新文案；切换模式时同步显隐该行；提示文案补充说明子选项含义与生效范围。
+  - `RssArticleActivity`：
+    - 新增字段 `lastTrSameLang` 与 `trSkipSameLanguage(Rendered)` / `trSkipSameLanguageText(title, paras)`（拼接标题与段落文本，取前 1200 字符交给 `RssLang.sameAsSystem`；子选项为开启时直接返回 false）。
+    - 载入文章：`trOn = trConfigured && !trSkipSameLanguage(r)`（关闭且同语言时不自动翻译）。
+    - `onResume`：除模式变化外，子选项变化（`subChanged`）也即时生效——当前文章应跳过则关闭翻译并重载，应翻译则开启并翻译；切回手动启用时仅在模式变化时关闭翻译。
+  - 版本号保持 **3075 / 5.6.46**（本地构建，未提交、未推送）。
+- 验证：
+  - Unit50：新增 `testV5646b`（6 条 `RssLang` 纯逻辑断言：中文/英文/日文/韩文判定、地区后缀、短文本与未知语言保守返回 false；3 条源码断言：prefs 键与默认值、设置页子行文案与显隐切换、文章页跳过逻辑与 onResume 处理）；**RESULT pass=1080 fail=0**（备份 `Unit50.java.bak5645t`）。
+  - Compare：`/tmp/cmp5645u` 重编译运行，`v50/*.jsonl` 与上一版逐字节一致（DIFF_CLEAN）。
+  - 模拟器 UI 实测（emulator-5554，重装新包）：展开「AI 翻译」→ 选「翻译常开」后分段下方出现子行「翻译系统相同语言内容 开启」（截图 `shots/v5645/43_tr_same_lang_on.png`）；点击切为「关闭」（截图 `44_tr_same_lang_off.png`）并写入 `ai_tr_same_lang=0`；切到「手动启用」子行隐藏，再切回「翻译常开」子行恢复且保留「关闭」状态；无 FATAL。
+  - 模拟器功能实测（本机 8899 端口起模拟 OpenAI 接口并统计请求；模拟器系统语言 en-US；临时把首篇文章改为英文并清空译文缓存）：
+    - 子选项关闭（`ai_tr_same_lang=0`）+ 翻译常开：打开英文文章，标题栏翻译按钮为「开启 AI 翻译」（未自动开启），模拟接口收到 **0** 次请求 → 同语言文章被正确跳过。
+    - 子选项开启（`ai_tr_same_lang=1`）：打开同一篇英文文章，按钮为「关闭 AI 翻译」，模拟接口收到 3 次请求（标题 + 2 段正文）→ 同语言文章照常自动翻译。
+    - 测后已恢复测试库与偏好（删除模拟接口配置、`ai_tr_mode=manual`、`ai_tr_same_lang=1`）并关闭应用与模拟服务。
+- 构建产物：`build/rss_signed_v5646.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3075 / versionName 5.6.46`，19,939,009 字节，证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变；sha1 `a7167f3b8ce8fbf04b060b96fe5f1096884ec44c`，sha256 `d560baa9f55eb88f89dd322d2083de06207ee7acf84c13007e534bdead1fe00f`）。按要求未提交、未推送 GitHub（仓库仍停在 `ed5cac2` / Release v5.6.46）。
+
+## 九十一、v5.6.46 翻译子选项文案精简为「当内容为系统语言：翻译 / 不翻译」（本地构建，未提交，未传 GitHub）（2026-12-21）
+
+- 用户需求（第二十四轮）：「把子选项改成 当内容为系统语言 翻译/不翻译 下面就不用写太多注释了」。
+- 改动（`rss_src/com/smartisan/reader/rss/RssSettingsActivity.java`）：
+  - 子行标题由「翻译系统相同语言内容」改为「当内容为系统语言」；右侧取值由「开启 / 关闭」改为「翻译 / 不翻译」（`trSameLangLabel()` 返回 `RssPrefs.aiTrSameLang(this) ? "翻译" : "不翻译"`，点击切换时同步 `trSameVal.setText(on ? "翻译" : "不翻译")`）。底层偏好键 `ai_tr_same_lang` 与默认值（"1" = 翻译）保持不变，已有用户设置不受影响。
+  - 移除分段下方为子选项新增的长注释，`trModeHint` 恢复为单句：「翻译常开：打开文章即自动翻译全文；手动启用：默认关闭，在文章页点击右上角翻译按钮启用。」卡片底部通用说明未改动。
+  - 版本号保持 **3075 / 5.6.46**（本地构建，未提交、未推送）。
+- 验证：
+  - Unit50：同步更新 `testV5646b` 的 3 条源码断言（子行标题与取值文案、`trSameLangLabel` 返回值、`trModeHint` 单句，且不再包含「翻译系统相同语言内容」）；**RESULT pass=1080 fail=0**。
+  - Compare：`/tmp/cmp5645v` 重编译运行，`v50/*.jsonl` 与上一版（`/tmp/cmp5645u/eval/v50`）逐字节一致。
+  - 模拟器 UI 实测（emulator-5554，重装新包）：展开「AI 翻译」并选择「翻译常开」，分段下方显示子行「当内容为系统语言　翻译」（截图 `shots/v5645/45_ai_tr_same_lang_on.png`）；点击后右侧变为「不翻译」（截图 `46_ai_tr_same_lang_off.png`），偏好写入 `ai_tr_same_lang=0`；再次点击恢复「翻译」并写回 `ai_tr_same_lang=1`（截图 `47_ai_tr_same_lang_restored.png`）；切到「手动启用」子行隐藏，切回「翻译常开」子行重新出现且保留「翻译」；提示文字为单句，无重叠或截断，无 FATAL 日志。测后已关闭应用。
+- 构建产物：`build/rss_signed_v5646.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3075 / versionName 5.6.46`，19,939,009 字节，证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变；sha1 `d0ea20aadd9ea70fbfc1ed40756cbd11867647d7`，sha256 `1c185203a13dccbdbc2df4b50ff6a441d0460621e8618735316129d624e944c5`）。按要求未提交、未推送 GitHub（仓库仍停在 `ed5cac2` / Release v5.6.46）。
+
+## 九十二、v5.6.46 翻译模式说明文字上移到子选项之上（本地构建，未提交，未传 GitHub）（2026-12-21）
+
+- 用户反馈（第二十四轮追加）：「注释应该放在自选项上面」。
+- 改动（`rss_src/com/smartisan/reader/rss/RssSettingsActivity.java`）：将 `trModeHint`（「翻译常开：打开文章即自动翻译全文；手动启用：默认关闭，在文章页点击右上角翻译按钮启用。」）的创建与 `addView` 移到分段控件 `trModeSeg` 之后、「当内容为系统语言」子行 `trSameRow` 之前，卡片顺序变为：翻译模式 → 分段控件 → 说明文字 → 当内容为系统语言（仅翻译常开可见）→ 分隔线 → 接口地址。说明文字直接解释翻译模式，不再挂在子行下方造成归属误解。文案与偏好逻辑不变，版本号保持 **3075 / 5.6.46**。
+- 验证：
+  - Unit50：`testV5646b` 增加顺序断言（`trBody.addView(trModeHint…)` 位于 `trBody.addView(trSameRow…)` 之前）；**RESULT pass=1080 fail=0**（备份 `Unit50.java.bak5645v`）。
+  - Compare：`/tmp/cmp5645w` 重编译运行，`v50/*.jsonl` 与上一版（`/tmp/cmp5645u/eval/v50`）逐字节一致。
+  - 模拟器 UI 实测（emulator-5554，重装新包）：翻译常开下卡片依次显示 翻译模式 / 分段 / 说明文字 / 「当内容为系统语言　翻译」/ 接口地址，间距正常无重叠（截图 `shots/v5645/48_ai_tr_hint_above_always.png`）；切「手动启用」子行隐藏，说明文字与接口地址间距正常（截图 `49_ai_tr_hint_above_manual.png`）；再切回「翻译常开」子行恢复，偏好 `ai_tr_mode=always`、`ai_tr_same_lang=1` 保持不变；无 FATAL 日志。测后已关闭应用。
+- 构建产物：`build/rss_signed_v5646.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3075 / versionName 5.6.46`，19,939,009 字节，证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变；sha1 `3f98e5eba81daf1932178813efee8d14ba0f67b6`，sha256 `d1487825e72be2823914e4202b92136c465d68ab1e2e033203287b6876cbd222`）。按要求未提交、未推送 GitHub（仓库仍停在 `ed5cac2` / Release v5.6.46）。
+
+## 九十三、v5.6.46 子选项改为独立标签 + 分段控件，布局与「翻译模式」统一（本地构建，未提交，未传 GitHub）（2026-12-21）
+
+- 用户反馈（第二十四轮追加）：「子选项的布局不协调，得优化一下」。
+- 问题分析：原实现用 `settingRow("当内容为系统语言", 翻译/不翻译)` 呈现子选项——15sp 白色标题 + 13.5sp 灰色右值 + 12dp 上下内边距，与「接口地址 / API Key / 模型」等顶级设置行完全同权；且灰色右值更像只读状态而非可点选项，夹在说明文字与分隔线之间显得突兀。
+- 改动（`rss_src/com/smartisan/reader/rss/RssSettingsActivity.java`）：
+  - 删除 `trSameRow` 与 `trSameLangLabel()`；子选项改为与「翻译模式」同一套控件语言：`subLabel("当内容为系统语言")`（14sp 标题，与「翻译模式」一致）+ `segment()` 双选分段（选项「翻译」「不翻译」，文字 13.5sp、最小高 30dp，比主分段略紧凑以体现从属关系；两项各占 1/2 宽度，与上方主分段列对齐）。
+  - 选中态沿用 `styleOption`（蓝色胶囊 + 反白粗体），点击写入 `RssPrefs.setAiTrSameLang` 并即时刷新两项样式（点击已选项直接返回）。
+  - 显隐：`trSameLabel` 与 `trSameSeg` 随模式一起 `VISIBLE / GONE`（翻译常开显示，手动启用隐藏）；顺序保持 翻译模式 → 主分段 → 说明文字 → 「当内容为系统语言」标签（上边距 10dp）→ 子分段（上边距 6dp，与标签-控件间距一致）→ 分隔线 → 接口地址。偏好键与默认值不变，版本号保持 **3075 / 5.6.46**。
+- 验证：
+  - Unit50：更新 `testV5646b` 源码断言（`subLabel("当内容为系统语言")`、`trSameLabels = {"翻译", "不翻译"}`、`styleOption(trSameOpts[i], (i == 0) == RssPrefs.aiTrSameLang(...))`、标签/分段同步显隐、说明文字先于标签加入布局、不再包含 `trSameLangLabel`）；**RESULT pass=1080 fail=0**（备份 `Unit50.java.bak5645w`）。
+  - Compare：`/tmp/cmp5645x` 重编译运行，`v50/*.jsonl` 与上一版（`/tmp/cmp5645u/eval/v50`）逐字节一致。
+  - 模拟器 UI 实测（emulator-5554，重装新包）：翻译常开下卡片显示「翻译模式 [翻译常开|手动启用]」→ 说明文字 →「当内容为系统语言 [翻译|不翻译]」（默认选中「翻译」），两组分段左右列对齐、间距统一（截图 `shots/v5645/50_ai_tr_same_lang_seg_on.png`）；点「不翻译」高亮切换为右侧、偏好写为 `ai_tr_same_lang=0`（截图 `51_ai_tr_same_lang_seg_off.png`）；点回「翻译」写回 `1`；切「手动启用」标签与子分段同时隐藏、说明文字与分隔线间距正常（截图 `52_ai_tr_same_lang_seg_manual.png`），切回「翻译常开」恢复显示且保留选择；无 FATAL 日志。测后已关闭应用。
+- 构建产物：`build/rss_signed_v5646.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3075 / versionName 5.6.46`，19,939,009 字节，证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变；sha1 `36e3f1910446e905065ae8775d2d8eeecbc0f3c1`，sha256 `4bd5f2cd36c6e2de72c8dafe19c08056e95435337be9950cdfe92ea95236730b`）。按要求未提交、未推送 GitHub（仓库仍停在 `ed5cac2` / Release v5.6.46）。
+
+## 九十四、v5.6.46 子选项改回行式开关并定名「忽略系统语言：开启 / 关闭」（本地构建，未提交，未传 GitHub）（2026-12-21）
+
+- 用户反馈（第二十四轮追加）：先要求「改成 不翻译系统语言 开启/关闭」，随即改为「改成这样 忽略系统语言 开启/关闭」。
+- 改动（`rss_src/com/smartisan/reader/rss/RssSettingsActivity.java`）：
+  - 移除「当内容为系统语言」标签 + 双选分段控件，恢复为单行开关形态：左侧标题「忽略系统语言」、右侧取值「开启 / 关闭」。
+  - 视觉从属化处理（回应上一轮「布局不协调」）：标题 14sp（与卡片内「翻译模式」标签同级，小于下方 15sp 顶级设置行）、右侧取值 13.5sp 使用强调色（明确是可点的开关状态而非只读灰字），行内边距 10dp / 4dp 比顶级设置行紧凑，整行可点、无分隔线，位于说明文字与分隔线之间。
+  - 语义与偏好映射：`开启`（默认）= 忽略系统语言，所有文章一律翻译（`ai_tr_same_lang=1`，即 `aiTrSameLang=true`）；`关闭` = 与系统语言相同的文章保持原文不翻译（`ai_tr_same_lang=0`）。点击切换写入偏好并即时刷新文案；文章页 `RssArticleActivity` 的跳过逻辑无需改动。
+  - 显隐：仅「翻译常开」下显示，「手动启用」下隐藏；说明文字仍位于子选项之上。版本号保持 **3075 / 5.6.46**。
+- 验证：
+  - Unit50：更新 `testV5646b` 源码断言（`trSameTitle.setText("忽略系统语言")`、`trSameVal.setText(RssPrefs.aiTrSameLang(this) ? "开启" : "关闭")`、点击 `translate = !aiTrSameLang` 与文案 `translate ? "开启" : "关闭"`、显隐切换、`trBody.addView(trSameRow, matchWrap(dp(6)))` 且说明文字先于该行加入，不再包含「当内容为系统语言」「不翻译系统语言」）；**RESULT pass=1080 fail=0**（备份 `Unit50.java.bak5645y`）。
+  - Compare：`/tmp/cmp5645y` 重编译运行，`v50/*.jsonl` 与上一版（`/tmp/cmp5645u/eval/v50`）逐字节一致。
+  - 模拟器 UI 实测（emulator-5554，重装新包）：翻译常开下说明文字之后显示「忽略系统语言　开启」（强调色），间距协调（截图 `shots/v5645/53_ai_tr_ignore_sys_lang_on.png`）；点击后变为「关闭」并写入 `ai_tr_same_lang=0`（截图 `54_ai_tr_ignore_sys_lang_off.png`）；再点恢复「开启」并写回 `1`；切「手动启用」该行隐藏、说明文字与分隔线间距正常（截图 `55_ai_tr_ignore_sys_lang_manual.png`），切回「翻译常开」恢复显示且保留状态；无 FATAL 日志。测后已关闭应用。
+- 构建产物：`build/rss_signed_v5646.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3075 / versionName 5.6.46`，19,939,009 字节，证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变；sha1 `241d9218202557906827a2cdebacf5a127b11b59`，sha256 `bb67b066eba8832a6fcf1c57a468f8f2df0e6d844df7a350484db5a5bb9fd27b`）。按要求未提交、未推送 GitHub（仓库仍停在 `ed5cac2` / Release v5.6.46）。
+
+## 九十五、v5.6.46 「忽略系统语言」开关逻辑纠正 + 恢复标准行高并在其上方加分隔线（本地构建，未提交，未传 GitHub）（2026-12-21）
+
+- 用户反馈（第二十四轮追加）：「忽略系统语言 的开关逻辑搞反了，另外它的上面怎么没有放分割线，高度不对」。
+- 逻辑纠正（`RssSettingsActivity.java`）：
+  - 按字面语义「忽略系统语言」= 忽略与系统语言相同的内容（跳过、保持原文）：`开启` → `ai_tr_same_lang=0`（`aiTrSameLang=false`，翻译常开时跳过同语言文章）；`关闭`（默认）→ `ai_tr_same_lang=1`（`aiTrSameLang=true`，一律翻译，保持原有默认行为）。此前实现为 `aiTrSameLang=true` 显示「开启」，与文案含义相反。
+  - 映射：`trSameVal` 初始 `RssPrefs.aiTrSameLang(this) ? "关闭" : "开启"`；点击 `translate = !aiTrSameLang` 写入偏好，文案 `translate ? "关闭" : "开启"`。文章页 `RssArticleActivity` 判定逻辑不变（`aiTrSameLang=true` 不跳过，`false` 跳过）。
+- 布局修复（`RssSettingsActivity.java`）：
+  - 去掉上一版自定义紧凑行，改回标准 `settingRow("忽略系统语言", 关闭/开启)`：标题 15sp、右值 13.5sp meta 色、上下 12dp 内边距，行高与下方「接口地址 / API Key / 模型 / 翻译提示词」完全一致。
+  - 在该行上方新增独立分隔线 `trSameDiv = divider()`，以 `dividerLp(dp(SPACE_GROUP))` 加入（与其余行间分隔线间距一致），形成 说明文字 → 分隔线 → 忽略系统语言 → 分隔线 → 接口地址 的标准列表节奏。
+  - `trSameDiv` 与 `trSameRow` 随模式一起显隐：翻译常开显示，手动启用同时隐藏（不残留分隔线）。版本号保持 **3075 / 5.6.46**。
+- 验证：
+  - Unit50：更新 `testV5646b` 源码断言（标准 `settingRow("忽略系统语言", aiTrSameLang ? "关闭" : "开启")`、点击映射 `translate ? "关闭" : "开启"`、`trSameDiv` 创建与加入、`trSameDiv`/`trSameRow` 同步显隐、说明文字 → 分隔线 → 行 的顺序）；**RESULT pass=1080 fail=0**（备份 `Unit50.java.bak5645z`）。
+  - Compare：`/tmp/cmp5645z` 重编译运行，`v50/*.jsonl` 与上一版（`/tmp/cmp5645u/eval/v50`）逐字节一致。
+  - 模拟器 UI 实测（emulator-5554，重装新包）：默认（`ai_tr_same_lang=1`）显示「忽略系统语言　关闭」，行高与下方各行一致，上方有分隔线（截图 `shots/v5645/57_ai_tr_ignore_row_on.png` 为切换后的开启态；默认态见 `56_ai_tr_ignore_row_off.png`）；点击后变为「开启」且偏好写为 `0`（截图 `57`），再点恢复「关闭」并写回 `1`；切「手动启用」该行与其上方分隔线同时隐藏，「接口地址」上移至原位置、间距正常（截图 `58_ai_tr_ignore_row_manual.png`），切回「翻译常开」恢复显示并保留状态；无 FATAL 日志。测后已关闭应用。
+- 构建产物：`build/rss_signed_v5646.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3075 / versionName 5.6.46`，19,939,009 字节，证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变；sha1 `68a75bb62758e49f1e454f7ad1768a75c7e5b1a1`，sha256 `9bdd1a1201761ec48db64d47698e6821dbdefeef5b53c2b958d39e384c1b50cd`）。按要求未提交、未推送 GitHub（仓库仍停在 `ed5cac2` / Release v5.6.46）。
+
+## 九十六、v5.6.46 收紧「忽略系统语言」下方分隔线间距（本地构建，未提交，未传 GitHub）（2026-12-21）
+
+- 用户反馈（第二十四轮追加）：「忽略系统语言 选项下方的分割线的距离怎么那么宽」。
+- 根因：该行使用标准 `settingRow`（自带上下 12dp 内边距），其下方的分隔线又沿用 `dividerLp(dp(SPACE_GROUP))`（上边距 12dp），文字到分隔线累计 24dp，而分隔线到下一行「接口地址」文字仅 12dp，视觉上明显偏宽。
+- 改动（`rss_src/com/smartisan/reader/rss/RssSettingsActivity.java`）：
+  - 「接口地址」上方的分隔线改为具名 `trUrlDiv` + `trUrlDivLp`：当「忽略系统语言」行可见时 `topMargin = 0`（文字→分隔线 = 行自身 12dp 内边距，分隔线→接口地址文字 = 12dp 内边距，上下对称）；切到「手动启用」该行隐藏时 `topMargin = dp(SPACE_GROUP)`，保持说明文字与分隔线之间原有间距。
+  - 模式切换点击与首次构建时同步更新 `trUrlDivLp.topMargin` 并 `setLayoutParams`。其余行间分隔线不动，版本号保持 **3075 / 5.6.46**。
+- 验证：
+  - Unit50：`testV5646b` 增加 `trUrlDiv`/`trUrlDivLp`/`topMargin = dp(showSame ? 0 : SPACE_GROUP)`/`trBody.addView(trUrlDiv, trUrlDivLp)` 断言；同步更新 v5.6.25 / v5.6.26 两条历史断言中对该分隔线的匹配（改为 `trBody.addView(trSameDiv, dividerLp(dp(SPACE_GROUP)))`）；**RESULT pass=1080 fail=0**（备份 `Unit50.java.bak5646a`）。
+  - Compare：`/tmp/cmp5646a` 重编译运行，`v50/*.jsonl` 与上一版（`/tmp/cmp5645u/eval/v50`）逐字节一致。
+  - 模拟器 UI 实测（emulator-5554，重装新包）：翻译常开下「忽略系统语言」文字底到「接口地址」文字顶为 68px（约 26dp，原为 101px 约 38dp），与说明文字到该行、以及下方各行间距一致，分隔线紧贴行底、上下对称（截图 `shots/v5645/59_ai_tr_ignore_tight_divider.png`）；切「手动启用」该行与上方分隔线隐藏，说明文字到「接口地址」仍为 68px（截图 `60_ai_tr_ignore_tight_divider_manual.png`），切回「翻译常开」恢复显示；偏好 `ai_tr_mode=always`、`ai_tr_same_lang=1` 保持；无 FATAL 日志。测后已关闭应用。
+- 构建产物：`build/rss_signed_v5646.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3075 / versionName 5.6.46`，19,939,009 字节，证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变；sha1 `dc21bea97b68af769dc30b6c8aeba082daaffe1a`，sha256 `2fffc231497c2b5a8d8eb14e656323dc56493fd48ec8fc48aa3f3def18b1aaa4`）。按要求未提交、未推送 GitHub（仓库仍停在 `ed5cac2` / Release v5.6.46）。
+
+## 九十七、升级 v5.6.47（3076），同步 GitHub 并发布 Release v5.6.47（2026-12-21）
+
+- 版本升级（五处同步）：`RssSettingsActivity` 关于卡片与检查更新文案「版本 5.6.47」（普通 / 检查中 / 发现新版本提示 / 清除提示 / contentDescription）、`RssUpdate.CURRENT_VERSION = "5.6.47"`、`apktool_full/apktool.yml`（`versionCode: 3076`、`versionName: 5.6.47`）、`apktool_full/AndroidManifest.xml`（`platformBuildVersionCode="3076"`、`platformBuildVersionName="5.6.47"`）、`eval/Compare.java` 标签 `v5.6.47`。
+- 本版本包含的改动（v5.6.46 Release 之后的本地迭代）：
+  - 发现新版本提示并入关于卡片版本号行：「版本 5.6.47 · 发现新版本 vX.Y.Z」（强调色、整行可点直达 Release），不再新增独立一行（第九十一节前身第八十九节）。
+  - 「AI 翻译 → 翻译模式 → 翻译常开」新增子选项「忽略系统语言：开启 / 关闭」（默认关闭 = 一律翻译，保持原行为；开启 = 跳过与系统语言相同的文章、不发起翻译请求；手动启用下隐藏），由 `RssLang` 离线文字系统判定驱动；子选项为带独立分隔线的标准设置行，说明文字位于其上方，分隔线间距已收紧（第九十、九十一～九十六节）。
+- 验证：
+  - Unit50：版本相关断言全面更新为 3076 / 5.6.47（含 `isNewer` 用例改为 v5.6.48），新增「v5.6.47 release version 3076 / 5.6.47」；**RESULT pass=1081 fail=0**（备份 `Unit50.java.bak5646b`）。
+  - Compare：`/tmp/cmp5646b` 重编译运行，`v50/*.jsonl` 与上一版逐字节一致，报告标签为 v5.6.47。
+  - 构建校验：`aapt dump badging` 显示 `versionCode='3076' versionName='5.6.47'`；签名证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变。
+  - 模拟器实测（emulator-5554，重装新包）：关于卡片显示「版本 5.6.47」（截图 `shots/v5647/about_version_5647.png`）；注入缓存 v5.6.48 后版本行显示单行「版本 5.6.47 · 发现新版本 v5.6.48」（截图 `update_hint_inline.png`），测后缓存恢复为 v5.6.47；AI 翻译卡片显示「忽略系统语言　关闭」及上下分隔线（截图 `ai_tr_ignore_sys_lang.png`）；无 FATAL 日志，测后已关闭应用。
+- 构建产物：`build/rss_signed_v5647.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3076 / versionName 5.6.47`，19,939,009 字节，证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变；sha1 `14674ff35c91d1a4de0be67ecb5fdfdccad73e9e`，sha256 `8642337cf32a25d7907d5b0ed19ce770222ae512ef15122937e0d4e52c17fd6d`）。
+- GitHub 同步：仓库 `smartisan-reader-rss` 提交 release 并打 tag `v5.6.47`、发布 Release v5.6.47（资产 `smartisan-reader-rss-5.6.47.apk`，与上述 APK 同哈希），随后提交 docs 记录本节。

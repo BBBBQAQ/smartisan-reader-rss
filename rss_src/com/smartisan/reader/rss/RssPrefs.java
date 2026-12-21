@@ -62,6 +62,8 @@ public final class RssPrefs {
     // ---- AI translation (v5.4) ----
     /** v5.5.4: translation mode — "always" (translate every article on open) or "manual" (title-bar button). */
     public static final String KEY_AI_TR_MODE = "ai_tr_mode";
+    // v5.6.46: "翻译常开" sub-option — also auto-translate content already in the system language.
+    public static final String KEY_AI_TR_SAME_LANG = "ai_tr_same_lang";
     public static final String TR_MODE_ALWAYS = "always";
     public static final String TR_MODE_MANUAL = "manual";
     public static final String KEY_AI_TR_URL = "ai_tr_url";
@@ -303,6 +305,25 @@ public final class RssPrefs {
     /** True when AI translation should switch itself on for every article. */
     public static boolean aiTrAlwaysOn(Context ctx) {
         return TR_MODE_ALWAYS.equals(aiTrMode(ctx));
+    }
+
+    /**
+     * v5.6.46: "翻译常开" sub-option. True (default, keeps the old behaviour) = auto-translate
+     * articles written in the system language too; false = leave those articles in the
+     * original text and only auto-translate content in another language.
+     */
+    public static boolean aiTrSameLang(Context ctx) {
+        if (ctx == null) return true;
+        try {
+            return !"0".equals(sp(ctx).getString(KEY_AI_TR_SAME_LANG, "1"));
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    public static void setAiTrSameLang(Context ctx, boolean on) {
+        if (ctx == null) return;
+        sp(ctx).edit().putString(KEY_AI_TR_SAME_LANG, on ? "1" : "0").apply();
     }
 
     /** Raw stored translation endpoint ("" when the module follows the AI summary endpoint). */

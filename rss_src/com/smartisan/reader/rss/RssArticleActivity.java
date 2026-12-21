@@ -214,6 +214,8 @@ public class RssArticleActivity extends BaseActivity {
     private String trArticleKey = "";
     /** v5.5.4: translation mode last seen in onResume, to react to settings changes. */
     private String lastTrMode = "";
+    /** v5.6.46: "翻译系统相同语言内容" sub-option last seen in onResume. */
+    private boolean lastTrSameLang = true;
     /**
      * v5.6.42: a manual toggle tapped before the article finished loading (1 = on, -1 = off,
      * 0 = none). Adopted when the page is ready, so an early tap is never overwritten back
@@ -293,6 +295,7 @@ public class RssArticleActivity extends BaseActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         lastTrMode = RssPrefs.aiTrMode(this);
+        lastTrSameLang = RssPrefs.aiTrSameLang(this);
         fontClass = RssPrefs.articleFontClass(this);
         scopeCategory = getIntent().getStringExtra(EXTRA_SCOPE_CATEGORY);
         scopeKeyword = getIntent().getStringExtra(EXTRA_SCOPE_KEYWORD);
@@ -641,7 +644,9 @@ public class RssArticleActivity extends BaseActivity {
         // (or off) instead of dropping back to plain text / losing an early button tap.
         boolean trConfigured = RssAi.isTranslateConfigured(this);
         if (RssPrefs.aiTrAlwaysOn(this)) {
-            trOn = trConfigured;
+            // v5.6.46: unless "翻译系统相同语言内容" is on, always-on leaves articles that
+            // are already in the system language untouched (manual tap still works).
+            trOn = trConfigured && !trSkipSameLanguage(r);
         } else {
             Boolean remembered = trConfigured ? TR_MANUAL_ON.get(r.key) : null;
             trOn = remembered != null && remembered.booleanValue();
@@ -1173,6 +1178,28 @@ public class RssArticleActivity extends BaseActivity {
         }
         // v5.6.43: re-inject already translated blocks too, then request only the missing ones
         restoreTranslations();
+    }
+
+    /**
+     * v5.6.46: true when always-on translation should skip this article because it is already
+     * written in the system language and the "翻译系统相同语言内容" sub-option is off.
+     */
+    private boolean trSkipSameLanguage(Rendered r) {
+        if (r == null) return false;
+        return trSkipSameLanguageText(r.article != null ? r.article.title : null, r.paras);
+    }
+
+    private boolean trSkipSameLanguageText(String title, java.util.List<String> paras) {
+        if (RssPrefs.aiTrSameLang(this)) return false;
+        StringBuilder sb = new StringBuilder();
+        if (title != null) sb.append(title).append('\n');
+        if (paras != null) {
+            for (int i = 0; i < paras.size() && sb.length() < RssLang.SAMPLE; i++) {
+                String p = paras.get(i);
+                if (p != null && p.length() > 0) sb.append(p).append('\n');
+            }
+        }
+        return RssLang.sameAsSystem(sb.toString());
     }
 
     /** v5.6.42: remembers the manual translation choice of the current article for this session. */
@@ -3061,18 +3088,34 @@ public class RssArticleActivity extends BaseActivity {
         RssFeedDialog.onHostResume(this);
         // v5.5.4: the translation mode may have been changed in settings while this page was
         // paused — "翻译常开" switches translation on for the current article, "手动启用" off.
+        // v5.6.46: the "翻译系统相同语言内容" sub-option may have changed too: turning it off
+        // stops auto-translating an article already in the system language, turning it on
+        // starts translating it.
         String mode = RssPrefs.aiTrMode(this);
-        if (mode != null && !mode.equals(lastTrMode)) {
+        boolean sameLang = RssPrefs.aiTrSameLang(this);
+        boolean modeChanged = mode != null && !mode.equals(lastTrMode);
+        boolean subChanged = sameLang != lastTrSameLang;
+        if (modeChanged || subChanged) {
             lastTrMode = mode;
+            lastTrSameLang = sameLang;
             if (loaded && item != null && webView != null) {
                 if (RssPrefs.aiTrAlwaysOn(this)) {
-                    if (!trOn && RssAi.isTranslateConfigured(this)) {
+                    boolean skip = trSkipSameLanguageText(item.title, trParas);
+                    if (skip) {
+                        if (trOn) {
+                            trOn = false;
+                            cancelTranslate();
+                            trBusy = false;
+                            refreshTranslateButton();
+                            reload();
+                        }
+                    } else if (!trOn && RssAi.isTranslateConfigured(this)) {
                         trOn = true;
                         refreshTranslateButton();
                         if (trParas.isEmpty() || !translationStampsReady()) reload();
                         else startTranslate();
                     }
-                } else if (trOn) {
+                } else if (modeChanged && trOn) {
                     trOn = false;
                     cancelTranslate();
                     trBusy = false;

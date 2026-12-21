@@ -108,6 +108,8 @@ public class RssSettingsActivity extends BaseActivity {
     private boolean trSectionExpanded;
     /** v5.6.45: true while a tap on the version line is waiting for GitHub. */
     private boolean versionCheckBusy;
+    /** v5.6.46: the "check now" action, restored after an inline update hint is cleared. */
+    private Runnable versionCheckAction;
     /** v5.6.45: true while the theme dissolve is waiting for the pill-flip frame to draw. */
     private boolean themeTransitionPending;
 
@@ -757,10 +759,38 @@ public class RssSettingsActivity extends BaseActivity {
             trBody.addView(subLabel("翻译模式"));
             final LinearLayout trModeSeg = segment();
             trBody.addView(trModeSeg, matchWrap(dp(SPACE_LABEL_CONTROL)));
+            // v5.6.46: mode note sits directly under the segmented control (above the sub-option),
+            // so it reads as an explanation of 翻译模式 rather than of the sub-option row.
+            TextView trModeHint = new TextView(this);
+            trModeHint.setText("翻译常开：打开文章即自动翻译全文；手动启用：默认关闭，在文章页点击右上角翻译按钮启用。");
+            trModeHint.setTextSize(12f);
+            trModeHint.setTextColor(RssColors.meta(this));
+            trModeHint.setLineSpacing(dp(2), 1f);
+            trBody.addView(trModeHint, matchWrap(dp(SPACE_LABEL_CONTROL)));
             final String[] trModes = {RssPrefs.TR_MODE_ALWAYS, RssPrefs.TR_MODE_MANUAL};
             final String[] trModeLabels = {"翻译常开", "手动启用"};
             final TextView[] trModeOpts = new TextView[2];
             final String curTrMode = RssPrefs.aiTrMode(this);
+            // v5.6.46: sub-option shown only under "翻译常开": 「忽略系统语言」开启 / 关闭.
+            // 开启 = ignore content already in the system language (skip it, keep the original);
+            // 关闭 (default) = translate everything, including the system language.
+            // Standard setting row with its own hairline above, so its height and rhythm match
+            // the rows below; the divider hides together with the row in 手动启用.
+            final View trSameDiv = divider();
+            final LinearLayout trSameRow = settingRow("忽略系统语言", RssPrefs.aiTrSameLang(this) ? "关闭" : "开启");
+            final TextView trSameVal = (TextView) trSameRow.getTag();
+            // hairline above 接口地址: tight under the 忽略系统语言 row (the row already carries
+            // 12dp bottom padding), falling back to SPACE_GROUP when that row is hidden.
+            final View trUrlDiv = divider();
+            final LinearLayout.LayoutParams trUrlDivLp = dividerLp(dp(SPACE_GROUP));
+            trSameRow.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    boolean translate = !RssPrefs.aiTrSameLang(RssSettingsActivity.this);
+                    RssPrefs.setAiTrSameLang(RssSettingsActivity.this, translate);
+                    trSameVal.setText(translate ? "关闭" : "开启");
+                }
+            });
             for (int i = 0; i < 2; i++) {
                 trModeOpts[i] = segOption(trModeLabels[i]);
                 styleOption(trModeOpts[i], trModes[i].equals(curTrMode));
@@ -774,19 +804,24 @@ public class RssSettingsActivity extends BaseActivity {
                         for (int j = 0; j < trModeOpts.length; j++) {
                             styleOption(trModeOpts[j], j == idx);
                         }
+                        boolean showSame = RssPrefs.TR_MODE_ALWAYS.equals(trModes[idx]);
+                        trSameDiv.setVisibility(showSame ? View.VISIBLE : View.GONE);
+                        trSameRow.setVisibility(showSame ? View.VISIBLE : View.GONE);
+                        trUrlDivLp.topMargin = dp(showSame ? 0 : SPACE_GROUP);
+                        trUrlDiv.setLayoutParams(trUrlDivLp);
                         setCollapsibleSummary(trHeaderRef, aiTrSummaryText());
                     }
                 });
             }
-            TextView trModeHint = new TextView(this);
-            trModeHint.setText("翻译常开：打开文章即自动翻译全文；手动启用：默认关闭，在文章页点击右上角翻译按钮启用。");
-            trModeHint.setTextSize(12f);
-            trModeHint.setTextColor(RssColors.meta(this));
-            trModeHint.setLineSpacing(dp(2), 1f);
-            trBody.addView(trModeHint, matchWrap(dp(SPACE_LABEL_CONTROL)));
+            boolean showSame = RssPrefs.TR_MODE_ALWAYS.equals(curTrMode);
+            trSameDiv.setVisibility(showSame ? View.VISIBLE : View.GONE);
+            trSameRow.setVisibility(showSame ? View.VISIBLE : View.GONE);
+            trBody.addView(trSameDiv, dividerLp(dp(SPACE_GROUP)));
+            trBody.addView(trSameRow, matchWrap(0));
 
             // 2) endpoint (blank follows the AI summary endpoint)
-            trBody.addView(divider(), dividerLp(dp(SPACE_GROUP)));
+            trUrlDivLp.topMargin = dp(showSame ? 0 : SPACE_GROUP);
+            trBody.addView(trUrlDiv, trUrlDivLp);
             final LinearLayout trUrlRow = settingRow("接口地址", trUrlLabel());
             trUrlVal = (TextView) trUrlRow.getTag();
             trUrlRow.setOnClickListener(new View.OnClickListener() {
@@ -1131,79 +1166,71 @@ public class RssSettingsActivity extends BaseActivity {
         aboutBox.addView(aboutName, lpName);
 
         final TextView aboutVersion = new TextView(this);
-        aboutVersion.setText("版本 5.6.46");
+        aboutVersion.setText("版本 5.6.47");
         aboutVersion.setTextSize(12.5f);
         // v5.6.45: tapping the version line checks for updates; a pressed-state colour gives
         // quiet tactile feedback without adding a button outline to the About card.
-        aboutVersion.setTextColor(new ColorStateList(
-                new int[][]{new int[]{android.R.attr.state_pressed}, new int[]{}},
-                new int[]{RssColors.accentText(this), RssColors.meta(this)}));
+        aboutVersion.setTextColor(versionLineColors(false));
         aboutVersion.setGravity(Gravity.CENTER);
         aboutVersion.setPadding(dp(10), dp(4), dp(10), dp(4));
         aboutVersion.setClickable(true);
         aboutVersion.setFocusable(true);
-        aboutVersion.setContentDescription("版本 5.6.46，点击检查更新");
+        aboutVersion.setContentDescription("版本 5.6.47，点击检查更新");
         LinearLayout.LayoutParams lpVersion = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lpVersion.topMargin = dp(2);
         aboutBox.addView(aboutVersion, lpVersion);
 
-        // v5.6.27: new-version hint right below the version line (hidden unless GitHub has a
-        // release newer than this build). Tapping it opens that release page.
-        final TextView aboutUpdate = new TextView(this);
-        aboutUpdate.setTextSize(12.5f);
-        aboutUpdate.setTextColor(RssColors.accentText(this));
-        aboutUpdate.setGravity(Gravity.CENTER);
-        aboutUpdate.setPadding(dp(4), dp(4), dp(4), dp(4));
-        aboutUpdate.setIncludeFontPadding(false);
-        aboutUpdate.setVisibility(View.GONE);
-        LinearLayout.LayoutParams lpUpdate = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lpUpdate.topMargin = dp(2);
-        aboutBox.addView(aboutUpdate, lpUpdate);
-        RssUpdate.check(this, new RssUpdate.Callback() {
-            @Override
-            public void onUpdate(boolean hasUpdate, final String tag, final String url) {
-                if (!hasUpdate || tag == null || url == null) {
-                    aboutUpdate.setVisibility(View.GONE);
-                    return;
-                }
-                applyUpdateHint(aboutUpdate, tag, url);
-            }
-        });
-
         // v5.6.45: tapping the version line runs an on-demand release check and reports the
-        // outcome (new version / already up to date / offline) via toast + the hint above.
-        aboutVersion.setOnClickListener(new View.OnClickListener() {
+        // outcome (new version / already up to date / offline) via toast + the inline hint.
+        final Runnable checkAction = new Runnable() {
             @Override
-            public void onClick(View v) {
+            public void run() {
                 if (versionCheckBusy) return;
                 versionCheckBusy = true;
-                aboutVersion.setText("版本 5.6.46 · 检查中…");
+                aboutVersion.setText("版本 5.6.47 · 检查中…");
                 aboutVersion.setContentDescription("正在检查更新");
                 RssUpdate.checkNow(RssSettingsActivity.this, new RssUpdate.CheckCallback() {
                     @Override
                     public void onResult(boolean ok, boolean hasUpdate, final String tag, final String url) {
                         versionCheckBusy = false;
                         if (isFinishing()) return;
-                        aboutVersion.setText("版本 5.6.46");
-                        aboutVersion.setContentDescription("版本 5.6.46，点击检查更新");
+                        clearUpdateHint(aboutVersion);
                         if (!ok) {
                             Toast.makeText(RssSettingsActivity.this, "检查更新失败，请检查网络连接",
                                     Toast.LENGTH_SHORT).show();
                             return;
                         }
                         if (hasUpdate && tag != null && url != null) {
-                            applyUpdateHint(aboutUpdate, tag, url);
+                            applyUpdateHint(aboutVersion, tag, url);
                             Toast.makeText(RssSettingsActivity.this, "发现新版本 " + tag,
                                     Toast.LENGTH_SHORT).show();
                         } else {
-                            aboutUpdate.setVisibility(View.GONE);
                             Toast.makeText(RssSettingsActivity.this, "已是最新版本",
                                     Toast.LENGTH_SHORT).show();
                         }
                     }
                 });
+            }
+        };
+        versionCheckAction = checkAction;
+        aboutVersion.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                checkAction.run();
+            }
+        });
+
+
+        RssUpdate.check(this, new RssUpdate.Callback() {
+            @Override
+            public void onUpdate(boolean hasUpdate, final String tag, final String url) {
+                if (versionCheckBusy) return;
+                if (!hasUpdate || tag == null || url == null) {
+                    clearUpdateHint(aboutVersion);
+                    return;
+                }
+                applyUpdateHint(aboutVersion, tag, url);
             }
         });
 
@@ -1274,15 +1301,16 @@ public class RssSettingsActivity extends BaseActivity {
     }
 
     /**
-     * v5.6.45: shows (or refreshes) the "new version" hint under the version line and wires
-     * it to the release page. Shared by the cached background check and the manual
-     * version-line check.
+     * v5.6.46: turns the version line itself into the "new version" hint
+     * ("版本 5.6.47 · 发现新版本 vX.Y.Z", accent coloured) and wires a tap to the release
+     * page. Shared by the cached background check and the manual version-line check.
      */
-    private void applyUpdateHint(final TextView aboutUpdate, final String tag, final String url) {
-        if (aboutUpdate == null || tag == null || url == null) return;
-        aboutUpdate.setText("发现新版本 " + tag + " · 点击查看");
-        aboutUpdate.setContentDescription("发现新版本 " + tag + "，点击查看");
-        aboutUpdate.setOnClickListener(new View.OnClickListener() {
+    private void applyUpdateHint(final TextView aboutVersion, final String tag, final String url) {
+        if (aboutVersion == null || tag == null || url == null) return;
+        aboutVersion.setText("版本 5.6.47 · 发现新版本 " + tag);
+        aboutVersion.setTextColor(versionLineColors(true));
+        aboutVersion.setContentDescription("发现新版本 " + tag + "，点击查看");
+        aboutVersion.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 try {
@@ -1291,7 +1319,33 @@ public class RssSettingsActivity extends BaseActivity {
                 }
             }
         });
-        aboutUpdate.setVisibility(View.VISIBLE);
+    }
+
+    /** v5.6.46: restores the plain version line and its "check now" tap action. */
+    private void clearUpdateHint(final TextView aboutVersion) {
+        if (aboutVersion == null) return;
+        aboutVersion.setText("版本 5.6.47");
+        aboutVersion.setTextColor(versionLineColors(false));
+        aboutVersion.setContentDescription("版本 5.6.47，点击检查更新");
+        final Runnable action = versionCheckAction;
+        aboutVersion.setOnClickListener(action == null ? null : new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                action.run();
+            }
+        });
+    }
+
+    /** v5.6.46: quiet meta colour normally, accent when the line carries an update hint. */
+    private ColorStateList versionLineColors(boolean hint) {
+        if (hint) {
+            return new ColorStateList(
+                    new int[][]{new int[]{android.R.attr.state_pressed}, new int[]{}},
+                    new int[]{RssColors.accent(this), RssColors.accentText(this)});
+        }
+        return new ColorStateList(
+                new int[][]{new int[]{android.R.attr.state_pressed}, new int[]{}},
+                new int[]{RssColors.accentText(this), RssColors.meta(this)});
     }
 
     // ---- v5.5.3: keep scroll position across page rebuilds ----
