@@ -1841,3 +1841,18 @@
     - 柳煤竹茶 `(167,171,134)`：阴影 y463–608，顶部 463 起 4→15→95 渐入、底部 604→608 230→191→109→71→39 平滑收尾；白字 7104 px；封面恒色无渐变。
     - 截图归档：`shots/v5645/28_feed_sheet_solid_shadow_nocut.png`；DB 复核 2 源 / 12 篇 / 已读 0 / `last_error` 空，已 force-stop。
 - 构建产物：`build/rss_signed_v5645.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3074 / versionName 5.6.45`，19,934,913 字节，证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变；sha1 `32b4f9296e22fc21875c26a473d4afdb71c9593e`，sha256 `3b90a29080b3abd1cb2b91c8ee891e45b42195133fd1ba4f33ec2fdede6468b8`）。按要求未提交、未推送 GitHub（仓库与 Release 仍停在 v5.6.43 / `b6299d3`）。
+
+## 八十一、v5.6.44–v5.6.45 同步 GitHub 并发布 Release v5.6.45（2026-12-21）
+
+- 用户确认（第十四轮）：「OK，同步到github吧」。
+- 同步内容（`smartisan-reader-rss` 仓库，基线 `b6299d3` / v5.6.43）：
+  - `rss_src/`：以 `work/rss_src` 全量同步（37 个 Java 文件；修改 RssAdapter / RssArticleActivity / RssBus / RssColors / RssDialog / RssDialogs / RssFragment / RssManageActivity / RssSettingsActivity / RssStore / RssTabStrip / RssUpdate，新增 `RssFeedDialog.java`；`diff -rq` 确认与开发目录一致，无横滑宿主 / 拖拽态残留）。
+  - `overlay/apktool.yml`、`overlay/AndroidManifest.xml`：版本号 3072 / 5.6.43 → **3074 / 5.6.45**。
+  - `eval/report.md`：同步至第八十节（新增第六十八～八十节）；`eval/README.md`：版本范围更新为 v5.3–v5.6.45，章节表追加第六十八～八十节。
+  - `CHANGELOG.md`：头部当前版本更新为 5.6.45 / 3074；新增 `v5.6.45 / 3074`（媒体主页弹窗、随机传统色纯色封面无遮罩无白边、白字＋淡墨投影、胶囊晕影与按压动效、按源刷新分页、本源上下篇、宿主校验、点击版本号检查更新）与 `v5.6.44 / 3073`（内部迭代版：独立内容页与按源作用域）两节。
+  - `README.md`：版本徽章 / 下载文件名 / 对比表（新增「订阅源主页」行）/ 功能特性（订阅管理「查看主页」入口、订阅源主页、设置页版本号点击检查更新、关于卡片 5.6.45）/ 界面预览（新增媒体主页三图）/ 构建产物名（`锤子阅读-RSS版-5.6.45.apk`）/ rss_src 37 个文件 / 仓库结构（RssFeedDialog.java、report 范围 v5.3–v5.6.45）/ 当前版本 v5.6.45（3074）与近期亮点。
+  - `screenshots/`：新增 `v5644/`（订阅源菜单、独立列表、源内文章、刷新后列表 4 张）与 `v5645/`（`feed_menu_view_home.png`、`article_menu_view_home.png`、`settings_version_check.png`、`feed_home_photo_cover.png`、`feed_home_solid_light.png`、`feed_home_solid_dark.png` 6 张，均 1080×2160）。
+- 提交与发布：
+  - commit `ec0995b`：`release: 同步 v5.6.44–v5.6.45（新增订阅源「媒体主页」弹窗：封面报头/随机传统色纯色封面/胶囊操作栏/本源文章列表与上下篇作用域；设置页点击版本号检查更新）`（68 个对象，18 文件改 811 行 + 新增 RssFeedDialog.java 与截图）。
+  - tag `v5.6.45`（annotated，`v5.6.45 / 3074`）已推送；`main` `b6299d3..ec0995b` 已推送。
+  - GitHub Release：`https://github.com/BBBBQAQ/smartisan-reader-rss/releases/tag/v5.6.45`（标题「锤子阅读 · RSS 版 v5.6.45」，Latest），资产 `smartisan-reader-rss-5.6.45.apk`（19,934,913 字节，sha1 `32b4f9296e22fc21875c26a473d4afdb71c9593e`，sha256 `3b90a29080b3abd1cb2b91c8ee891e45b42195133fd1ba4f33ec2fdede6468b8`，证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变）；Release 说明含 v5.6.45 / v5.6.44 改动、校验与回归（Unit50 pass=1062 fail=0、Compare 字节一致）。
