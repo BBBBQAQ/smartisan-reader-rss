@@ -348,6 +348,8 @@ public class RssFragment extends a implements RssBus.Listener {
                             }
                             // v5.6.21: glide the stock chip to the new tab, cross-fade label colours.
                             if (!searchCleared) tabs.onSelectionChanged(true);
+                            // v5.6.45: make sure the tapped tab is on screen when the bar scrolls.
+                            scrollTabIntoView(i, true);
                         }
                         break;
                     }
@@ -408,6 +410,9 @@ public class RssFragment extends a implements RssBus.Listener {
             captureListState();
             reloadFeeds(true);
         }
+        // v5.6.45: a feed home sheet can be opened above the home list from long-press →
+        // 查看主页; refresh it in place when the reader returns from an article it opened.
+        RssFeedDialog.onHostResume(getActivity());
     }
 
     @Override
@@ -662,6 +667,24 @@ public class RssFragment extends a implements RssBus.Listener {
                 return;
             }
         }
+    }
+
+    /** v5.6.45: keeps the tapped tab visible inside the horizontally scrolling bar. */
+    private void scrollTabIntoView(int index, boolean smooth) {
+        if (headerScroll == null || tabs == null) return;
+        if (index < 0 || index >= tabs.getChildCount()) return;
+        View tab = tabs.getChildAt(index);
+        int viewW = headerScroll.getWidth();
+        if (tab == null || viewW <= 0) return;
+        int pad = (int) (12 * getResources().getDisplayMetrics().density + 0.5f);
+        int max = Math.max(0, tabs.getWidth() - viewW);
+        int target = headerScroll.getScrollX();
+        if (tab.getLeft() - pad < target) target = tab.getLeft() - pad;
+        else if (tab.getRight() + pad > target + viewW) target = tab.getRight() + pad - viewW;
+        target = Math.max(0, Math.min(max, target));
+        if (target == headerScroll.getScrollX()) return;
+        if (smooth) headerScroll.smoothScrollTo(target, 0);
+        else headerScroll.scrollTo(target, 0);
     }
 
     /** Full reload of the first page (category switch, search, refresh completion). */

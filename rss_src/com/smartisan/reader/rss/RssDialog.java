@@ -7,6 +7,8 @@ import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
 import android.graphics.RectF;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
@@ -197,6 +199,14 @@ public final class RssDialog {
     }
 
     static Dialog show(Activity activity, View content, boolean withKeyboard) {
+        return show(activity, content, withKeyboard, 0.45f);
+    }
+
+    /**
+     * v5.6.45: same builder with a caller-chosen dim amount, used by the large feed home
+     * sheet (a slightly deeper dim so the card reads as a floating sheet above the page).
+     */
+    public static Dialog show(Activity activity, View content, boolean withKeyboard, float dimAmount) {
         Dialog dialog = new Dialog(activity);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dialog.setContentView(content);
@@ -210,7 +220,7 @@ public final class RssDialog {
             WindowManager.LayoutParams lp = window.getAttributes();
             lp.width = WindowManager.LayoutParams.MATCH_PARENT;
             lp.height = WindowManager.LayoutParams.WRAP_CONTENT;
-            lp.dimAmount = 0.45f;
+            lp.dimAmount = dimAmount;
             window.setAttributes(lp);
             if (withKeyboard) {
                 window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
@@ -270,6 +280,13 @@ public final class RssDialog {
             p.setShadowLayer(blur, 0f, drop, shadowColor);
             rect.set(pl, pt, w - pr, h - pb);
             c.drawRoundRect(rect, radius, radius, p);
+            // v5.6.45: keep only the soft shadow in the wrapper. The opaque surface fill was
+            // only the seed for setShadowLayer; leaving it under the card made a light
+            // under-fill peek out along anti-aliased edges (e.g. a pale fringe on a photo
+            // cover's rounded corners). The card paints its own surface on top.
+            p.clearShadowLayer();
+            p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));
+            c.drawRoundRect(rect, radius, radius, p);
             return bmp;
         }
 
@@ -297,7 +314,7 @@ public final class RssDialog {
         }
     }
 
-    static View wrapInMargin(Context ctx, View card, float marginDp) {
+    public static View wrapInMargin(Context ctx, View card, float marginDp) {
         HaloFrame outer = new HaloFrame(ctx);
         // Visible card edge keeps the 24dp side gutter; the vertical padding gives the halo
         // (16dp blur + 3dp drop) room to fade out completely inside the dialog window.

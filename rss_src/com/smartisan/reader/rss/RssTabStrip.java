@@ -26,6 +26,9 @@ import com.smartisan.reader.R;
  *
  * No gradients, borders, custom shadows or bouncy curves. The original RadioGroup id and
  * layout params are preserved by RssFragment.replaceTabStrip().
+ *
+ * v5.6.45: label colours always tween from their current value, so a tap mid-fade stays
+ * continuous without a colour jump.
  */
 public class RssTabStrip extends RadioGroup {
 
@@ -59,8 +62,7 @@ public class RssTabStrip extends RadioGroup {
 
     private boolean colorAnimating;
     private long colorStart;
-    private View fadeFrom;
-    private View fadeTo;
+    private int[] colorStartValues;
 
     private int pressedIndex = -1;
     /** Tab currently under the finger while it is down, or -1. */
@@ -161,7 +163,6 @@ public class RssTabStrip extends RadioGroup {
     /** Forces the chip onto the checked tab (e.g. after the layout pass or a rebuild). */
     public void onTabsRebuilt() {
         suppressSlide = true;
-        lastChecked = checkedChild();
         snapChip();
         snapColors();
         suppressSlide = false;
@@ -169,8 +170,7 @@ public class RssTabStrip extends RadioGroup {
 
     private void snapColors() {
         colorAnimating = false;
-        fadeFrom = null;
-        fadeTo = null;
+        colorStartValues = null;
         for (int i = 0; i < getChildCount(); i++) {
             View child = getChildAt(i);
             if (!(child instanceof RadioButton)) continue;
@@ -180,14 +180,20 @@ public class RssTabStrip extends RadioGroup {
     }
 
     private void startColorFade(View newChecked) {
-        fadeFrom = lastChecked;
-        fadeTo = newChecked;
-        lastChecked = newChecked;
+        // v5.6.45: tween from every label's *current* colour, so a second tap mid-fade
+        // settles without a colour jump.
+        int n = getChildCount();
+        if (colorStartValues == null || colorStartValues.length != n) colorStartValues = new int[n];
+        for (int i = 0; i < n; i++) {
+            View child = getChildAt(i);
+            if (child instanceof RadioButton) {
+                colorStartValues[i] = ((RadioButton) child).getCurrentTextColor();
+            }
+        }
         colorAnimating = true;
         colorStart = System.currentTimeMillis();
+        scheduleFrame();
     }
-
-    private View lastChecked;
 
     /** Advances every running animation; returns true while another frame is needed. */
     private boolean step() {
@@ -213,18 +219,14 @@ public class RssTabStrip extends RadioGroup {
         if (colorAnimating) {
             float t = RssMotion.clamp01((now - colorStart) / (float) COLOR_MS);
             float e = ease.getInterpolation(t);
-            int leaving = RssMotion.blendColor(textSelected, textNormal, e);
-            int entering = RssMotion.blendColor(textNormal, textSelected, e);
             for (int i = 0; i < getChildCount(); i++) {
                 View child = getChildAt(i);
                 if (!(child instanceof RadioButton)) continue;
-                if (child == fadeTo) {
-                    ((RadioButton) child).setTextColor(entering);
-                } else if (child == fadeFrom) {
-                    ((RadioButton) child).setTextColor(leaving);
-                } else {
-                    ((RadioButton) child).setTextColor(textNormal);
-                }
+                RadioButton rb = (RadioButton) child;
+                int target = rb.isChecked() ? textSelected : textNormal;
+                int from = (colorStartValues != null && i < colorStartValues.length)
+                        ? colorStartValues[i] : target;
+                rb.setTextColor(RssMotion.blendColor(from, target, e));
             }
             if (t >= 1f) {
                 colorAnimating = false;
@@ -357,7 +359,6 @@ public class RssTabStrip extends RadioGroup {
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         refreshPalette();
-        lastChecked = checkedChild();
         if (sliding || colorAnimating || pressAnimating) scheduleFrame();
     }
 

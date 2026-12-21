@@ -954,6 +954,56 @@ public class RssStore extends SQLiteOpenHelper {
         return out;
     }
 
+    /**
+     * v5.6.44: same as {@link #getScopeArticleIds(String, String, boolean, long)} restricted
+     * to one subscription feed, used by the standalone feed page so the reader's prev / next
+     * stay inside the feed the article was opened from.
+     */
+    public synchronized java.util.List<Long> getScopeArticleIdsForFeed(long feedId, String category,
+                                                                      String keyword, boolean unreadOnly, long includeId) {
+        java.util.List<Long> out = new java.util.ArrayList<>();
+        List<String> args = new ArrayList<>();
+        StringBuilder where = new StringBuilder();
+        if (feedId > 0) {
+            where.append("a.feed_id=? ");
+            args.add(String.valueOf(feedId));
+        }
+        if (category != null) {
+            if (where.length() > 0) where.append("AND ");
+            where.append("IFNULL(f.category,'')=? ");
+            args.add(normalizeCategory(category));
+        }
+        if (unreadOnly) {
+            if (where.length() > 0) where.append("AND ");
+            if (includeId > 0) {
+                where.append("(IFNULL(a.read,0)=0 OR a.id=?) ");
+                args.add(String.valueOf(includeId));
+            } else {
+                where.append("IFNULL(a.read,0)=0 ");
+            }
+        }
+        if (keyword != null && keyword.trim().length() > 0) {
+            if (where.length() > 0) where.append("AND ");
+            where.append("(a.title LIKE ? OR a.summary LIKE ? OR f.title LIKE ?) ");
+            String kw = "%" + keyword.trim() + "%";
+            args.add(kw);
+            args.add(kw);
+            args.add(kw);
+        }
+        String sql = "SELECT a.id FROM articles a LEFT JOIN feeds f ON f.id=a.feed_id "
+                + (where.length() > 0 ? "WHERE " + where : "")
+                + " ORDER BY a.pub_time DESC, a.id DESC";
+        Cursor c = null;
+        try {
+            c = getReadableDatabase().rawQuery(sql, args.toArray(new String[0]));
+            while (c != null && c.moveToNext()) out.add(c.getLong(0));
+        } catch (Exception ignored) {
+        } finally {
+            if (c != null) c.close();
+        }
+        return out;
+    }
+
     public synchronized RssItem getArticle(long id) {
         Cursor c = null;
         try {
@@ -1082,6 +1132,22 @@ public class RssStore extends SQLiteOpenHelper {
             getWritableDatabase().execSQL(sql, new Object[]{cat});
         }
         widgetChanged();
+    }
+
+    /** v5.6.45: total stored articles of a feed (0 = all feeds), shown on the feed home sheet. */
+    public synchronized int countArticles(long feedId) {
+        Cursor c = null;
+        try {
+            String sql = feedId > 0
+                    ? "SELECT COUNT(*) FROM articles WHERE feed_id=" + feedId
+                    : "SELECT COUNT(*) FROM articles";
+            c = getReadableDatabase().rawQuery(sql, null);
+            if (c != null && c.moveToFirst()) return c.getInt(0);
+        } catch (Exception ignored) {
+        } finally {
+            if (c != null) c.close();
+        }
+        return 0;
     }
 
     public synchronized int unreadCount(long feedId) {

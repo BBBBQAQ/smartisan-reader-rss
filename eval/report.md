@@ -1,19 +1,19 @@
-# v4.7 → v5.6.43 重排版验收报告（规则引擎，统一排版风格）
+# v4.7 → v5.6.45 重排版验收报告（规则引擎，统一排版风格）
 
-同一份冻结 RSS 原文（eval/corpus）分别跑 v4.7 基线代码与 v5.6.43 当前代码（仅规则方案）。
+同一份冻结 RSS 原文（eval/corpus）分别跑 v4.7 基线代码与 v5.6.45 当前代码（仅规则方案）。
 
 ## 一、汇总对比
 
 | 源 | 版本 | 空正文/危险残留 | 文本保留(默认/规则) | 图片 原文→默认/规则 | 噪音 原文→清理后 | 方案类型 |
 |---|---|---|---|---|---|---|
 | gcores | v4.7 | — | 96% / 96% | 132 → 132/107 | 1 → 0 | 规则
-| gcores | **v5.6.43** | 0 / 0 | 96% / 96% | 132 → 132/132 | 1 → 0 | 规则 + article
+| gcores | **v5.6.45** | 0 / 0 | 96% / 96% | 132 → 132/132 | 1 → 0 | 规则 + article
 | sspai | v4.7 | — | 90% / 90% | 0 → 0/0 | 11 → 1 | 规则
-| sspai | **v5.6.43** | 0 / 0 | 77% / 77% | 0 → 0/0 | 11 → 0 | 规则 + news
+| sspai | **v5.6.45** | 0 / 0 | 77% / 77% | 0 → 0/0 | 11 → 0 | 规则 + news
 | engadget | v4.7 | — | 100% / 100% | 20 → 19/0 | 0 → 0 | 规则
-| engadget | **v5.6.43** | 0 / 0 | 100% / 100% | 20 → 19/19 | 0 → 0 | 规则 + news
+| engadget | **v5.6.45** | 0 / 0 | 100% / 100% | 20 → 19/19 | 0 → 0 | 规则 + news
 | sspai_full | v4.7 | — | 94% | 13 → 13/13 | 4 → 0 | 规则
-| sspai_full | **v5.6.43** | 0 | 94% / 94% | 13 → 13/13 | 4 → 0 | 规则 + article
+| sspai_full | **v5.6.45** | 0 | 94% / 94% | 13 → 13/13 | 4 → 0 | 规则 + article
 
 
 > sspai 有 2 条为纯平台导语摘要（整条 description 即 Matrix 平台固定导语，RSS 未提供正文）；裁掉导语句并保留剩余摘要文本（不白屏、无导语噪音）。剔除这 2 条后文本保留率：默认 89% / 规则 89%。空正文=0。
@@ -32,7 +32,7 @@
 
 ## 四、验收对照
 
-| 指标 | 目标 | v5.6.43 实测 | 结论 |
+| 指标 | 目标 | v5.6.45 实测 | 结论 |
 |---|---|---|---|
 | gcores 图片保全 | 132/132 | 132 | ✅ |
 | sspai_full 图片保全 | 13/13 | 13 | ✅ |
@@ -64,14 +64,14 @@
 - 图注净增（清理后 − 原文）：0
 
 ### sspai_full（extractArticle 全文 + 单篇 apply）
-- 原文 plain=4569 → v5.6.43 默认 4298 / 规则 4298（v4.7 默认 4298 / 规则 4298）
+- 原文 plain=4569 → v5.6.45 默认 4298 / 规则 4298（v4.7 默认 4298 / 规则 4298）
 - 图片 13 → 默认 13 / 规则 13；图注 0 → 0
 - 开头残留分隔线：否；表格横滚容器：无；代码块横滚容器：无
 - 内容类型识别：article（普通文章）
 
 ## 六、原始数据
 
-- `v50/<feed>.jsonl`：v5.6.43 逐条结果（与 baseline 同结构，便于逐篇 diff）
+- `v50/<feed>.jsonl`：v5.6.45 逐条结果（与 baseline 同结构，便于逐篇 diff）
 
 
 ### 改了什么
@@ -1572,3 +1572,272 @@
     - 回归 v5.6.42：热启动早点击（0.08s）成功、手动关闭后返回保持关闭且其它文章不受影响、列表→文章→翻译→返回→再进入自动恢复 31 段。
     - 截图归档：`partial_cache_reenter.png`、`full_cache_reenter.png`。
 - 构建产物：`build/rss_signed_v5643.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3072 / versionName 5.6.43`，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变）。按要求未提交、未推送 GitHub（`smartisan-reader-rss` 仓库与 Release 仍停在 v5.6.41 / `f55d866`）。
+
+## 六十八、v5.6.44 订阅源独立内容页面（本地构建，未提交，未传 GitHub）（2026-12-21）
+
+- 用户需求：给订阅源增加独立页面，可从订阅管理访问，查看该订阅源的内容列表。
+- 实现：
+  - 新增 `RssFeedActivity`（`rss_src/com/smartisan/reader/rss/RssFeedActivity.java`）：单个订阅源的独立文章列表页，标题栏显示源名称（返回 + 标为已读），复用首页 `RssAdapter` 行样式与 `fragment_timeline_list`（`PullToRefreshListView` + `StateView`）；分页 40 篇/页、上拉加载更多（尾部「没有更多文章」）、下拉仅刷新当前源（`RssService.refreshAll(ctx, feedId)`，成功/失败/已是最新均有提示）、空态与错误态按钮统一为 RSS 强调色样式；返回时保留滚动位置与已加载页数；`RssBus.Listener` 监听源变化/文章变化/标为已读；页面在 `AndroidManifest.xml` 注册（`exported=false`，竖屏）。
+  - 订阅管理入口：`RssDialogs.showFeedMenu` 在订阅操作菜单首位新增「查看内容」，点击打开该源的 `RssFeedActivity`；「删除订阅」危险项索引同步调整为 2；订阅行与「⋯」按钮两个入口一致。
+  - 文章上下篇作用域：`RssStore` 新增 `getScopeArticleIdsForFeed(feedId, category, keyword, unreadOnly, includeId)`；`RssArticleActivity` 新增 `EXTRA_SCOPE_FEED`（`rss_article_scope_feed`）与 `open(ctx, it, category, keyword, unreadOnly, feedId)` / `open(ctx, it, feedId)` 重载，`load()` 抓取序列时优先按该源取序列，未命中再回退到原标签作用域，因此从独立源页进入文章后上/下篇只在该源内移动，不会跳到其它源，也不会越界。
+  - 布局细节：阴影高度作为内容区上边距预留（不给内部 `ListView` 加顶部 padding），保证 `PullToRefreshListView` 的「首个列表项 top==0」顶部判定成立，下拉刷新手势正常触发。
+  - 版本五处同步 **3073 / 5.6.44**（`apktool.yml`、`AndroidManifest.xml`、`RssSettingsActivity` 关于页、`RssUpdate.CURRENT_VERSION`、`eval/Compare.java`）。
+- 验证：
+  - Unit50：新增 `testV5644()`（新页面结构/分页/刷新/作用域打开/标题栏与空态、订阅菜单「查看内容」入口与危险项索引、Manifest 注册、`getScopeArticleIdsForFeed`、文章页 feed 作用域字段与重载、抓取顺序与回退、版本五处），旧版本断言随 5.6.44 更新。**RESULT pass=1042 fail=0**。
+  - Compare：`/tmp/cmp5644` 用最新 `rss_src` 重编译运行，`v50/*.jsonl` 与上版逐字节一致（`diff -rq` 无差异）；`eval/report.md` 前 74 行替换为 v5.6.44 输出，新增本节。
+  - 模拟器实测（emulator-5554，1080×2160，Android 11，确定性 2 源/12 篇数据；截图 `work/shots/v5644/`）：
+    - 订阅管理 → 展开「未分类」→ 点击「综合测试源」→ 菜单首项「查看内容」→ 独立页标题「综合测试源」，仅列出该源 6 篇文章（不含 Tech 源）。
+    - 点击第一篇进入文章（id2 标已读）→ 上篇/下篇序列 2→4→6→8 仅在本源内前进（跳过全局 id3 Tech 文章），回退 8→6→4→2，首篇继续上滑停留（不越界到其它源）；返回独立页标题与列表保持。
+    - 标题栏「标为已读」：弹窗显示本源未读数（2 篇）→ 确认后本源 6 篇全部已读，另一源 6 篇未读不变；返回订阅管理未分类显示「暂无未读」、Tech 仍「未读 6 篇」。
+    - 下拉刷新（临时将本源指向本地 RSS 服务 `http://10.0.2.2:8877/wanfeng.xml`）：标题更新为「晚风集」，列表新增 3 篇带图文章（6→9 篇）并置顶；验证后已恢复设备数据库为 2 源/12 篇全部未读。
+    - 截图归档：`01_manage_feed_menu.png`、`02_feed_list.png`、`03_article_from_feed.png`、`04_feed_refreshed.png`。
+- 构建产物：`build/rss_signed_v5644.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3073 / versionName 5.6.44`，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变）。按要求未提交、未推送 GitHub（`smartisan-reader-rss` 仓库与 Release 仍停在 v5.6.43 / `b6299d3`）。
+
+## 六十九、v5.6.45 订阅源内容改为弹窗式「媒体主页」（本地构建，未提交，未传 GitHub）（2026-12-21）
+
+- 用户需求：把 v5.6.44 的订阅源全屏独立页改成弹窗样式，做成单个订阅源的「媒体主页」观感，设计与排版符合锤子风格审美（本节取代第六十八节的全屏形态，第六十八节的入口、上下篇作用域、按源刷新与分页逻辑继续沿用）。
+- 实现：
+  - 新增 `RssFeedDialog`（`rss_src/com/smartisan/reader/rss/RssFeedDialog.java`），删除 `RssFeedActivity.java` 并移除 `AndroidManifest.xml` 中其 `<activity>` 注册；订阅管理菜单「查看内容」改为 `RssFeedDialog.show(activity, feed)`。同一时间只允许一个弹窗（`WeakReference` 单例，重复打开先关旧的）。
+  - 弹窗形态：一张 14dp 圆角卡片（`RssColors.sheetBg` 底色 + 0.5dp `sheetHairline` 描边 + `clipToOutline`），外层用 `RssDialog.wrapInMargin(activity, card, 24f)` 保留四向柔和光晕与 24dp 侧边距；`RssDialog.show(activity, wrapped, false, 0.56f)` 居中显示、背景压暗 0.56、点击外部关闭。`RssDialog.wrapInMargin` 与带 `dimAmount` 的 `show` 重载改为 public。
+  - 媒体主页结构（自上而下）：
+    1. **封面报头区**（高 158dp）：取本源最新文章首张非空配图 `CENTER_CROP` 铺满（`ImgLoader` 按屏宽/158dp 请求），底部 108dp 渐变遮罩（透明→0x66→0xd9 深墨）保证文字可读；无图时退化为渐变面板 + 居中 44sp 思源宋体粗体首字「字标」（`fonts/SourceHanSerifCN-Bold.otf`）。左下 18/8/18/13dp 内：25sp 白色思源宋体粗体标题（最多 2 行、阴影、行距 3dp）+ 12.5sp 半透明白副标题（`分类 · N 篇文章 · M 篇未读` / `分类 · 共 N 篇文章` / 失败时 `分类 · N 篇文章 · 上次刷新失败`）。
+    2. **操作栏**（`sheetBarBg`，padding 16/10/12/10）：`标为已读` 强调色胶囊（accent 14% 透明底、`accentText` 字色、思源黑体 Medium 13sp、34dp 高）+ `刷新` 幽灵胶囊（`sheetPanelBg` 底、`dialogMessage` 字色）+ 弹性占位 + `×` 圆形按压关闭按钮（`sheetIcon` 色、contentDescription「关闭」）；下方 0.5dp hairline 分隔。
+    3. **文章列表**：复用 `fragment_timeline_list` 的 `PullToRefreshListView` + `StateView`（`topMargin=0` 居中）与首页 `RssAdapter`（新增 `setHideFeedTitle(true)`，弹窗内不重复显示源名）；列表高度取屏高 54% 并按可用空间 clamp（保证卡片含光晕不超出系统栏）。点击条目先本地标已读并 `RssArticleActivity.open(activity, it, null, null, false, feedId)` 携带 feed 作用域（上下篇仍限本源）；长按 `RssDialogs.showArticleMenu`；下拉仅刷新本源（`RssService.refreshAll(appCtx, feedId)`，失败/更新 N 篇/已是最新 Toast，60s 看门狗）；上拉 40 篇/页加载；空态/错误态使用 RSS 强调色按钮（「该订阅源还没有文章」/「下拉刷新或点击刷新按钮获取最新内容。」，失败态 `empty_alert`/`retry_connection`）。
+  - 数据与联动：`RssStore` 新增 `countArticles(feedId)`（弹窗副标题总数）；`RssBus` 新增附加监听者列表 `sExtra` 与 `addListener/removeListener`（不抢占首页/管理页主监听者），弹窗在 `onFeedsChanged/onArticlesChanged/onRefreshRequested` 时重载；`RssManageActivity.onResume()` 调 `RssFeedDialog.onHostResume()`（从文章返回后原地刷新列表与计数），新增 `onBackPressed()` 优先关闭弹窗；弹窗 `finishDismiss()` 末尾 `RssBus.notifyFeedsChanged()` 让管理页在弹窗关闭后立即刷新未读数（弹窗覆盖不触发管理页 onResume）。
+  - 主题 token：`RssColors` 新增 `sheetBg/sheetBarBg/sheetPanelBg/sheetHairline/sheetPressed/sheetIcon/sheetMonogram`（亮/暗两套）。
+  - 版本五处同步 **3074 / 5.6.45**（`apktool.yml`、`AndroidManifest.xml`、`RssSettingsActivity` 关于页、`RssUpdate.CURRENT_VERSION`、`eval/Compare.java`）。
+- 验证：
+  - Unit50：`testV5644()` 重写为 v5.6.45 弹窗断言（卡片/光晕/封面报头/衬线字体/操作栏/隐藏源名列表/分页/按源刷新/空态/标为已读/`RssBus` 附加监听/`RssDialog` 公开重载/`RssColors` 新 token/`countArticles`/管理页 resume 与返回键转发/Manifest 不再注册旧页且旧类已删除/版本五处），旧版本断言随 5.6.45 更新。**RESULT pass=1049 fail=0**。
+  - Compare：`/tmp/cmp5645` 用最新 `rss_src` 重编译运行，`v50/*.jsonl` 与上版逐字节一致（`diff -rq` 无差异）；`eval/report.md` 前 74 行替换为 v5.6.45 输出，新增本节。
+  - 模拟器实测（emulator-5554，1080×2160，Android 11；确定性 2 源/12 篇数据；截图 `work/shots/v5645/`）：
+    - 订阅管理 → 展开「未分类」→ 综合测试源 → 菜单「查看内容」→ 弹窗出现：报头「综」字标 + 标题「综合测试源」+ 副标题「未分类 · 6 篇文章 · 6 篇未读」+ 操作栏 + 6 篇本源文章（不显示源名，不含 Tech 源）；点击弹窗外部/×/返回键均关闭。
+    - 点击首篇进入文章（标已读）→ 上下篇序列 2→4→6→8→10 仅在本源内前进（跳过 Tech），回退 10→8→6→4→2，首篇继续上滑停留；返回后弹窗仍在，副标题刷新为「6 篇文章 · 5 篇未读」，管理页「未分类」显示「未读 1 篇」（6-5）。
+    - 弹窗内「标为已读」→ 确认弹窗「将该订阅源的 5 篇未读文章标为已读？」→ 确认后本源 6 篇全部已读、副标题变「共 6 篇文章」，Tech 源 6 篇未读不变；关闭弹窗后管理页立即显示「暂无未读」。
+    - 「刷新」按钮与下拉刷新（临时把本源指向本地 RSS 服务 `http://10.0.2.2:8877/wanfeng.xml` 再换 `shancha.xml`）：刷新后标题变「晚风集」/「山茶文摘」，文章 6→9→11 篇，封面区加载首篇配图（像素校验非纯色）；空态（清空本源文章后）显示「该订阅源还没有文章」+ 强调色「刷新」按钮，点击后恢复列表。
+    - 长按文章弹出文章菜单；暗色主题（`cmd uimode night yes`）下弹窗卡片 `#1b1b1b`、操作栏 `#2a2a2a`、光晕正常，封面与文字对比度良好；测试后已恢复设备数据库为 2 源/12 篇全部未读并切回亮色主题。
+    - 截图归档：`01_feed_sheet_open.png`、`02_feed_sheet_light.png`、`03_feed_sheet_after_article.png`、`04_feed_sheet_cover.png`、`05_feed_sheet_pull_refresh.png`、`06_feed_sheet_closed_manage.png`、`07_feed_sheet_dark.png`、`08_feed_sheet_empty_dark.png`。
+- 构建产物：`build/rss_signed_v5645.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3074 / versionName 5.6.45`，19,930,817 字节，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变；sha1 `cff392af99c8115392096f248c01aeffdddd5f9c`，sha256 `79a960ae7766a90374fce3869d0040c23a67b234cc780ece1e9f313175d0ea96`）。按要求未提交、未推送 GitHub（`smartisan-reader-rss` 仓库与 Release 仍停在 v5.6.43 / `b6299d3`）。
+
+## 七十、v5.6.45 媒体主页弹窗迭代：随机传统底色、胶囊晕影与按压动画、封面关闭钮、菜单入口（本地构建，未提交，未传 GitHub）（2026-12-21）
+
+- 用户需求（第二轮）：
+  1. 媒体主页弹窗顶部封面无图时，从八个传统色随机取一个作为纯色底：遠州鼠 `#d4bb9c`、落栗 `#93816d`、蘇芳 `#b35e59`、石竹 `#f1c4be`、枯草 `#edd094`、柳煤竹茶 `#a7ab86`、錆青磁 `#b8d3ca`、鳩羽紫 `#8a7e94`。
+  2. 「标为已读」「刷新」两个胶囊按钮加上设置界面卡片同款晕影，并优化点击反馈动画。
+- 用户需求（第三轮）：
+  1. 把媒体主页的关闭图标挪到窗口右上角，优化深色背景下的表现。
+  2. 订阅管理订阅源设置「查看内容」文案改成「查看主页」。
+  3. 文章详情右上角「更多」弹窗面板增加「查看主页」，放在第一位。
+- 实现：
+  - **随机封面底色**：`RssColors` 新增 `SHEET_FALLBACK_TINTS`（八色数组）、`randomSheetFallbackTint(Random)`、`monogramOnTint(tint)`（WCAG 相对亮度 > 0.35 用 `0x59000000` 深墨字标，否则 `0x66ffffff` 白字标，保证 44sp 首字在八个底色上都清晰）。`RssFeedDialog` 新增 `fallbackTint`、`coverTint`（`coverBox` 最底层纯色 View）与静态 `pickFallbackTint()`（随机且不与上一次重复）；`open(int tint)` 在 `buildUi()` 前定色；`bindHeader()` 有封面图时隐藏 `coverTint`，无图时显示 `coverTint` 并按底色设置 `monogram` 字色。原渐变面板方案删除。
+  - **胶囊晕影与按压动画**：`RssFeedDialog.PillButton` 保持普通 `TextView`，背景改为内嵌 `PillDrawable`（`setBackgroundDrawable(new PillDrawable(accent, tint))`）。`PillDrawable` 以 0.5 倍半分辨率软件位图 `setShadowLayer` 预渲染光晕（12dp 模糊、2dp 下偏、light `0x24000000` / dark `0x40000000`，与设置卡片 `CardBox` 同配方、亮色略加强），再画不透明胶囊本体（`标为已读` 用 `sheetBg`，`刷新` 用 `sheetPanelBg`）与 0.5dp `sheetHairline` 描边；`isStateful()` + `onStateChange` 跟踪按压/聚焦态，按压时叠加 `pressedFill`（强调色 19% 或 `pressedBg`）。`PillButton` 构造器设 `HALO_PAD_DP=6dp` 外扩留白（可视胶囊仍 34dp 高），`OnTouchListener` 在 `ACTION_DOWN` 70ms `DecelerateInterpolator` 缩放到 0.94，抬起/取消 150ms `OvershootInterpolator(1.5f)` 回弹到 1.0。
+    - 踩坑记录：初版把 `PillButton` 做成重写 `draw()`/`onDraw()` 的 `TextView`（含 `setLayerType(LAYER_TYPE_SOFTWARE)`、每次重建位图），日志确认 `onDraw` 被调用但屏幕完全不可见；改为「普通 TextView + background Drawable」后立即正常绘制。
+  - **关闭图标挪到封面右上角**：`closeBtn` 从操作栏移出，改为 `coverBox` 子 View，`FrameLayout.LayoutParams(38dp, 38dp)`、`gravity = Gravity.TOP | Gravity.END`、`topMargin = 10dp`、`rightMargin = 10dp`；21sp 白色「×」（`sheetCloseGlyph` 恒白）+ 3dp 阴影；背景 `closeDisc(ctx)` 为半透明深墨圆盘 + 0.75dp 浅色描边（`sheetCloseFill` light `0x66000000` / dark `0x8c000000`，`sheetCloseRing` light `0x4dffffff` / dark `0x66ffffff`，按压态 `sheetCloseFillPressed` / `sheetCloseRingPressed`），因此亮色照片、浅色随机底、深色封面与暗色主题下都清晰可辨；按下同样 70ms 缩放到 0.92、150ms `OvershootInterpolator(1.5f)` 回弹。操作栏删除 `closeBtn` 与右侧占位，只保留两枚胶囊。
+  - **菜单文案与入口**：`RssDialogs.showFeedMenu` 首项「查看内容」→「查看主页」（危险项索引仍为 2）。`RssDialogs.showArticleMenu` 新增首项「查看主页」，其余顺移为 `标记为已读/未读`、`字号`、`复制文章链接`、`用浏览器打开原文`、`分享`（switch 各 case +1）；新增 `openFeedHome(activity, it)`：`it.feedId > 0` 时 `RssFeedDialog.show(activity, it.feedId, it.feedTitle, null)`，否则 Toast「无法打开主页」。文章页右上角「更多」、首页长按、弹窗内长按共用该菜单，三个入口均可在首位看到「查看主页」。
+  - **宿主校验（实测发现的缺陷修复）**：从文章页打开弹窗后若在弹窗内点开另一篇文章，新文章页按返回键曾把旧文章页上的弹窗关掉（`isShowing()` 只看静态单例）。改为按宿主校验：`RssFeedDialog` 新增 `isShowingOn(Activity)`、`onHostResume(Activity)`、`dismissOn(Activity)`（仅当 `d.activity == host` 生效）；`RssManageActivity`、`RssArticleActivity` 的 `onBackPressed` 改用 `dismissOn(this)`、`onResume` 改用 `onHostResume(this)`；`RssFragment.onResume` 调 `onHostResume(getActivity())`。
+  - 版本号保持 **3074 / 5.6.45**（本轮未提升）。
+- 验证：
+  - Unit50：同步/新增断言（PillDrawable、`isNight(activity)`、`sheetBg(activity)`、`line.setStyle(Paint.Style.STROKE)`、关闭圆盘位置与 token、`Gravity.TOP | Gravity.END`、`coverBox.addView(closeBtn, closeLp)` 且不再 `row.addView(closeBtn`、`CLOSE_PRESS_SCALE`、文章菜单首项「查看主页」与 case 顺移、`openFeedHome`、`dismissOn`/`onHostResume(Activity)` 宿主校验及管理页/文章页/首页钩子、订阅菜单「查看主页」且无「查看内容」），旧断言随实现更新。**RESULT pass=1058 fail=0**。
+  - Compare：`/tmp/cmp5645b` 重编译运行，`v50/*.jsonl` 与上一版逐字节一致（`diff -rq` 无输出，DIFF_CLEAN）。
+  - 模拟器实测（emulator-5554，1080×2160，Android 11；确定性 2 源/12 篇数据）：
+    - 订阅管理 → 展开未分类 → 综合测试源 → 菜单首项显示「查看主页」；点击后弹窗出现，无图封面为随机纯色（实测依次出现 落栗 `#93816d`、枯草 `#edd094`、錆青磁 `#b8d3ca`，与色板逐字节吻合且相邻不重复），封面右上角为半透明圆盘「×」（落栗底上圆盘 `(88,77,65)`、字形纯白 `(255,255,255)`）。
+    - 胶囊：亮色下「标为已读」本体纯白 `(255,255,255)` + 周围灰阶光晕像素，「刷新」本体 `(243,244,246)`；长按「标为已读」抓拍：胶囊填充变为强调色浅蓝 `(219,226,245)`，包围盒由 218×90px 缩至 206×84px（≈0.94），松手后弹出「标为已读」确认弹窗。
+    - 暗色（`cmd uimode night yes`）：卡片 `#1b1b1b`、操作栏 `#282828`，枯草底上关闭圆盘加深为 `(107,94,67)`（对应 `0x8c` 黑叠层）、白色「×」与浅色描边清晰；暗色下点圆盘可正常关闭弹窗。
+    - 文章页右上角「更多」菜单：标题「Tech 第1篇 · 最新」下依次为「查看主页」「标记为未读」「字号」「复制文章链接」「用浏览器打开原文」「分享」；点「查看主页」打开 Tech 测试源弹窗（「Tech · 6 篇文章 · 5 篇未读」）。弹窗内点第二篇进入文章后按返回：回到带弹窗的原文章页且副标题刷新为「4 篇未读」；再按返回关闭弹窗回到文章页，再按返回回首页。首页长按文章菜单同样首项为「查看主页」，打开弹窗后进入文章再返回，弹窗仍在并刷新计数。
+    - 测试后已恢复设备数据库为 2 源/12 篇全部未读、`last_error` 清空并切回亮色。
+    - 截图归档（`work/shots/v5645/` 新增）：`01_feed_menu_view_home.png`、`02_feed_sheet_light_luoli.png`、`03_feed_sheet_light_kucao.png`、`04_article_menu_view_home.png`、`05_article_view_home_sheet.png`、`06_feed_sheet_dark_kucao.png`（第一版旧截图 `01_feed_sheet_open.png` 等保留）。
+- 构建产物：`build/rss_signed_v5645.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3074 / versionName 5.6.45`，19,930,817 字节，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变；sha1 `c849581f24d3c51261a40c2759bfc37131b8c684`，sha256 `abfc1875bf179d71fc2138e8af0421b61ecc09d98d133f406ae3b30327065a85`）。按要求未提交、未推送 GitHub（`smartisan-reader-rss` 仓库与 Release 仍停在 v5.6.43 / `b6299d3`）。
+
+## 七十一、v5.6.45 媒体主页弹窗细节修正：胶囊晕影调淡且不再硬裁切、封面白边消除、纯色封面不放文字（本地构建，未提交，未传 GitHub）（2026-12-21）
+
+- 用户需求（第四轮）：
+  1. 胶囊的晕影再调淡一点，且晕影外被硬裁切，需要优化。
+  2. 顶部背景图片有白边，需要优化。
+  3. 顶部背景为纯色图时，不要在图片上加字，保持纯色图即可（补充说明：意思是不要在图片上加字）。
+- 根因定位（对用户真机截图 1272×2772 做像素采样）：
+  - **晕影硬裁切**：`PillButton.HALO_PAD_DP = 6dp`，而 `PillDrawable` 用 12dp 模糊 + 2dp 下偏的 `setShadowLayer` 预渲染，阴影在 View 矩形边界处被直接截断；同时操作栏 `row` 上下 padding 仅 2dp。截图可见胶囊外约 6dp 处亮度骤止。
+  - **封面白边**：两层来源叠加——① `card` 的 `GradientDrawable` 带 0.5dp `sheetHairline`（亮色 `#ececec`）描边，沿卡片四周露出，封面照片边缘出现一圈浅色 1px 线（旧带图截图卡片左缘 x=65 像素 `(140,140,140)`、用户真机截图封面左缘 `(104,160,123)` 即此）；② `RssDialog.HaloFrame` 预渲染光晕时把 `surfaceColor`（不透明卡片底色）一并画进位图垫在卡片下方，在圆角抗锯齿边缘从封面照片外侧透出浅色。此外 `coverBox` 原底色 `sheetPanelBg`（亮色 `#f3f4f6`）也比卡片底色更亮。
+  - **纯色封面有字**：无图分支仍显示 44sp 首字字标 `monogram` + 25sp 标题 + 12.5sp 副标题 + 底部渐变 `scrim`。
+- 实现：
+  - **胶囊晕影**：`RssFeedDialog.PillButton` 常量 `HALO_PAD_DP` 6f → **14f**（≥ blur 12dp + drop 2dp，光晕在 Drawable 位图内自然衰减到 0）；`PillDrawable.haloColor` 由 light `0x24000000` / dark `0x40000000` 调淡为 light **`0x18000000`**（9%）/ dark **`0x2c000000`**（17%）；`build()` 位图缩放 0.5x → **1x**，避免低透明度下 2px 量化色带。操作栏 `row.setPadding(dp(2), 0, dp(0), 0)`，`markLp.rightMargin = -dp(2 * PillButton.HALO_PAD_DP - 12)`（两个 View 各自外扩 14dp 留白，用负 margin 抵消后保持约 12–13dp 可视间隙、左侧视觉边距约 16dp 不变）；可视胶囊仍 34dp 高，操作栏总高 34+2×14 = 62dp；`listHeightPx()` 的 `maxList` 预留由 `dp(55)` 调整为 `dp(63)`。
+  - **白边消除**：
+    - `RssFeedDialog.buildUi()`：卡片 `GradientDrawable` 去掉 `setStroke`（仅保留 14dp 圆角与 `sheetBg` 底色；卡片轮廓由圆角裁剪 + 外部光晕界定，操作栏与列表之间的 `hair` 分隔线保留）；`coverBox.setBackgroundColor(RssColors.sheetBg(activity))`（与卡片同色，纯色/照片满幅绘制，圆角处不再露浅色底）。
+    - `RssDialog.HaloFrame.buildHalo()`：`setShadowLayer` 画出光晕后，`p.clearShadowLayer()` + `PorterDuff.Mode.CLEAR` 再画同一圆角矩形，把作为阴影种子的不透明底色从光晕位图中清除，只保留柔和阴影；卡片自行绘制底色，圆角抗锯齿边缘不再有浅色垫底。新增 `import android.graphics.PorterDuff; import android.graphics.PorterDuffXfermode;`。
+  - **纯色封面不放文字**：删除 `monogram` 字段与 44sp 字标 View；`scrim`、`textBox` 提升为字段。`bindHeader()` 有图分支：`cover` / `scrim` / `textBox` 设为 `VISIBLE`，`coverTint` 设为 `GONE`（标题、副标题、渐变遮罩照旧）；无图分支：`cover` / `scrim` / `textBox` 设为 `GONE`，`coverTint` 设为 `VISIBLE`，封面上只剩纯色底 + 右上角关闭圆盘。
+  - 版本号保持 **3074 / 5.6.45**（本轮未提升）。
+- 验证：
+  - Unit50：更新断言（卡片不再 `bg.setStroke(`；`!dlg.contains("monogram")`、新增 `private View scrim;`/`private View textBox;` 与 `scrim.setVisibility(View.VISIBLE);`/`textBox.setVisibility(View.VISIBLE);`；无图分支 `scrim.setVisibility(View.GONE);`/`textBox.setVisibility(View.GONE);` 且移除 `monogramOnTint` 引用；`haloColor = RssColors.isNight(activity) ? 0x2c000000 : 0x18000000;`、`HALO_PAD_DP = 14f;`、`float s = 1f;`）。**RESULT pass=1058 fail=0**。
+  - Compare：`/tmp/cmp5645c` 重编译运行，`v50/*.jsonl` 与上一版逐字节一致（`diff -rq` 无输出，DIFF_CLEAN）。
+  - 模拟器实测（emulator-5554，1080×2160，Android 11；本地 RSS 服务 `http://10.0.2.2:8877/wanfeng.xml`、`/shancha.xml` 提供带图文章）：
+    - **带照片封面白边修复**：晚风集（封面照片）卡片左缘 x=65 为光晕过渡 `(105,105,105)`、x=66 起即为照片像素 `(203,192,175)`，顶部 y=205 过渡、y=206 起为照片 `(247,235,222)`，圆角处 `105→112→118→…→237` 平滑抗锯齿，无 `(140,140,140)` 或浅色描边残留；山茶文摘（浅蓝白照片）同样 x=66 即照片 `(181,189,195)`、顶缘 `(222,231,239)`，无白边。标题、副标题、底部渐变遮罩与右上角关闭圆盘均正常显示。
+    - **纯色封面无文字**：山茶文摘源首篇无图时，封面整块为随机纯色（实测 錆青磁 `(184,211,202)`，与 `#b8d3ca` 一致），封面区域像素统计 22,452 个采样点中仅纯色 + 关闭圆盘（右上角 `(926..938, 286..296)`）两种内容，无标题、副标题、字标、渐变遮罩。
+    - **胶囊晕影调淡且不裁切**：亮色操作栏底 `(251,251,252)`，晕影从胶囊外约 15px（≈14dp）处由 251 逐级平滑下降（250→249→…→243→240）到胶囊边，上/下/左三个方向均在胶囊本体前自然衰减到 0、无截断台阶；胶囊本体「标为已读」纯白 220×90px（34dp 高）、「刷新」`(243,244,246)` 126×90px，两枚胶囊可视间隙 36px ≈ 13dp，操作栏高 172px ≈ 62.5dp。暗色下操作栏底 `(42,42,42)`、胶囊 `(36,36,36)`，晕影 42→41→40 柔和过渡后回到 42。
+    - 测试后已 `bash /tmp/v5645db.sh` 恢复设备数据库（2 源/12 篇全部未读、`last_error` 清空）并切回亮色。
+    - 截图归档（`work/shots/v5645/` 新增）：`09_feed_sheet_photo_cover_fixed.png`（晚风集照片封面，白边已消）、`10_feed_sheet_solid_cover_notext.png`（纯色封面无文字）、`11_feed_sheet_dark_solid_cover.png`（暗色纯色封面）、`12_feed_sheet_photo_shancha_fixed.png`（山茶文摘浅色照片封面）。
+- 构建产物：`build/rss_signed_v5645.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3074 / versionName 5.6.45`，19,930,817 字节，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变；sha1 `f79f6a951b559f9fc08c8fd5a36b2f1bee2c4764`，sha256 `f563b2b2bc2274034c8bbfc77dd8735c8053a54b66a8c3a15534bb4aad9531d5`）。按要求未提交、未推送 GitHub（`smartisan-reader-rss` 仓库与 Release 仍停在 v5.6.43 / `b6299d3`）。
+
+## 七十二、v5.6.45 纯色封面恢复订阅源信息（本地构建，未提交，未传 GitHub）（2026-12-21）
+
+- 用户反馈（第五轮）：在第四轮把纯色封面上的标题、副标题、遮罩一并隐藏后，用户指出「不对，纯色背景不能把订阅源信息也去掉」「UI上的订阅源信息要保留，去掉的是纯色背景上正中心的文字」——即纯色封面只去掉正中的 44sp 首字字标，订阅源标题（Source Han Serif Bold 25sp）与副标题 meta 行（分类 · 文章数 · 未读数，12.5sp）必须保留。
+- 实现：`RssFeedDialog.bindHeader()` 无图分支改为 `cover` GONE、`coverTint` VISIBLE、`scrim` VISIBLE、`textBox` VISIBLE（与有图分支一致地绘制标题 + 副标题 + 底部渐变遮罩，保证白字在石竹 `#f1c4be`、枯草 `#edd094`、遠州鼠 `#d4bb9c` 等浅色传统底上仍可读）；`monogram` 字段及 44sp 字标保持已删除，不再出现。同步更新类注释与 `coverTint`/`bindHeader()` 处注释。
+- 版本号保持 **3074 / 5.6.45**（未提升）。
+- 验证：
+  - Unit50：无图封面断言改为 `coverTint.setVisibility(View.VISIBLE);` + `!dlg.contains("scrim.setVisibility(View.GONE)")` + `!dlg.contains("textBox.setVisibility(View.GONE)")` + `!dlg.contains("monogram")`；**RESULT pass=1058 fail=0**。
+  - Compare：`/tmp/cmp5645d` 重编译运行，`v50/*.jsonl` 与上一版逐字节一致（DIFF_CLEAN）。
+  - 模拟器实测（emulator-5554，亮/暗双模式，2 源/12 篇全未读）：
+    - 亮色纯色封面（综合测试源，随机抽到 石竹 `#f1c4be`）：`uiautomator` 可见「综合测试源」标题 bounds `[116,447][964,546]`、副标题「未分类 · 6 篇文章 · 6 篇未读」`[116,565][964,605]`；像素统计标题带高亮白像素 1816 个、副标题带 817 个，封面正中区域（y 300–440）高亮像素 **0** 个，确认无首字字标；顶部纯色 `(241,196,190)` 与 `#f1c4be` 一致，向下渐变遮罩由 `(241,196,190)` → `(191,156,151)` → `(124,101,98)` → `(66,53,52)` 平滑压暗，白字可读；右上角关闭圆盘正常；封面左/顶缘光晕过渡后直接进入纯色，无白边。
+    - 暗色（`cmd uimode night yes`）：随机抽到 錆青磁 `(184,211,202)`，标题白像素 1813 个、正中区域 0 个，操作栏 `(12,12,12)`，关闭圆盘与胶囊正常。
+    - 带照片封面分支未改动，上一轮验证结果（晚风集/山茶文摘照片白边已消、标题/副标题/遮罩正常）保持有效。
+    - 测试后已 `bash /tmp/v5645db.sh` 恢复设备数据库（2 源/12 篇全部未读、`last_error` 清空）并切回亮色。
+    - 截图归档（`work/shots/v5645/` 新增）：`13_feed_sheet_solid_cover_info_light.png`（亮色纯色封面 + 标题/副标题，无字标）、`14_feed_sheet_solid_cover_info_dark.png`（暗色同态）；旧图 `10_feed_sheet_solid_cover_notext.png`、`11_feed_sheet_dark_solid_cover.png` 保留作为第四轮记录。
+- 构建产物：`build/rss_signed_v5645.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3074 / versionName 5.6.45`，19,930,817 字节，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变；sha1 `2b994870649b92969d30e4ad37f61dfccdd50701`，sha256 `c163a67e3a78fa3d8c3fe8e07bbe8453e4600b29c778b1ec2a0a1a2ab36d1c13`）。按要求未提交、未推送 GitHub（`smartisan-reader-rss` 仓库与 Release 仍停在 v5.6.43 / `b6299d3`）。
+
+## 七十三、v5.6.45 主页列表横向滑动切换标签 + 点击版本号检查更新（本地构建，未提交，未传 GitHub）（2026-12-21）
+
+- 用户需求（第六轮）：
+  1. 主页列表支持横向滑动切换标签，重点关注标签栏选中切换的动画表现。
+  2. 设置页面底部支持点击版本号检测新版本更新。
+- 实现：
+  - **横向滑动（新增 `RssSwipeHost.java`）**：`FrameLayout` 包裹主页 `fragment_timeline_list`（`RssFragment.onCreateView`：`swipeHost.addView(timeline, …)`），`onInterceptTouchEvent` 仅在 `|dx| > touchSlop && |dx| > |dy| * 1.5` 时接管（横向手势全部接管，即使已在首/末标签也吞掉，避免列表把横向滑动误判为行点击）；拖动时列表 1:1 跟手并轻微淡出（`DRAG_FADE = 0.22`），无相邻标签方向加 0.28 橡皮筋阻尼；松手按位移 `COMMIT_FRACTION = 0.18`（宽度 18%）或 `4×` 系统最小 fling 速度判定提交；提交后列表 140ms 滑出淡出（`OUT_MS`），数据绑定后 `finishTransition()` 以对侧 30% 偏移 200ms 减速滑入（`ENTER_MS`，`DecelerateInterpolator(2.2f)`，无回弹），未达阈值的短滑 180ms 回弹（`BACK_MS`）；`onDestroyView` 调 `swipeHost.reset()` 清理。
+  - **标签栏选中动画（`RssTabStrip`）**：新增与手指联动的拖拽态——`beginDragTo(targetIndex)`、`dragTo(targetIndex, progress)`（芯片按进度线性插值于当前芯片与目标标签之间，文字颜色 `RssMotion.blendColor` 同步在选中/未选中间渐变；中途反向时以当前芯片位置重新锚定，不跳变）、`cancelDrag()`（220ms easeOutCubic 滑回选中标签并淡回文字色）、`checkedIndex()`；文字色动画重构为从各标签“当前颜色”到目标色的 180ms 过渡（`colorStartValues[]`），拖拽中途松手/tap 均连续衔接；`onLayout` 在拖拽期间不再覆盖芯片位置；提交时走既有 `onSelectionChanged(true)` 从当前芯片位置继续滑到目标。
+  - **RssFragment 接线**：`setupSwipeTabs()` 监听 `RssSwipeHost.Listener`，`neighborTabIndex(direction)` 跳过 `TAB_SEARCH` 临时搜索标签，`canSwipe` 仅在存在相邻分类标签时为真；`loadData` 绑定数据后调用 `swipeHost.finishTransition()`；新增 `scrollTabIntoView(index, smooth)` 在切换后把选中标签滚入可视区（tap 与滑动都生效）。
+  - **版本号点击检查更新**：`RssUpdate` 新增 `CheckCallback`（`ok / hasUpdate / tag / url`）与 `checkNow(ctx, cb)`（绕过 6 小时缓存与 60 秒失败节流，合并并发请求；公共抓取逻辑抽为 `startFetch(app)`，成功写缓存，失败保留旧缓存）；`RssSettingsActivity` 版本号改为可点击（`ColorStateList` 按下态 accent 色、10/4dp padding、contentDescription「版本 5.6.45，点击检查更新」），点击后显示「版本 5.6.45 · 检查中…」，结果：成功且有新版 → 显示/刷新「发现新版本 vX · 点击查看」提示 + Toast「发现新版本 vX」；成功且已最新 → 隐藏提示 + Toast「已是最新版本」；失败 → Toast「检查更新失败，请检查网络连接」；提示渲染抽取为 `applyUpdateHint(...)` 供自动检查与手动检查复用。
+  - 版本号保持 **3074 / 5.6.45**（未提升）。
+- 验证：
+  - Unit50：新增 6 组断言（滑动宿主包裹/拦截/阈值与时长/滑入滑出无 overshoot；RssFragment 接线、跳过搜索标签、选中标签滚入、`finishTransition`；标签栏拖拽方法/颜色重构/`if (dragging) return;`；设置页版本号点击与三种结果文案；`RssUpdate.CheckCallback`/`checkNow`/`startFetch`/`deliverForce`）。**RESULT pass=1066 fail=0**（原 1058 项全部保持通过）。
+  - Compare：`/tmp/cmp5645e` 重编译运行，`v50/*.jsonl` 逐字节一致（DIFF_CLEAN）。
+  - 模拟器实测（emulator-5554，1080×2160，Android 11，2 源/12 篇，亮色）：
+    - 首页 3 个标签「全部 (12) / 未分类 (6) / Tech (6)」：左滑 900→200（250ms）切到未分类，列表变为「综合 第1篇…」，选中芯片灰底 `(243,243,243)` 由 x 27–189 移到 244–421；右滑 200→900 切回全部，芯片回到 27–189。
+    - 中途帧抓拍（1800ms 慢滑中 0.85s `screencap`）：芯片位于 x 89–254（两标签之间），列表内容同步左移，证实芯片/列表与手指联动。
+    - 短滑 110px/500ms → 回弹不切换（仍 Tech，芯片回到 477–626）；边缘方向（全部上右滑、Tech 上左滑）被消费且**不再触发文章点击**（初版未吞掉该手势导致误开文章，已修复为横向手势一律接管）；纵向滑动 540,1600→540,900 后列表正常滚动到「Tech 第2篇」。
+    - 设置页底部：版本号 bounds `[427,1691][653,1760]`（content-desc「版本 5.6.45，点击检查更新」）；点击后 `dumpsys window` 出现 Toast 窗口，Toast 药丸宽约 220px（对应 6 字「已是最新版本」），且 `shared_prefs` 的 `update_latest_tag=v5.6.43`、`update_checked_at` 更新为点击时刻，确认手动检查成功命中 GitHub Releases API 并区分了「已最新」与失败/发现新版分支（当前最新 Release 为 v5.6.43 < 5.6.45）。
+    - 测试后已 `bash /tmp/v5645db.sh` 恢复设备数据库（2 源/12 篇全部未读、`last_error` 清空），切回亮色并 force-stop 应用。
+    - 截图归档（`work/shots/v5645/` 新增）：`15_home_swipe_mid_drag.png`（慢滑中途：芯片位于两标签之间、列表跟手位移）、`16_home_swipe_next_tab.png`（滑动完成后切到未分类）、`17_settings_version_check_toast.png`（点击版本号后的「已是最新版本」Toast）。
+- 构建产物：`build/rss_signed_v5645.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3074 / versionName 5.6.45`，19,934,913 字节，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变；sha1 `d9161d05616068e9d89779fe5f933d88198cd493`，sha256 `81b776ca6c5d4333432da6b3b4c98690878f1befe1abc646ec820f7e7985cd3d`）。按要求未提交、未推送 GitHub（`smartisan-reader-rss` 仓库与 Release 仍停在 v5.6.43 / `b6299d3`）。
+
+## 七十四、v5.6.45 主页横滑切换的新列表进入动画改为连续翻页式过渡（本地构建，未提交，未传 GitHub）（2026-12-21）
+
+- 用户反馈（第七轮）：「横向滑动时候，新列表进入的动画太快了，有点不够优雅，能不能优化一下，用更合适的方案」。原方案（第六轮）为两段式：旧列表 140ms 滑出屏幕并淡出 → 新列表数据绑定后从对侧 30% 宽度处 200ms 减速滑入并淡入；实测新列表从半屏位置「弹出」且节奏偏快，与手势不连贯。
+- 新方案（`RssSwipeHost` 重写提交过渡，拖拽/提交判定/回弹逻辑保持不变）：
+  - **冻结旧页**：提交瞬间把旧列表按当前画面 `View.draw` 生成 ARGB_8888 快照（ImageView 覆盖层，沿用松手时的位移与透明度），实时列表 `INVISIBLE`，加载器可在其下重新绑定新分类数据，旧行不会在中途闪烁。
+  - **等待行绑定（有上限）**：松手后冻结页停在手指位置等待 `finishTransition()`（上限 `WAIT_CAP_MS = 200ms`，避免慢查询时卡住）；行一绑定即开始滑动，若超时则先滑，行到达后胶合到旧页尾缘。
+  - **整体胶合翻页**：单个 `ValueAnimator` 同时驱动旧页快照（`startTx → ±W`）与新列表（`startTx ∓ W → 0`，紧贴旧页尾缘），像 ViewPager 一样两页无缝相随；时长按剩余距离缩放 `SLIDE_FULL_MS = 460ms`、钳制在 `[SLIDE_MIN_MS = 280ms, SLIDE_MAX_MS = 400ms]`（如拖 20% 宽 ≈ 368ms、拖 36% ≈ 294ms、轻甩 ≈ 400ms），插值为 `DecelerateInterpolator(1.8f)`，无回弹、无透明度突变；过渡期间吞掉触摸，避免误点新列表行。
+  - **兜底**：若行在滑动结束后才到达（或快照失败），走 `startSettleIn()`：从 10% 宽偏移处 300ms 减速淡入（`SETTLE_MS = 300ms`），不再出现旧方案那种从 30% 处快速弹入。
+  - **背景修正**：`swipeHost` 设 `RssColors.pageBg`（亮白 / 暗 `#1b1b1b`，`applyTheme()` 同步），拖拽或过渡中露出的区域不再透出根布局的灰条纹底（`activity_content_background`）。
+  - 版本号保持 **3074 / 5.6.45**（未提升）。
+- 验证：
+  - Unit50：更新滑动宿主断言（`WAIT_CAP_MS = 200L`、`SLIDE_FULL_MS = 460f`、`SLIDE_MIN_MS = 280L`、`SLIDE_MAX_MS = 400L`、`SLIDE_DECELERATE = 1.8f`、`SETTLE_MS = 300L`、`postDelayed(waitCap, WAIT_CAP_MS);`、`startGlideSlide` 胶合滑动、`captureContent` / `ValueAnimator` / `finishTransition` 胶合、宿主 `pageBg` 背景等）；**RESULT pass=1066 fail=0**。
+  - Compare：`/tmp/cmp5645f` 重编译运行，`v50/*.jsonl` 逐字节一致（DIFF_CLEAN）。
+  - 模拟器实测（emulator-5554，1080×2160，Android 11，2 源/12 篇全未读）：用 `screencap` 原始帧（带设备时间戳）连续抓帧分析过渡：
+    - 亮色（全部 → 未分类，820→520 / 400ms 拖动）：松手后 331ms 滑动（`460×0.7`），中途帧新页标题 bounds 从 `[422,786]`（新页 tx +368，旧页尾缘同位置，接缝处像素纯白 `(255,255,255)` 无灰缝、无灰底）→ `[126,490]` → `[60,424]` → 稳态 `[54,418]`，旧页与新页全程贴合，无空白/弹出帧。
+    - 暗色（`cmd uimode night yes`）：同样操作，露出区域始终 `(27,27,27)`（`#1b1b1b`），中途帧新页标题 `[608,972]` → `[234,598]` → `[74,440]` → `[52,418]`，无白闪，滑动约 300–330ms。
+    - 短拖 700→830 → 回弹不切换（芯片仍在 `[244,421]`，列表恢复稳态）；首/末标签边缘方向滑动仍被消费且不触发文章点击；纵向滚动不受影响（上轮结论保持）。
+    - 测试后已 `bash /tmp/v5645db.sh` 恢复设备数据库（2 源/12 篇、已读数 0、`last_error` 清空），切回亮色并 force-stop 应用。
+    - 截图归档（`work/shots/v5645/`）：`18_home_swipe_page_slide_mid.png`（亮色翻页中帧：旧页左侧留白 + 新页紧贴尾缘进入）、`19_home_swipe_page_slide_mid_dark.png`（暗色同态）。
+- 构建产物：`build/rss_signed_v5645.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3074 / versionName 5.6.45`，19,939,009 字节，证书 `CN=SmartisanReaderRSS` SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变；sha1 `6a609229143ceadafe10e998be41326b0d850274`，sha256 `178bbc15793708922c4992b72574170ffb75d27a4d6257b73caad86825c554ce`）。按要求未提交、未推送 GitHub（`smartisan-reader-rss` 仓库与 Release 仍停在 v5.6.43 / `b6299d3`）。
+
+## 七十五、v5.6.45 横滑宿主保持透明：恢复顶栏阴影与底层纹理（本地构建，未提交，未传 GitHub）（2026-12-21）
+
+- 用户反馈（第八轮）：「不行，不能把顶栏阴影和底层纹理去掉」。第七轮为遮住拖动/过渡时露出的根布局灰条纹底，给 `RssSwipeHost` 设置了不透明 `RssColors.pageBg`，结果把 `fragment_explorer` 根布局的 `activity_content_background`（平铺 `stripes_background` 纹理）与 `title_bar_shadow`（15dp 顶栏阴影）一并盖掉。
+- 修复：`RssFragment.onCreateView` 与 `applyTheme()` 中移除 `swipeHost.setBackgroundColor(RssColors.pageBg(...))`（宿主保持透明，不再在任何状态/主题下给宿主上不透明底色），注释注明须保留条纹纹理与顶栏阴影；`RssSwipeHost` 自身不带背景色，拖动/翻页露出的区域直接透出根布局纹理与阴影。`timeline`、快照 `View.draw` 位图（透明像素）也透出同一背景。其余（滑动判定、胶合翻页、时长、标签联动）不变。
+- 版本号保持 3074 / 5.6.45（未提升）。
+- 验证：
+  - Unit50：宿主断言改为 `!frag.contains("swipeHost.setBackgroundColor(")` 并保留包裹/接线断言；**RESULT pass=1066 fail=0**。
+  - Compare：`/tmp/cmp5645g` 重编译运行，`v50/*.jsonl` 与上一版逐字节一致（DIFF_CLEAN）。
+  - 模拟器实测（emulator-5554，2 源/12 篇全未读）：
+    - 亮色慢拖（800→380 / 1500ms，0.7s 抓帧）：旧页右缘 x=809，露出区 x>809 立即显示条纹纹理 `(240,240,240)`，顶栏阴影自 y=330 `(228,228,228)` 渐变到 y=380 `(241,241,241)`，与原始主页（`shots/before_home.png` 同类像素 `(229)→(241)`）一致；选中芯片位于两标签之间 `[86,251]`。
+    - 翻页提交（820→520 / 400ms，原始帧带时间戳）：拖动中露出区右缘为纹理+阴影 `(241,240)`；松手后新页胶合进入并最终切到下一标签（芯片稳态 `[477,626]`），无白闪、无弹帧。
+    - 暗色（`cmd uimode night yes`）：露出区为暗色纹理 `(27,27,27)/(28,28,28)`，顶栏阴影 y=330 `(48,48,48)` → y=380 `(28,28,28)`；切回亮色。
+    - 测试后已 `bash /tmp/v5645db.sh` 恢复数据库（2 源/12 篇、已读 0、`last_error` 清空）并 force-stop 应用。
+    - 截图归档：`20_home_swipe_exposed_texture_shadow.png`（亮色拖动中露出纹理+顶栏阴影）、`21_home_swipe_exposed_texture_shadow_dark.png`（暗色同态）。
+- 构建产物：`build/rss_signed_v5645.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3074 / versionName 5.6.45`，19,939,009 字节，证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变；sha1 `e54d159e708a827ad4259d13b470348e8d067187`，sha256 `c95091a237808e13683442b19f25d8711ecf04a7f1b0c7862d25b6c837f37b7c`）。按要求未提交、未推送 GitHub（仓库与 Release 仍停在 v5.6.43 / `b6299d3`）。
+
+## 七十六、v5.6.45 移除主页横滑切换标签交互（本地构建，未提交，未传 GitHub）（2026-12-21）
+
+- 用户反馈（第九轮）：「效果不好，把横划列表切换标签的交互去掉吧」。撤回第六～八轮加入的主页列表横向滑动切换标签整套实现（原点击标签栏切换及标签栏选中动画保留），设置页点击版本号检查更新保留。
+- 改动：
+  - 删除 `rss_src/com/smartisan/reader/rss/RssSwipeHost.java`。
+  - `RssFragment`：删除 `swipeHost` 字段、`setupSwipeTabs()`、`neighborTabIndex()`；`timeline` 恢复直接 `((ViewGroup) root).addView(timeline, lp)` 挂在 `fragment_explorer` 根布局（`BELOW explorer_header_scrollview`），不再套滑动宿主；`loadData` 移除 `swipeHost.finishTransition()`，`onDestroyView` 移除 `swipeHost.reset()`；删除多余 `FrameLayout` import。保留 `scrollTabIntoView()`（点击标签时把选中标签滚入可视区）。
+  - `RssTabStrip`：删除横滑联动拖拽态 `beginDragTo / dragTo / cancelDrag / checkedIndex / applyDragColors / dragging / dragFrom / dragTo / dragTargetIndex` 及 `onLayout` 拖拽分支；保留标签点击的 220ms 芯片滑动、180ms 文字渐变（`colorStartValues` 从当前颜色过渡）与按压动效。
+  - 版本号保持 **3074 / 5.6.45**（未提升）。
+- 验证：
+  - Unit50：滑动宿主/拖拽相关断言替换为移除断言（`RssSwipeHost.java` 不存在、`frag` 不含 `RssSwipeHost/swipeHost/setupSwipeTabs/neighborTabIndex/finishTransition`、`timeline` 直接挂根布局、`RssTabStrip` 不含 `beginDragTo/cancelDrag/dragTo/applyDragColors/dragging/checkedIndex` 且保留 `onSelectionChanged/colorStartValues`）；**RESULT pass=1062 fail=0**。
+  - Compare：`/tmp/cmp5645h` 重编译运行，`v50/*.jsonl` 与上一版逐字节一致（DIFF_CLEAN）。
+  - 模拟器实测（emulator-5554，2 源/12 篇全未读）：首页 3 标签「全部 / 未分类 / Tech」，大横滑 900→200 不再切换标签（无滑动宿主，走原生列表行为）；点击「Tech」标签后选中芯片移到 `[477,626]`、列表切换为 Tech 文章；纵向滑动正常滚动；切回后已恢复数据库（2 源/12 篇、已读 0、`last_error` 清空）、亮色并 force-stop。
+- 构建产物：`build/rss_signed_v5645.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3074 / versionName 5.6.45`，19,930,817 字节，证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变；sha1 `769947565559749d845e849a8fbfb95785559657`，sha256 `33cc224946c7122fa4bc0d32696b04bb6a94d89e436e0206545e8c1be05cf281`）。按要求未提交、未推送 GitHub（仓库与 Release 仍停在 v5.6.43 / `b6299d3`）。
+
+## 七十七、v5.6.45 订阅源主页纯色封面去掉黑色渐变遮罩，文字颜色自适应（本地构建，未提交，未传 GitHub）（2026-12-21）
+
+- 用户反馈（第十轮）：「当背景为纯色的时候，不用加黑色渐变遮罩了」（附截图，浅色纯色封面上仍压着底部黑渐变）。
+- 改动（`rss_src/com/smartisan/reader/rss/RssFeedDialog.java`）：
+  - `bindHeader()` 无图分支：`scrim.setVisibility(View.GONE)`（有图分支保持 `VISIBLE`），纯色封面整块平铺，不再压底部黑渐变；标题与副标题仍显示在纯色上。
+  - 新增 `styleMasthead(boolean overPhoto)` 统一封面文字样式：
+    - 有照片：白字 + 墨色投影（原样式不变）；
+    - 纯色且 `RssColors.luminance(fallbackTint) > 0.35`（遠州鼠 / 石竹 / 枯草 / 柳煤竹茶 / 錆青磁）：标题 `0xdd000000`、副标题 `0x99000000` 深墨字，去掉投影；
+    - 纯色且更暗（落栗 / 蘇芳 / 鳩羽紫）：标题 `#ffffff`、副标题 `0xd9ffffff` 白字，去掉投影。
+  - 类注释与构建处注释同步为「纯色封面无遮罩、浅底墨字/深底白字」。
+  - 版本号保持 **3074 / 5.6.45**（未提升）。
+- 验证：
+  - Unit50：`photo-less cover` 断言改为 `scrim.setVisibility(View.GONE);` + `styleMasthead` 存在、墨/白两分支与亮度阈值；**RESULT pass=1062 fail=0**。
+  - Compare：`/tmp/cmp5645i` 重编译运行，`v50/*.jsonl` 与上一版逐字节一致（DIFF_CLEAN）。
+  - 模拟器实测（emulator-5554，订阅管理 → Tech 测试源 → 查看主页，源内 6 篇均无图）：
+    - 深色纯色（蘇芳 `(179,94,89)`）：封面 y300–640 每行采样一致、无渐变；标题白字像素带 y468–531（7135 px）、副标题 y568–596 亮像素正常。
+    - 浅色纯色（柳煤竹茶 `(167,171,134)`，luminance≈0.40）：封面 y340–640 恒为 `(167,171,134)` 无渐变；标题最暗 `(22,23,18)`（≈`0xdd000000` 合成），副标题最暗 `(67,68,54)`，对比清晰；右上关闭圆盘仍在。
+    - 多次重开抽样命中 遠州鼠/石竹/枯草/柳煤竹茶/錆青磁 与 落栗/蘇芳/鳩羽紫 共 7 种色调，无截图异常。
+    - 测试仅打开弹窗未改数据：DB 复核 2 源 / 12 篇 / 已读 0 / `last_error` 全空，亮色，已 force-stop。
+    - 截图归档：`shots/v5645/22_feed_sheet_solid_no_scrim.png`（蘇芳深底白字，无遮罩）、`23_feed_sheet_solid_no_scrim_ink.png`（柳煤竹茶浅底墨字，无遮罩）。
+- 构建产物：`build/rss_signed_v5645.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3074 / versionName 5.6.45`，19,930,817 字节，证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变；sha1 `70a0717d2578754d0710f0b2f45e006c348a15e1`，sha256 `848dc413e2ad5202322eb95b103555792dc5a5b29671bae5fffd060a4de75f28`）。按要求未提交、未推送 GitHub（仓库与 Release 仍停在 v5.6.43 / `b6299d3`）。
+
+## 七十八、v5.6.45 纯色封面圆角白边根治 + 复核无渐变遮罩（本地构建，未提交，未传 GitHub）（2026-12-21）
+
+- 用户反馈（第十一轮）：「纯色背景上还是有渐变遮罩，四周还有一点白边」（真机截图 1272×2772，卡片内封面顶部 (179,94,89)=蘇芳，自 y≈506 单调渐暗至底 (25,15,16)）。
+- 排查：
+  - 渐变：当前源码无图分支已是 `scrim.setVisibility(View.GONE)`（第十轮），交付包 `classes3.dex` 含 `styleMasthead`；用户截图的封面「纯色 + 底部黑渐变」特征只可能来自第十轮之前的旧 APK（版本号相同 3074/5.6.45 无法从界面分辨，疑似设备上运行的仍是旧包/未成功覆盖）。
+  - 白边：真实存在。`card.setClipToOutline(true)` 圆角裁剪的抗锯齿像素与卡片背景白（`sheetBg`）混合，纯色封面顶部两圆角出现一圈偏亮像素（用户截图实测如 `(164,128,128)`、`(211,156,161)`）。
+- 修复（`rss_src/com/smartisan/reader/rss/RssFeedDialog.java`）：
+  - 新增内部类 `SheetBackdrop extends Drawable`：两段式圆角卡片背景——顶部 `dp(158)` 涂封面底色（顶部两角圆角，直接对窗口 dim 背景做 AA），其余涂 `sheetBg`（底部两角圆角，与上段重叠 1px 无接缝）；`setTopColor()` 触发 `invalidateSelf()`，`getOpacity()` 返回 `TRANSLUCENT`。
+  - `buildUi()`：class card 背景由 `GradientDrawable` 改为 `cardBg = new SheetBackdrop(dp(14), dp(158), fallbackTint, RssColors.sheetBg(activity))`；`coverBox` 背景改为 `Color.TRANSPARENT`（封面底色由卡片背景顶段提供，去掉一层白色垫底）。
+  - `bindHeader()`：无图分支 `cardBg.setTopColor(fallbackTint)`；有图分支 `cardBg.setTopColor(RssColors.sheetBg(activity))`（保持有图时原行为）；`scrim` 仍为无图 GONE / 有图 VISIBLE，`styleMasthead()` 不变。
+  - 版本号保持 **3074 / 5.6.45**（未提升）。
+- 验证：
+  - Unit50：圆角卡片断言更新为 `SheetBackdrop` 创建/两处 `setTopColor`/`coverBox` 透明/类存在；**RESULT pass=1062 fail=0**。
+  - Compare：`/tmp/cmp5645j` 重编译运行，`v50/*.jsonl` 与上一版逐字节一致（DIFF_CLEAN）。
+  - 模拟器实测（emulator-5554，订阅管理 → Tech 测试源 → 查看主页）：
+    - 落栗 `(147,129,109)` 深色：封面 y340–640 恒色无渐变；白字 7221 px；顶部/两侧边缘与左上圆角扫描无偏亮像素（y=205 为 `(133,133,133)` 正常 AA 与窗口灰混合）。
+    - 錆青磁 `(184,211,202)` 浅色：恒色无渐变；标题最暗 `(25,28,27)`（`0xdd000000` 墨字）、副标题 `(74,84,81)`；周边扫描仅右上关闭圆盘描边 7 px 属按钮自身。
+    - 有图回归：临时起本地 HTTP 提供 800×480 蓝色图并给文章 1 设 image，打开主页照片铺满封面、底部 scrim 正常（y220 `(49,105,165)` → y635 `(8,32,27)`），圆角正常；测试后已还原 `image=''`、停服务并 force-stop；DB 复核 2 源 / 12 篇 / 已读 0 / 无图 / `last_error` 全空，亮色。
+    - 截图归档：`shots/v5645/24_feed_sheet_solid_no_scrim_rimfix_dark.png`（落栗）、`25_feed_sheet_solid_no_scrim_rimfix_ink.png`（錆青磁）、`26_feed_sheet_photo_cover_after_rimfix.png`（有图回归）。
+- 构建产物：`build/rss_signed_v5645.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3074 / versionName 5.6.45`，19,934,913 字节，证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变；sha1 `b53592633febd40ced39ef355aced59633b57df7`，sha256 `a8a1e415ee38aa3a9f3b0a1b79f916a1edc252dbf76b862d9af1affe03765661`）。按要求未提交、未推送 GitHub（仓库与 Release 仍停在 v5.6.43 / `b6299d3`）。
+
+## 七十九、v5.6.45 纯色封面恢复「白字＋淡墨投影」（本地构建，未提交，未传 GitHub）（2026-12-21）
+
+- 用户反馈（第十二轮）：「纯色封面：白字＋淡墨投影，前面被你去掉了」— 撤销第十轮在纯色封面上的「浅底墨字 / 深底白字、去投影」自适应方案。
+- 改动（`rss_src/com/smartisan/reader/rss/RssFeedDialog.java`）：
+  - `styleMasthead(boolean overPhoto)` 改为无参 `styleMasthead()`：标题 `Color.WHITE` + `setShadowLayer(dp(6), 0, dp(1), 0x66000000)`，副标题 `0xccffffff` + `setShadowLayer(dp(5), 0, dp(1), 0x66000000)`；照片封面与纯色封面统一，删除 `RssColors.luminance(fallbackTint)` 阈值分支与墨字样式。
+  - `bindHeader()` 两分支均调用 `styleMasthead()`；类注释与无图分支注释同步为「白字＋淡墨投影，和照片封面一致」。
+  - 其余保持不变：无图 `scrim` 仍为 `GONE`，`cardBg.setTopColor(fallbackTint)`（`SheetBackdrop` 无白边），有图分支照旧。
+  - 版本号保持 **3074 / 5.6.45**（未提升）。
+- 验证：
+  - Unit50：断言改为无参 `styleMasthead()`、白字+两条投影 layer，且不含墨字/清零投影分支；**RESULT pass=1062 fail=0**。
+  - Compare：`/tmp/cmp5645k` 重编译运行，`v50/*.jsonl` 与上一版逐字节一致（DIFF_CLEAN）。
+  - 模拟器实测（emulator-5554，订阅管理 → Tech 测试源 → 查看主页）：
+    - 石竹 `(241,196,190)` 浅色纯色：封面 y300–630 恒色无渐变；白色文字行 y468–585（标题+副标题），标题带周围投影暗像素 2768 px；边缘扫描仅 y=641 白色列表起点正常。
+    - 数据复核 2 源 / 12 篇 / 已读 0 / `last_error` 空，亮色，已 force-stop。
+    - 截图归档：`shots/v5645/27_feed_sheet_solid_white_shadow_ink.png`。
+- 构建产物：`build/rss_signed_v5645.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3074 / versionName 5.6.45`，19,934,913 字节，证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变；sha1 `a32689f2491d0b9edf697780aeda8b1d0806fb0d`，sha256 `4ef730efdf1e47ff58cac96aba081d2ef82b18dafa20d5c39d5e827135b2a871`）。按要求未提交、未推送 GitHub（仓库与 Release 仍停在 v5.6.43 / `b6299d3`）。
+
+## 八十、v5.6.45 封面标题淡墨投影不再被裁切（本地构建，未提交，未传 GitHub）（2026-12-21）
+
+- 用户反馈（第十三轮）：「淡墨投影需要优化一下，边缘有裁切」。
+- 根因：`textBox`（`LinearLayout`，`WRAP_CONTENT` 底部对齐）默认 `clipChildren=true`，`paddingTop` 仅 8dp、`paddingBottom` 13dp；实测截图里副标题底（y≈596）下方投影在 y=604 处行计数骤降为 0（硬裁切），标题上方阴影上沿也接近文本框顶部边界。标题/副标题的 `shadowLayer(dp(6)/dp(5), 0, dp(1))` 模糊半径需要超出文字行上下各约 16dp。
+- 改动（`rss_src/com/smartisan/reader/rss/RssFeedDialog.java`）：
+  - `textBox.setPadding(dp(18), dp(16), dp(18), dp(13))`（顶部留白 8→16dp；文本框为 `WRAP_CONTENT` + `Gravity.BOTTOM`，加高只向上扩展，文字位置不变）。
+  - `((LinearLayout) textBox).setClipChildren(false); ((LinearLayout) textBox).setClipToPadding(false);` 允许投影绘制到文本框范围之外（封面内仍有余量，卡片圆角裁剪距离很远，不会溢出）。
+  - 其余样式（白字＋淡墨投影、无图 scrim GONE、`SheetBackdrop` 圆角）不变。版本号保持 **3074 / 5.6.45**。
+- 验证：
+  - Unit50：新增 `textBox.setPadding(dp(18), dp(16), dp(18), dp(13))`、`((LinearLayout) textBox).setClipChildren(false)`、`setClipToPadding(false)` 断言；**RESULT pass=1062 fail=0**。
+  - Compare：`/tmp/cmp5645l` 重编译运行，`v50/*.jsonl` 逐字节一致（DIFF_CLEAN）。
+  - 模拟器实测（emulator-5554，期间模拟器被系统重启，已重新冷启动 rss30、重装包、恢复测试库并修正 uid=10132 属主与 `last_error`）：
+    - 落栗 `(147,129,109)`：阴影行 y465–607，底部 604→607 计数 111→73→38→1 平滑衰减（旧版在 604 硬切归零）。
+    - 柳煤竹茶 `(167,171,134)`：阴影 y463–608，顶部 463 起 4→15→95 渐入、底部 604→608 230→191→109→71→39 平滑收尾；白字 7104 px；封面恒色无渐变。
+    - 截图归档：`shots/v5645/28_feed_sheet_solid_shadow_nocut.png`；DB 复核 2 源 / 12 篇 / 已读 0 / `last_error` 空，已 force-stop。
+- 构建产物：`build/rss_signed_v5645.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3074 / versionName 5.6.45`，19,934,913 字节，证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变；sha1 `32b4f9296e22fc21875c26a473d4afdb71c9593e`，sha256 `3b90a29080b3abd1cb2b91c8ee891e45b42195133fd1ba4f33ec2fdede6468b8`）。按要求未提交、未推送 GitHub（仓库与 Release 仍停在 v5.6.43 / `b6299d3`）。

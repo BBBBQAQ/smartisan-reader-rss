@@ -11,6 +11,7 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.content.res.ColorStateList;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.InputType;
@@ -104,6 +105,8 @@ public class RssSettingsActivity extends BaseActivity {
     private TextView aiHintRef;
     private boolean aiSectionExpanded;
     private boolean trSectionExpanded;
+    /** v5.6.45: true while a tap on the version line is waiting for GitHub. */
+    private boolean versionCheckBusy;
 
     // v5.5.3: scroll offset kept across rebuilds so toggling a collapsible section or
     // switching the theme leaves the page at the same place instead of jumping to the top.
@@ -1037,14 +1040,22 @@ public class RssSettingsActivity extends BaseActivity {
         lpName.topMargin = dp(12);
         aboutBox.addView(aboutName, lpName);
 
-        TextView aboutVersion = new TextView(this);
-        aboutVersion.setText("版本 5.6.43");
+        final TextView aboutVersion = new TextView(this);
+        aboutVersion.setText("版本 5.6.45");
         aboutVersion.setTextSize(12.5f);
-        aboutVersion.setTextColor(RssColors.meta(this));
+        // v5.6.45: tapping the version line checks for updates; a pressed-state colour gives
+        // quiet tactile feedback without adding a button outline to the About card.
+        aboutVersion.setTextColor(new ColorStateList(
+                new int[][]{new int[]{android.R.attr.state_pressed}, new int[]{}},
+                new int[]{RssColors.accentText(this), RssColors.meta(this)}));
         aboutVersion.setGravity(Gravity.CENTER);
+        aboutVersion.setPadding(dp(10), dp(4), dp(10), dp(4));
+        aboutVersion.setClickable(true);
+        aboutVersion.setFocusable(true);
+        aboutVersion.setContentDescription("版本 5.6.45，点击检查更新");
         LinearLayout.LayoutParams lpVersion = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lpVersion.topMargin = dp(4);
+        lpVersion.topMargin = dp(2);
         aboutBox.addView(aboutVersion, lpVersion);
 
         // v5.6.27: new-version hint right below the version line (hidden unless GitHub has a
@@ -1067,18 +1078,42 @@ public class RssSettingsActivity extends BaseActivity {
                     aboutUpdate.setVisibility(View.GONE);
                     return;
                 }
-                aboutUpdate.setText("发现新版本 " + tag + " · 点击查看");
-                aboutUpdate.setContentDescription("发现新版本 " + tag + "，点击查看");
-                aboutUpdate.setOnClickListener(new View.OnClickListener() {
+                applyUpdateHint(aboutUpdate, tag, url);
+            }
+        });
+
+        // v5.6.45: tapping the version line runs an on-demand release check and reports the
+        // outcome (new version / already up to date / offline) via toast + the hint above.
+        aboutVersion.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (versionCheckBusy) return;
+                versionCheckBusy = true;
+                aboutVersion.setText("版本 5.6.45 · 检查中…");
+                aboutVersion.setContentDescription("正在检查更新");
+                RssUpdate.checkNow(RssSettingsActivity.this, new RssUpdate.CheckCallback() {
                     @Override
-                    public void onClick(View v) {
-                        try {
-                            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-                        } catch (Throwable ignored) {
+                    public void onResult(boolean ok, boolean hasUpdate, final String tag, final String url) {
+                        versionCheckBusy = false;
+                        if (isFinishing()) return;
+                        aboutVersion.setText("版本 5.6.45");
+                        aboutVersion.setContentDescription("版本 5.6.45，点击检查更新");
+                        if (!ok) {
+                            Toast.makeText(RssSettingsActivity.this, "检查更新失败，请检查网络连接",
+                                    Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        if (hasUpdate && tag != null && url != null) {
+                            applyUpdateHint(aboutUpdate, tag, url);
+                            Toast.makeText(RssSettingsActivity.this, "发现新版本 " + tag,
+                                    Toast.LENGTH_SHORT).show();
+                        } else {
+                            aboutUpdate.setVisibility(View.GONE);
+                            Toast.makeText(RssSettingsActivity.this, "已是最新版本",
+                                    Toast.LENGTH_SHORT).show();
                         }
                     }
                 });
-                aboutUpdate.setVisibility(View.VISIBLE);
             }
         });
 
@@ -1146,6 +1181,27 @@ public class RssSettingsActivity extends BaseActivity {
         // the first frame is drawn) so a rebuilt page never flashes at the top.
         if (restoreY > 0) scroll.restoreScrollY(restoreY);
         return root;
+    }
+
+    /**
+     * v5.6.45: shows (or refreshes) the "new version" hint under the version line and wires
+     * it to the release page. Shared by the cached background check and the manual
+     * version-line check.
+     */
+    private void applyUpdateHint(final TextView aboutUpdate, final String tag, final String url) {
+        if (aboutUpdate == null || tag == null || url == null) return;
+        aboutUpdate.setText("发现新版本 " + tag + " · 点击查看");
+        aboutUpdate.setContentDescription("发现新版本 " + tag + "，点击查看");
+        aboutUpdate.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                } catch (Throwable ignored) {
+                }
+            }
+        });
+        aboutUpdate.setVisibility(View.VISIBLE);
     }
 
     // ---- v5.5.3: keep scroll position across page rebuilds ----

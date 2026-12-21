@@ -474,6 +474,7 @@ public class RssDialogs {
     public static void showArticleMenu(final Activity activity, final RssItem it, final Runnable onChanged) {
         if (activity == null || it == null || activity.isFinishing()) return;
         final String[] items = new String[]{
+                "查看主页",
                 it.read ? "标记为未读" : "标记为已读",
                 "字号",
                 "复制文章链接",
@@ -485,11 +486,15 @@ public class RssDialogs {
             public void onItem(int which) {
                 switch (which) {
                     case 0:
+                        // v5.6.45: jump to the article's feed "media home" sheet (first slot)
+                        openFeedHome(activity, it);
+                        break;
+                    case 1:
                         it.read = !it.read;
                         RssStore.get(activity).setRead(it.id, it.read);
                         if (onChanged != null) onChanged.run();
                         break;
-                    case 1:
+                    case 2:
                         // v5.6.5: quick article font size without leaving the article page (moved to 2nd slot)
                         final int cur = RssPrefs.fontIndex(RssPrefs.articleFontClass(activity));
                         RssDialog.showMenuChecked(activity, "文章字号", RssPrefs.FONT_LABELS, cur,
@@ -506,13 +511,13 @@ public class RssDialogs {
                                     }
                                 });
                         break;
-                    case 2:
+                    case 3:
                         copyLink(activity, it.link);
                         break;
-                    case 3:
+                    case 4:
                         openBrowser(activity, it.link);
                         break;
-                    case 4:
+                    case 5:
                         shareText(activity, it.title, it.link);
                         break;
                 }
@@ -521,29 +526,46 @@ public class RssDialogs {
     }
 
     /**
+     * v5.6.45: opens the feed "media home" sheet for the feed an article belongs to.
+     * The sheet resolves the feed title itself; {@code feedTitle} is only a first guess.
+     */
+    private static void openFeedHome(final Activity activity, final RssItem it) {
+        if (activity == null || it == null || it.feedId <= 0) {
+            Toast.makeText(activity, "无法打开主页", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        RssFeedDialog.show(activity, it.feedId, it.feedTitle, null);
+    }
+
+    /**
      * v4.7: one simple subscription menu. Category handling lives in "编辑订阅" (name, URL
      * and a category picker — no free-text category field any more).
      * v5.5.3: the "分类管理" entry moved to the folder menu in the manage page; the feed
      * menu keeps only feed-level actions (edit / delete / copy URL / open site).
+     * v5.6.44: adds the feed-home entry — opens the feed's standalone article list page.
+     * v5.6.45: the entry is labelled "查看主页" and opens the media-home sheet.
      */
     public static void showFeedMenu(final Activity activity, final RssFeed feed, final Runnable onChanged) {
         if (activity == null || feed == null || activity.isFinishing()) return;
         String title = feed.title == null || feed.title.length() == 0 ? feed.url : feed.title;
-        final String[] items = new String[]{"编辑订阅", "删除订阅", "复制订阅地址", "打开网站"};
-        RssDialog.showMenu(activity, title, items, 1, new RssDialog.OnMenu() {
+        final String[] items = new String[]{"查看主页", "编辑订阅", "删除订阅", "复制订阅地址", "打开网站"};
+        RssDialog.showMenu(activity, title, items, 2, new RssDialog.OnMenu() {
             @Override
             public void onItem(int which) {
                 switch (which) {
                     case 0:
-                        showEditFeedDialog(activity, feed, onChanged);
+                        RssFeedDialog.show(activity, feed);
                         break;
                     case 1:
-                        confirmDeleteFeed(activity, feed, onChanged);
+                        showEditFeedDialog(activity, feed, onChanged);
                         break;
                     case 2:
-                        copyLink(activity, feed.url);
+                        confirmDeleteFeed(activity, feed, onChanged);
                         break;
                     case 3:
+                        copyLink(activity, feed.url);
+                        break;
+                    case 4:
                         openBrowser(activity, feed.siteUrl != null ? feed.siteUrl : feed.url);
                         break;
                 }

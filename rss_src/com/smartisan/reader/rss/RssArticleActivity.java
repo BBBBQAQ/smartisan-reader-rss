@@ -72,6 +72,8 @@ public class RssArticleActivity extends BaseActivity {
     private static final String EXTRA_SCOPE_CATEGORY = "rss_article_scope_category";
     private static final String EXTRA_SCOPE_KEYWORD = "rss_article_scope_keyword";
     private static final String EXTRA_SCOPE_UNREAD = "rss_article_scope_unread";
+    // v5.6.44: feed scope when the article is opened from a feed's standalone page
+    private static final String EXTRA_SCOPE_FEED = "rss_article_scope_feed";
 
     private WebView webView;
     private FrameLayout webContainer;
@@ -91,6 +93,8 @@ public class RssArticleActivity extends BaseActivity {
     private String scopeCategory;
     private String scopeKeyword;
     private boolean scopeUnread;
+    /** v5.6.44: > 0 when opened from the standalone feed page (prev / next stay in the feed). */
+    private long scopeFeed;
     /** Frame that hosts the current page and the preloaded neighbour preview. */
     private PagerStage stage;
     /** Staging pane: the neighbour rendered by a second, identical WebView (hidden). */
@@ -247,11 +251,25 @@ public class RssArticleActivity extends BaseActivity {
     }
 
     /**
+     * v5.6.44: opens an article from a feed's standalone page; the reader's prev / next
+     * neighbours are restricted to articles of that feed.
+     */
+    public static void open(Context ctx, RssItem it, long feedId) {
+        open(ctx, it, null, null, false, feedId);
+    }
+
+    /**
      * v5.6.30: opens an article remembering the list scope it was tapped from, so the
      * pull-down / pull-up neighbours are resolved inside that same category tab (and the
      * active search keyword / unread-only filter, when present).
      */
     public static void open(Context ctx, RssItem it, String category, String keyword, boolean unreadOnly) {
+        open(ctx, it, category, keyword, unreadOnly, 0L);
+    }
+
+    /** v5.6.44: full overload adding an optional feed scope (0 = no feed restriction). */
+    public static void open(Context ctx, RssItem it, String category, String keyword,
+                            boolean unreadOnly, long feedId) {
         if (ctx == null || it == null) return;
         Intent i = new Intent(ctx, RssArticleActivity.class);
         i.putExtra(EXTRA_ID, it.id);
@@ -263,6 +281,7 @@ public class RssArticleActivity extends BaseActivity {
         if (category != null) i.putExtra(EXTRA_SCOPE_CATEGORY, category);
         if (keyword != null && keyword.trim().length() > 0) i.putExtra(EXTRA_SCOPE_KEYWORD, keyword.trim());
         if (unreadOnly) i.putExtra(EXTRA_SCOPE_UNREAD, true);
+        if (feedId > 0) i.putExtra(EXTRA_SCOPE_FEED, feedId);
         if (!(ctx instanceof android.app.Activity)) {
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         }
@@ -279,6 +298,7 @@ public class RssArticleActivity extends BaseActivity {
         scopeKeyword = getIntent().getStringExtra(EXTRA_SCOPE_KEYWORD);
         if (scopeKeyword != null && scopeKeyword.trim().length() == 0) scopeKeyword = null;
         scopeUnread = getIntent().getBooleanExtra(EXTRA_SCOPE_UNREAD, false);
+        scopeFeed = getIntent().getLongExtra(EXTRA_SCOPE_FEED, 0L);
 
         final RelativeLayout root = new RelativeLayout(this);
         root.setBackgroundColor(RssColors.pageBg(this));
@@ -474,7 +494,13 @@ public class RssArticleActivity extends BaseActivity {
                         try {
                             RssStore store = RssStore.get(appCtx);
                             if (scopeOrder == null) {
-                                scopeOrder = store.getScopeArticleIds(cat, kw, onlyUnread, article.id);
+                                // v5.6.44: feed page scope first; falls back to the tab scope
+                                if (scopeFeed > 0) {
+                                    scopeOrder = store.getScopeArticleIdsForFeed(scopeFeed, cat, kw, onlyUnread, article.id);
+                                }
+                                if (scopeOrder == null) {
+                                    scopeOrder = store.getScopeArticleIds(cat, kw, onlyUnread, article.id);
+                                }
                             }
                             navPrev = resolveNeighbor(store, article, cat, kw, onlyUnread, true);
                             navNext = resolveNeighbor(store, article, cat, kw, onlyUnread, false);
@@ -2996,6 +3022,11 @@ public class RssArticleActivity extends BaseActivity {
 
     @Override
     public void onBackPressed() {
+        // v5.6.45: the feed home sheet can be opened above this page from "更多" → 查看主页;
+        // back closes the sheet first instead of leaving the article.
+        if (RssFeedDialog.dismissOn(this)) {
+            return;
+        }
         // v4.1: the reader page never navigates inside the WebView (external links open in
         // the system browser) and preference reloads must not create a WebView history
         // entry, so the back gesture always returns to the list instead of replaying a reload.
@@ -3024,6 +3055,10 @@ public class RssArticleActivity extends BaseActivity {
     protected void onResume() {
         super.onResume();
         if (webView != null) webView.onResume();
+        // v5.6.45: a feed home sheet opened from "更多" → 查看主页 sits above this page; if the
+        // user opened another article from it, this page reloads the newly focused article
+        // (see load()) and the sheet is refreshed when the reader comes back.
+        RssFeedDialog.onHostResume(this);
         // v5.5.4: the translation mode may have been changed in settings while this page was
         // paused — "翻译常开" switches translation on for the current article, "手动启用" off.
         String mode = RssPrefs.aiTrMode(this);

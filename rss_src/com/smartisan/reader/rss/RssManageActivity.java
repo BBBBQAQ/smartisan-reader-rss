@@ -631,6 +631,17 @@ public class RssManageActivity extends BaseActivity implements RssBus.Listener {
         super.onResume();
         RssBus.setListener(this);
         load();
+        // v5.6.45: returning from an article opened in the feed sheet refreshes it in place.
+        RssFeedDialog.onHostResume(this);
+    }
+
+    @Override
+    public void onBackPressed() {
+        // v5.6.45: the feed home sheet sits above this page — back closes the sheet first.
+        if (RssFeedDialog.dismissOn(this)) {
+            return;
+        }
+        super.onBackPressed();
     }
 
     @Override

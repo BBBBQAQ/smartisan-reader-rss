@@ -30,6 +30,8 @@ public class RssAdapter extends BaseAdapter {
     private final int marginLeft;
     private final int marginRightNoThumb;
     private final int marginRightWithThumb;
+    /** v5.6.45: when true the meta line omits the feed title (used inside a feed's own page). */
+    private boolean hideFeedTitle;
 
     public RssAdapter(Context context) {
         this.context = context;
@@ -55,6 +57,14 @@ public class RssAdapter extends BaseAdapter {
 
     public List<RssItem> getItems() {
         return items;
+    }
+
+    /** v5.6.45: omits the feed title from the meta line (single-feed home sheet). */
+    public void setHideFeedTitle(boolean hide) {
+        if (hideFeedTitle != hide) {
+            hideFeedTitle = hide;
+            notifyDataSetChanged();
+        }
     }
 
     @Override
@@ -99,7 +109,7 @@ public class RssAdapter extends BaseAdapter {
         h.summary.setVisibility(sum.length() > 0 ? View.VISIBLE : View.GONE);
 
         StringBuilder meta = new StringBuilder();
-        if (!TextUtils.isEmpty(it.feedTitle)) meta.append(it.feedTitle);
+        if (!hideFeedTitle && !TextUtils.isEmpty(it.feedTitle)) meta.append(it.feedTitle);
         String when = formatTime(it.pubTime);
         if (when.length() > 0) {
             if (meta.length() > 0) meta.append(" · ");

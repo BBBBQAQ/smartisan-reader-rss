@@ -19,7 +19,7 @@ import java.util.List;
 public final class RssUpdate {
 
     /** Version of this build; kept in sync with aboutVersion / apktool.yml / AndroidManifest. */
-    public static final String CURRENT_VERSION = "5.6.43";
+    public static final String CURRENT_VERSION = "5.6.45";
     public static final String REPO = "BBBBQAQ/smartisan-reader-rss";
     public static final String LATEST_API_URL =
             "https://api.github.com/repos/" + REPO + "/releases/latest";
@@ -39,7 +39,23 @@ public final class RssUpdate {
         void onUpdate(boolean hasUpdate, String tag, String url);
     }
 
+    /**
+     * v5.6.45: result of an explicit on-demand check (tapping the version line). Unlike
+     * {@link Callback} this distinguishes a successful "already up to date" answer from a
+     * failed request.
+     */
+    public interface CheckCallback {
+        /**
+         * @param ok        true when the GitHub release endpoint answered successfully
+         * @param hasUpdate true when the latest release is newer than {@link #CURRENT_VERSION}
+         * @param tag       latest release tag when {@code hasUpdate}
+         * @param url       release page to open when {@code hasUpdate}
+         */
+        void onResult(boolean ok, boolean hasUpdate, String tag, String url);
+    }
+
     private static final List<Callback> sPending = new ArrayList<Callback>();
+    private static final List<CheckCallback> sForcePending = new ArrayList<CheckCallback>();
     private static boolean sFetching;
     private static long sLastAttemptAt;
 
@@ -102,8 +118,30 @@ public final class RssUpdate {
             }
             return;
         }
+        startFetch(app);
+    }
+
+    /**
+     * v5.6.45: explicit check triggered by tapping the version line. Bypasses the cache and
+     * the failure throttle, always hits the release endpoint, and tells the caller whether
+     * the request succeeded so "已是最新" and "检查失败" can be told apart. If a fetch is
+     * already in flight the callback simply joins it.
+     */
+    public static void checkNow(final Context ctx, final CheckCallback cb) {
+        if (ctx == null) return;
+        final Context app = ctx.getApplicationContext();
+        if (cb != null) {
+            synchronized (sForcePending) {
+                if (!sForcePending.contains(cb)) sForcePending.add(cb);
+            }
+        }
+        if (sFetching) return;
+        startFetch(app);
+    }
+
+    private static void startFetch(final Context app) {
         sFetching = true;
-        sLastAttemptAt = now;
+        sLastAttemptAt = System.currentTimeMillis();
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -124,15 +162,21 @@ public final class RssUpdate {
                 final String fUrl = fOk ? url : null;
                 if (fOk) {
                     RssPrefs.setUpdateInfo(app, fTag, fUrl, System.currentTimeMillis());
+                } else {
+                    sLastAttemptAt = System.currentTimeMillis();
                 }
                 List<Callback> cbs;
                 synchronized (sPending) {
                     cbs = new ArrayList<Callback>(sPending);
                     sPending.clear();
                 }
+                List<CheckCallback> forceCbs;
+                synchronized (sForcePending) {
+                    forceCbs = new ArrayList<CheckCallback>(sForcePending);
+                    sForcePending.clear();
+                }
                 sFetching = false;
-                if (!fOk) sLastAttemptAt = System.currentTimeMillis();
-                if (cbs.isEmpty()) return;
+                if (cbs.isEmpty() && forceCbs.isEmpty()) return;
                 new Handler(Looper.getMainLooper()).post(new Runnable() {
                     @Override
                     public void run() {
@@ -145,10 +189,24 @@ public final class RssUpdate {
                                         RssPrefs.updateLatestUrl(app));
                             }
                         }
+                        for (CheckCallback c : forceCbs) {
+                            deliverForce(c, fOk, fTag, fUrl);
+                        }
                     }
                 });
             }
         }).start();
+    }
+
+    private static void deliverForce(CheckCallback cb, boolean ok, String tag, String url) {
+        if (cb == null) return;
+        try {
+            boolean has = ok && isNewer(tag);
+            cb.onResult(ok, has,
+                    has ? tag : null,
+                    has ? ((url != null && url.startsWith("http")) ? url : releaseUrl(tag)) : null);
+        } catch (Throwable ignored) {
+        }
     }
 
     private static void deliver(Callback cb, String tag, String url) {

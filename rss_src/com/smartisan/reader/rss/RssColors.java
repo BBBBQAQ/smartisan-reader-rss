@@ -265,4 +265,98 @@ public final class RssColors {
     public static int tabSelectedText(Context ctx) {
         return accentText(ctx);
     }
+
+    // ---- v5.6.45: media-home sheet tokens ----
+    /** Sheet card surface (same as the dialog card, kept as a named token). */
+    public static int sheetBg(Context ctx) {
+        return color(ctx, 0xffffffff, 0xff242424);
+    }
+
+    /** Sheet header / pinned bar surface: a touch quieter than pure white in light, a step above card in night. */
+    public static int sheetBarBg(Context ctx) {
+        return color(ctx, 0xfffbfbfc, 0xff2a2a2a);
+    }
+
+    /** Sheet inset panel (cover fallback, masthead backdrop). */
+    public static int sheetPanelBg(Context ctx) {
+        return color(ctx, 0xfff3f4f6, 0xff2c2c2c);
+    }
+
+    /** Sheet hairline (header divider, row divider, masthead border). */
+    public static int sheetHairline(Context ctx) {
+        return color(ctx, 0xffececec, 0xff383838);
+    }
+
+    /** Row pressed / hover feedback inside the sheet. */
+    public static int sheetPressed(Context ctx) {
+        return color(ctx, 0xfff5f5f5, 0xff303030);
+    }
+
+    /** Muted glyph / icon tone on the sheet. */
+    public static int sheetIcon(Context ctx) {
+        return color(ctx, 0xff555555, 0xffc4c4c4);
+    }
+
+    /** Empty-cover letter tint (monogram on the inset panel). */
+    public static int sheetMonogram(Context ctx) {
+        return color(ctx, 0x334067cc, 0x447fa3f0);
+    }
+
+    // ---- v5.6.45: cover close disc (sits on the photo / fallback tint, not on a sheet surface) ----
+    /** Translucent ink disc behind the "×": a touch deeper at night so it reads on dark covers. */
+    public static int sheetCloseFill(Context ctx) {
+        return color(ctx, 0x66000000, 0x8c000000);
+    }
+
+    /** Pressed fill of the close disc. */
+    public static int sheetCloseFillPressed(Context ctx) {
+        return color(ctx, 0x8c000000, 0xb3000000);
+    }
+
+    /** Hairline light ring around the disc — keeps the control visible on dark covers. */
+    public static int sheetCloseRing(Context ctx) {
+        return color(ctx, 0x4dffffff, 0x66ffffff);
+    }
+
+    /** Pressed ring of the close disc. */
+    public static int sheetCloseRingPressed(Context ctx) {
+        return color(ctx, 0x80ffffff, 0x99ffffff);
+    }
+
+    /** Glyph colour of the "×" (white with a soft shadow on every cover). */
+    public static int sheetCloseGlyph(Context ctx) {
+        return 0xffffffff;
+    }
+
+    // ---- v5.6.45: traditional colour palette for the feed sheet's photo-less cover ----
+    /**
+     * Eight traditional colours used as a solid cover backdrop when a feed has no image:
+     * 遠州鼠 / 落栗 / 蘇芳 / 石竹 / 枯草 / 柳煤竹茶 / 錆青磁 / 鳩羽紫.
+     */
+    public static final int[] SHEET_FALLBACK_TINTS = new int[]{
+            0xffd4bb9c, // 遠州鼠
+            0xff93816d, // 落栗
+            0xffb35e59, // 蘇芳
+            0xfff1c4be, // 石竹
+            0xffedd094, // 枯草
+            0xffa7ab86, // 柳煤竹茶
+            0xffb8d3ca, // 錆青磁
+            0xff8a7e94  // 鳩羽紫
+    };
+
+    /** Picks one of the {@link #SHEET_FALLBACK_TINTS} at random for the photo-less cover. */
+    public static int randomSheetFallbackTint(java.util.Random random) {
+        int[] palette = SHEET_FALLBACK_TINTS;
+        java.util.Random r = random == null ? new java.util.Random() : random;
+        return palette[r.nextInt(palette.length)];
+    }
+
+    /**
+     * Monogram ink for a fallback cover colour: a translucent dark ink on the light tints
+     * (遠州鼠 / 石竹 / 枯草 / 錆青磁 / 柳煤竹茶) and a translucent white on the deep ones
+     * (落栗 / 蘇芳 / 鳩羽紫), so the 44sp letter stays visible on every tint.
+     */
+    public static int monogramOnTint(int tint) {
+        return luminance(tint) > 0.35 ? 0x59000000 : 0x66ffffff;
+    }
 }
