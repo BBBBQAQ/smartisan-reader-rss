@@ -27,6 +27,27 @@ public final class RssMotion {
         return 1f - u * u * u;
     }
 
+    /**
+     * v5.6.45: cubic ease-in-out — gentle start, gentle landing, strictly monotonic on [0, 1].
+     * Used by the theme dissolve so both ends of the light change stay quiet.
+     */
+    public static float easeInOutCubic(float t) {
+        float x = clamp01(t);
+        if (x < 0.5f) return 4f * x * x * x;
+        float u = 1f - x;
+        return 1f - 4f * u * u * u;
+    }
+
+    /**
+     * v5.6.45: quintic ease-in-out (Perlin's smootherstep) — velocity AND acceleration are
+     * zero at both ends, so the theme dissolve starts and lands without a visible jerk.
+     * Peak speed is lower than the cubic curve, which reads as a softer, more even light
+     * change. Strictly monotonic on [0, 1].
+     */
+    public static float smootherstep(float t) {
+        float x = clamp01(t);
+        return x * x * x * (x * (x * 6f - 15f) + 10f);
+    }
     /** Linear interpolation, unclamped (callers clamp t when needed). */
     public static float lerp(float from, float to, float t) {
         return from + (to - from) * t;

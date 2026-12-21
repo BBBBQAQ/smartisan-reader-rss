@@ -135,7 +135,9 @@ public final class RssPrefs {
         if (ctx == null) return;
         String v = THEME_DARK.equals(mode) ? THEME_DARK
                 : (THEME_LIGHT.equals(mode) ? THEME_LIGHT : THEME_SYSTEM);
-        sp(ctx).edit().putString(KEY_THEME, v).commit();
+        // v5.6.45: apply() keeps the in-memory value synchronous for the rebuild that follows
+        // while moving the disk write off the UI thread (commit() stalled the tap frame).
+        sp(ctx).edit().putString(KEY_THEME, v).apply();
     }
 
     // ---- v5.6.27: cached latest-release info for the update hint ----
@@ -794,6 +796,9 @@ public final class RssPrefs {
     public static void syncTheme(Activity activity) {
         if (activity == null || activity.isFinishing()) return;
         try {
+            // v5.6.45: keep track of the home page so a theme switch in the settings page can
+            // re-theme it immediately (no old palette visible when coming back).
+            RssTheme.noteHome(activity);
             String mode = themeMode(activity);
             boolean want = wantNight(mode);
             Boolean seen = sThemeSnapshot.get(activity);

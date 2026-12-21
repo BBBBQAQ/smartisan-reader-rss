@@ -1,10 +1,19 @@
 # 更新日志 · CHANGELOG
 
-版本号规则：`versionName` 随功能迭代递增，`versionCode` 从 3000 起逐版 +1（当前 `5.6.45 / 3074`）。
+版本号规则：`versionName` 随功能迭代递增，`versionCode` 从 3000 起逐版 +1（当前 `5.6.46 / 3075`）。
 
 > 说明：v1–v5.2 是项目的早期探索阶段（RSS 解析、首页列表、文章页、AI 重排版规则引擎、
 > 字号拆分、内置思源字体、图注居中、深色模式等），本文件自 v5.3 起逐版记录。
 > 更详细的逐版本验收记录见 [`eval/report.md`](eval/report.md)。
+
+## v5.6.46 / 3075（2026-12-21）
+
+- 主题切换加入「开灯 / 关灯」柔和过渡（`RssThemeTransition` + `RssMotion.smootherstep`）：
+  - 切换时用 `decor.draw(canvas)` 冻结旧画面快照，在原有 Activity 内换好新主题，旧快照以 `smootherstep` 曲线在 620ms 内淡出，新主题自下而上显现；过渡中段叠加半正弦亮度纱（变深色压暗 15%，变浅色暖白 10%，`0xfffff1d8`），首尾为 0 不影响正常画面；溶解结束后再切换系统栏图标；快速连点先取消旧过渡不叠层、不泄漏；纯视图层效果，不重建 Activity。
+  - 设置页主题分段按钮先行翻转：点击立即切换胶囊选中态（旧配色下），快照与整页重建经 `scheduleThemeTransition()`（`OnPreDrawListener` → 下一帧绘制后执行 + 64ms 兜底）延后，按钮不再慢一拍；`RssPrefs.setThemeMode` 改用 `apply()` 异步落盘。
+  - 全局同步换肤：`RssTheme` 记录主页（`noteHome` + 弱引用），设置页应用新主题后立即 `rethemeBackgroundHome()` 对后台主页原地换肤并标记已应用；`refreshInPlace` 主页分支改为同步刷新，从设置页返回主页首帧即为新主题，不再二次过渡。
+- 版本号：`versionCode 3075 / versionName 5.6.46`（五处同步）。
+- 回归：Unit50 **pass=1070 fail=0**；Compare `v50/*.jsonl` 与上版逐字节一致；模拟器实测（设置页浅↔深双向 10× 放慢连拍逐帧采样：首帧胶囊已翻转、背景 620ms 单调平滑溶解无闪帧；0.12s 快速连点无崩溃且终态一致；返回主页首帧即新主题）。
 
 ## v5.6.45 / 3074（2026-12-21）
 

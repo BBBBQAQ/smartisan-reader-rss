@@ -1856,3 +1856,117 @@
   - commit `ec0995b`：`release: 同步 v5.6.44–v5.6.45（新增订阅源「媒体主页」弹窗：封面报头/随机传统色纯色封面/胶囊操作栏/本源文章列表与上下篇作用域；设置页点击版本号检查更新）`（68 个对象，18 文件改 811 行 + 新增 RssFeedDialog.java 与截图）。
   - tag `v5.6.45`（annotated，`v5.6.45 / 3074`）已推送；`main` `b6299d3..ec0995b` 已推送。
   - GitHub Release：`https://github.com/BBBBQAQ/smartisan-reader-rss/releases/tag/v5.6.45`（标题「锤子阅读 · RSS 版 v5.6.45」，Latest），资产 `smartisan-reader-rss-5.6.45.apk`（19,934,913 字节，sha1 `32b4f9296e22fc21875c26a473d4afdb71c9593e`，sha256 `3b90a29080b3abd1cb2b91c8ee891e45b42195133fd1ba4f33ec2fdede6468b8`，证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变）；Release 说明含 v5.6.45 / v5.6.44 改动、校验与回归（Unit50 pass=1062 fail=0、Compare 字节一致）。
+
+## 八十二、v5.6.45 主题切换加入「开灯/关灯」柔和过渡（本地构建，未提交，未传 GitHub）（2026-12-21）
+
+- 用户反馈（第十五轮）：「主题切换能不能加一个细腻有质感的切换效果，类似开灯关灯的柔和过渡感觉，现在切换的时候太闪了」。
+- 根因：此前主题切换（`RssTheme.refreshInPlace` → `rebuildPageKeepingScroll` / `refreshHome`）在同一帧内替换整套配色并刷新系统栏，浅/深底色从 234 级直接跳到 45 级，单帧硬切，视觉上即「闪一下」。
+- 改动：
+  - 新增 `rss_src/com/smartisan/reader/rss/RssThemeTransition.java`：`play(activity, toNight, applyNew, onEnd)` 先 `decor.draw(canvas)` 冻结旧画面快照（ARGB_8888），同步执行 `applyNew` 在原 Activity 内换好新主题，再把旧快照以 `ImageView` 叠在 `content` 最上层，由 `ValueAnimator`（`DURATION_MS = 480L`，线性插值）驱动：
+    - 旧快照透明度 `1 - easeInOutCubic(t)` 淡出，新主题自下而上显现（溶解式交叉过渡）；
+    - 中间叠一层半正弦亮度纱（`sin(πt)`）：变暗时黑色 `DIM_PEAK = 0.18f`（如关灯），变亮时暖白 `WARM_COLOR = 0xfffff1d8`、`WARM_PEAK = 0.12f`（如开灯），两端为 0 不改变首尾帧；
+    - 过渡层 `setClickable(true)` 吞掉中途触摸；结束（含取消）时 `frame.setImageDrawable(null)`、`content.removeView(layer)`、`snap.recycle()`，再回调 `onEnd` 切换 `RssSystemBars` 系统栏图标；
+    - `WeakHashMap<Activity, Veil> RUNNING` 保证快速连点时先取消旧过渡（`anim.removeAllListeners()` 后立即 `finish`，旧 `onEnd` 也执行），不叠加多层快照、不泄漏。
+  - `RssMotion` 新增 `easeInOutCubic(t)`（前段缓起、中段加速、尾段缓收的 S 曲线）。
+  - `RssSettingsActivity`：`showPage(int restoreY)` 委托 `showPage(restoreY, true)`，新增 `showPage(restoreY, applyBars)`；新增 `rebuildPageWithThemeTransition()`：记录滚动位置 → `RssThemeTransition.play(...)` 内 `showPage(y, false)` + `RssPrefs.noteThemeApplied` + `refreshAsyncLabels()`，结束时 `RssSystemBars.apply(this, RssColors.settingsBg(this))`。主题分段点击处改走该方法；`rebuildPageKeepingScroll()` 保留给同主题重建（如提示条保存）。
+  - `RssTheme`：`refreshInPlace` 设置页分支改调 `rebuildPageWithThemeTransition()`；首页分支改用 `RssThemeTransition.play(act, toNight, () -> { refreshHome(act, false); RssPrefs.noteThemeApplied(act); }, () -> RssSystemBars.apply(act))`；`refreshHome(activity)` 拆为 `refreshHome(activity, applyBars)`。版本号保持 **3074 / 5.6.45**。
+- 验证：
+  - Unit50：更新「v5.6.27 theme helper refreshes pages in place」断言，新增 4 组 v5.6.45 断言（过渡类结构与快照/回收/取消逻辑、`easeInOutCubic` 两段式、设置页与首页调用点）；**RESULT pass=1066 fail=0**（备份 `Unit50.java.bak5645m`）。
+  - Compare：`/tmp/cmp5645m` 重编译运行，`v50/*.jsonl` 与上一版逐字节一致（DIFF_CLEAN）。
+  - 模拟器实测（emulator-5554，`animator_duration_scale=10` 放慢 10 倍连拍 26 帧，测后恢复 1.0）：
+    - 设置页 浅→深：平均亮度 234.4 → 231.6 → 225.4 → 215.5 → 207.1 → 196.7 → 178.7 → 160.3 → 139.1 → 120.7 → 102.3 → 84.5 → 68.6 → 45.3，单调平滑无过冲、无闪白/闪黑；中间帧（`29_theme_transition_light_to_dark_mid.png`）可见旧浅色快照与新深色界面半透明叠影；终帧背景深色、「深色」分段选中、状态栏图标转白。
+    - 设置页 深→浅：45.3 → 48.5 → 52.6 → 57.6 → 64.6 → 71.9 → 83.4 → 98.0 → 113.3 → 134.7 → 157.1 → 175.9 → 193.3 → 234.2，单调上升；中段帧 R−B 由 −7.4 基线抬升约 +5.5，符合暖白纱 `WARM_PEAK` 叠加；终帧回到浅色（`30` 为深→浅中间帧，`31_settings_dark.png` 为深色终态）。
+    - 快速连点 深→浅→深（间隔 0.12s）：无崩溃（`AndroidRuntime:E` 无 FATAL），结束画面与单次切到深色逐字节一致（md5 `05d63034…`），无残留遮罩。
+    - 首页：设置页切深色后返回首页，`syncTheme` → `refreshInPlace` 首页分支同样以溶解过渡从浅色首页（233）单调过渡到深色首页（74→44.6），终态标题栏/列表/状态栏均为深色（`32_home_dark.png`）。
+    - 截图归档：`shots/v5645/29_theme_transition_light_to_dark_mid.png`、`30_theme_transition_dark_to_light_mid.png`、`31_settings_dark.png`、`32_home_dark.png`。
+- 构建产物：`build/rss_signed_v5645.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3074 / versionName 5.6.45`，19,934,913 字节，证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变；sha1 `399c6504764dce0e77f02405050ac52d7338967f`，sha256 `c6caaec4974ee14775bd1f91ab692d1fa6051474fe9522b92dd09967c7d7d32d`）。按要求未提交、未推送 GitHub（仓库仍停在 `53e13f0` / Release v5.6.45）。
+
+## 八十三、v5.6.45 主题过渡二次调优：更舒缓、更顺滑（本地构建，未提交，未传 GitHub）（2026-12-21）
+
+- 用户反馈（第十六轮）：「可以调得更舒缓顺滑一些」。
+- 调整思路：时长加长、曲线两端与中段都更柔和、亮度纱峰值再压低。
+  - `RssThemeTransition`：`DURATION_MS` 480 → **700L**；`DIM_PEAK` 0.18 → **0.12f**；`WARM_PEAK` 0.12 → **0.08f**；快照淡出曲线由 `RssMotion.easeInOutCubic(t)` 改为 `RssMotion.smootherstep(t)`。
+  - `RssMotion` 新增 `smootherstep(float t) = x³(x(6x−15)+10)`（Perlin smootherstep）：首尾速度与加速度同时为 0（起步、落定无速度突变，也就没有加加速度顿挫），中点峰值斜率约 1.875，比三次曲线的 3.0 低约 37%，运动更均匀从容；保留 `easeInOutCubic` 不动。版本号保持 **3074 / 5.6.45**。
+- 验证：
+  - Unit50：更新 4 条常量/曲线断言，并新增「smootherstep is a calm S-curve on [0, 1]」运行时数值断言（首尾 0/1、中点 0.5、对称性、中点斜率低于三次曲线、单调）；**RESULT pass=1067 fail=0**（备份 `Unit50.java.bak5645n`）。
+  - Compare：`/tmp/cmp5645n` 重编译运行，`v50/*.jsonl` 逐字节一致（DIFF_CLEAN）。
+  - 模拟器实测（emulator-5554，重装新包，`animator_duration_scale=10` 放慢连拍 32 帧，测后恢复 1.0）：
+    - 设置页 浅→深：234.2 → 232.3 → 228.6 → 223.9 → 219.8 → 212.8 → 203.6 → 192.1 → 178.5 → 168.4 → 157.6 → 141.8 → 127.9 → 118.8 → 107.6 → 99.8 → 90.3 → 79.5 → 69.9 → 45.3，单调下降，过渡帧数由旧版 12 帧增至 18 帧，两端步进更小（起步 1.9、收尾 ~5 级/帧）；终帧与切换前深色页逐值一致（45.3/47.3/51.9）。
+    - 设置页 深→浅：45.3 → 46.3 → 48.7 → 51.9 → 55.2 → 62.9 → 70.0 → 78.0 → 87.0 → 98.1 → 115.3 → 124.8 → 137.9 → 150.1 → 162.2 → 174.3 → 186.4 → 197.1 → 205.8 → 234.2，单调上升；中段仍可见轻微暖调，峰值更淡。
+    - 中间帧（`33_theme_transition_v2_light_to_dark_mid.png`、`34_theme_transition_v2_dark_to_light_mid.png`）为柔和叠影；无 FATAL 日志；截图归档 `shots/v5645/33`、`34`。
+- 构建产物：`build/rss_signed_v5645.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3074 / versionName 5.6.45`，19,934,913 字节，证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变；sha1 `5ade8431b17999fce5bd23c8d8706092110706dc`，sha256 `7f72befb58af4d2048070f7a04f5810e148b1c034b79b12b7ace082ebab62e34`）。按要求未提交、未推送 GitHub（仓库仍停在 `53e13f0` / Release v5.6.45）。
+
+## 八十四、v5.6.45 主题过渡回退到第十六轮前的版本（本地构建，未提交，未传 GitHub）（2026-12-21）
+
+- 用户反馈（第十七轮）：「改回上一版吧」——撤回第十六轮的舒缓调优（700ms / smootherstep / 暗纱 0.12 / 暖纱 0.08），恢复第十五轮交付的过渡参数。
+- 回退内容：
+  - `RssThemeTransition`：`DURATION_MS` 700 → **480L**；`DIM_PEAK` 0.12 → **0.18f**；`WARM_PEAK` 0.08 → **0.12f**；淡出曲线 `RssMotion.smootherstep(t)` → **`RssMotion.easeInOutCubic(t)`**；类注释恢复原描述。
+  - `RssMotion`：删除第十六轮新增的 `smootherstep(float t)` 方法（`easeInOutCubic` 保留）。
+  - 其余（快照溶解、半正弦亮度纱、连点取消、系统栏延迟切换、设置页与首页两处接入）与第十五轮一致。版本号保持 **3074 / 5.6.45**。
+- 验证：
+  - Unit50 恢复至 `Unit50.java.bak5645n` 并运行：**RESULT pass=1066 fail=0**。
+  - Compare：`/tmp/cmp5645o` 重编译运行，`v50/*.jsonl` 逐字节一致（DIFF_CLEAN）。
+  - 模拟器实测（emulator-5554，重装回退包，`animator_duration_scale=10` 放慢连拍 26 帧，测后恢复 1.0）：设置页 深→浅 45.3 → 47.2 → 52.0 → 57.6 → 62.6 → 70.6 → 79.8 → 91.3 → 105.5 → 121.7 → 145.1 → 167.1 → 188.9 → 234.2，约 12 帧过渡（与第十五轮一致），单调平滑，无 FATAL，终态浅色。
+- 构建产物：`build/rss_signed_v5645.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3074 / versionName 5.6.45`，19,934,913 字节，证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变；因重新打包 dex/zip 时间戳，sha1 `15cb3e5955a176e48b19380e137a71fdcfbfd276`，sha256 `588ae31e1a5da39409c41214e84a05a3a55662d4a15a045a82fc7750b290c029`，代码与第十五轮产物等价）。按要求未提交、未推送 GitHub（仓库仍停在 `53e13f0` / Release v5.6.45）。
+
+## 八十五、v5.6.45 主题切换改为「按钮先到位、主题随后舒缓变化」（本地构建，未提交，未传 GitHub）（2026-12-21）
+
+- 用户反馈（第十八轮）：「深浅色切换的时候，按钮切换和主题切换感觉按钮慢一拍，有没有优化的方案，能不能异步处理，按钮先切过去，然后主题再舒缓变化？」
+- 根因：
+  1. 过渡快照在 `showPage()` 重建之前拍摄，冻结的是「旧配色 + 旧选中态」；点击后按钮高亮只在旧快照淡出的过程中逐步透出，因此看起来慢一拍。
+  2. 点击回调里同步执行 `setThemeMode()`（`commit()` 同步落盘）+ 全屏软件快照 + `buildPage()` 整页重建，全部在点击那一帧内完成，首帧响应被拖后。
+- 改动：
+  - `RssSettingsActivity` 主题分段点击：
+    - 先 `for (j) styleOption(themeOpts[j], j == idx);` 立即翻转胶囊选中态（此时仍是旧配色，未改主题），再 `RssPrefs.setThemeMode(...)`；
+    - 夜间标志未变（如浅色 → 跟随系统且系统为浅色）只 `noteThemeApplied` 返回，不触发过渡；
+    - 夜间标志改变则调用新方法 `scheduleThemeTransition()`，不再同步调用 `rebuildPageWithThemeTransition()`。
+  - 新增 `RssSettingsActivity.scheduleThemeTransition()` + 字段 `themeTransitionPending`：通过 `decor.getViewTreeObserver().addOnPreDrawListener` 在下一帧绘制前移除监听并 `decor.post(work)`，把「快照 + 整页重建 + 启动溶解」排到该帧绘制之后的消息里；另有 `decor.postDelayed(work, 64L)` 兜底（无绘制时也能执行），`themeTransitionPending` 保证两条路径只跑一次；取消/快速连点时新点击直接复用待执行任务，按最新选中态重建。
+  - `RssThemeTransition.play` 不变（480ms、`easeInOutCubic`、暗纱 0.18、暖纱 0.12、连点取消、结束时切系统栏）；因快照拍摄时胶囊已翻转，旧配色冻结帧里就是新选中态，整个溶解过程中胶囊位置保持不动，只有配色在变。
+  - `RssPrefs.setThemeMode`：`commit()` → `apply()`，内存值同步可读（紧随其后的重建读取不受影响），磁盘写入移出 UI 线程。
+  - 说明：View 树的创建/挂载仍必须在主线程，未做跨线程建页；本方案是把重建移出点击帧、让按钮翻转帧先上屏，并把落盘改为异步。版本号保持 **3074 / 5.6.45**。
+- 验证：
+  - Unit50：新增两条断言（胶囊先翻转且 `styleOption` 在 `setThemeMode` 之前、`scheduleThemeTransition`/`OnPreDrawListener`/`decor.post(work)`/`postDelayed(work, 64L)`/`themeTransitionPending`；`setThemeMode` 使用 `apply()`）；**RESULT pass=1068 fail=0**（备份 `Unit50.java.bak5645o`）。
+  - Compare：`/tmp/cmp5645p` 重编译运行，`v50/*.jsonl` 逐字节一致（DIFF_CLEAN）。
+  - 模拟器实测（emulator-5554，重装新包，`animator_duration_scale=10` 放慢连拍 26 帧，测后恢复 1.0；逐帧采样 (540,473)=浅色格、(844,473)=深色格、(540,700)=页面背景）：
+    - 浅→深：过渡开始前第一帧 f13 即 浅色格 `f0f1f4`（已取消）/ 深色格 `4067cc`（已选中）/ 背景 `f2f3f5`（仍浅色）→ 胶囊先翻转；随后 f14–f25 深色格始终为蓝色（`3f65c9`…`385caf`），背景由 `f2f3f5` 平滑降至暗色，终帧 深色格 `4470d4` / 背景 `121212`。截图 `shots/v5645/35_theme_pill_flips_first_light.png`。
+    - 深→浅：第一帧 f13 即 浅色格 `4470d4`（已选中）/ 深色格 `333333`（已取消）/ 背景 `121212`（仍深色），随后背景平滑升到 `f2f3f5`。截图 `shots/v5645/36_theme_pill_flips_first_dark.png`。
+    - 同色系（浅色→跟随系统，系统为浅色）：仅按钮翻转不触发过渡，无异常。
+    - 快速连点 深→浅→深（0.12s 间隔）：无 FATAL，终态截图与单次切深色 md5 完全一致（`00d774c2…`）。
+- 构建产物：`build/rss_signed_v5645.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3074 / versionName 5.6.45`，19,934,913 字节，证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变；sha1 `f8e289a47d5bb06bac6c5c6f354e0d8898c3b74f`，sha256 `8e63cd29ffccf340ec8156d4e487a0194764733d31f369d9bba3f48c310bfa98`）。按要求未提交、未推送 GitHub（仓库仍停在 `53e13f0` / Release v5.6.45）。
+
+## 八十六、v5.6.45 主题溶解再调柔：620ms + smootherstep + 更淡纱（本地构建，未提交，未传 GitHub）（2026-12-21）
+
+- 用户反馈（第十九轮）：「感觉不错，主题切换可以做得更舒缓柔和一些」——按钮先行翻转方案保留，只把主题配色变化本身放慢、放柔。
+- 改动（介于第十五轮 480ms 与第十六轮 700ms 之间，幅度更克制）：
+  - `RssThemeTransition`：`DURATION_MS` 480 → **620L**；`DIM_PEAK` 0.18 → **0.15f**；`WARM_PEAK` 0.12 → **0.10f**；快照淡出曲线 `RssMotion.easeInOutCubic(t)` → **`RssMotion.smootherstep(t)`**；类注释同步。
+  - `RssMotion`：恢复 `smootherstep(float t) = x³(x(6x−15)+10)`（首尾速度与加速度均为 0，中点峰值斜率约 1.875，较三次曲线 3.0 低约 37%）。
+  - 按钮先行翻转（`scheduleThemeTransition`）、系统栏延迟切换、连点取消、`setThemeMode` 用 `apply()` 均保持不变。版本号保持 **3074 / 5.6.45**。
+- 验证：
+  - Unit50：更新为 620L / 0.15f / 0.10f / `RssMotion.smootherstep(t)`，新增 smootherstep 源码与数值断言；**RESULT pass=1069 fail=0**（备份 `Unit50.java.bak5645p`）。
+  - Compare：`/tmp/cmp5645q` 重编译运行，`v50/*.jsonl` 逐字节一致（DIFF_CLEAN）。
+  - 模拟器实测（emulator-5554，重装新包，`animator_duration_scale=10` 放慢连拍，测后恢复 1.0；采样点同第八十五节）：
+    - 浅→深：f13 胶囊先翻转（深色格 `4067cc`、背景仍 `f2f3f5`）；f14–f29 共 16 帧溶解，背景 `ebecee` → `e8e9ea` → `e2e3e5` → `d9dadc` → `cfcfd1` → `c3c4c6` → `b9babc` → `afb0b1` → `a3a3a5` → `969798` → `88898a` → `78797a` → `6c6c6d` → `5e5f5f` → `535354` → `484849` 单调下降（旧版 480ms 为 12 帧），深色胶囊全程蓝色，终帧背景 `121212`。
+    - 深→浅：f13 胶囊先翻转（浅色格 `4470d4`、背景仍 `121212`）；f14–f27 共 14 帧背景 `141414` → `181717` → `1c1c1b` → `232221` → `2b2b29` → `363534` → `41403e` → `4a4a48` → `565554` → `656463` → `737271` → `82807f` → `939190` → `a09f9e` 平滑上升，终帧 `f2f3f5`；无 FATAL。
+    - 中间帧截图归档：`shots/v5645/37_theme_soft_620_light_to_dark_mid.png`、`38_theme_soft_620_dark_to_light_mid.png`。
+- 构建产物：`build/rss_signed_v5645.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3074 / versionName 5.6.45`，19,934,913 字节，证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变；sha1 `3e192aeddcf93ac6ce674a79d9db8b3b164a9203`，sha256 `6bcfa74fc5de6762ddbba8e131d7071231b3e4a3ac3afaf17682f83174bc4aa7`）。按要求未提交、未推送 GitHub（仓库仍停在 `53e13f0` / Release v5.6.45）。
+
+## 八十七、v5.6.45 切换主题后主页同步换肤，返回主页不再二次过渡（本地构建，未提交，未传 GitHub）（2026-12-21）
+
+- 用户反馈（第二十轮）：「主题切换之后，从设置界面返回主页的时候，主页还会看见变化过程，是不是可以优化一下，切换完应该全局都是新主题色了？」
+- 根因：设置页切换主题只重建了设置页自身；主页停在返回栈中仍是旧配色，返回时 `BaseActivity.onResume → RssPrefs.syncTheme` 检测到主题变化，又在主页上播了一遍溶解过渡，因此会看到「主页再变一次」。
+- 改动：
+  - `RssTheme`：
+    - 新增 `private static WeakReference<Activity> sHomeRef` 与 `noteHome(Activity)`：主页每次 `syncTheme` 时登记（以存在 `title_bar_normal` 判定主页）。
+    - 新增 `rethemeBackgroundHome()`：在后台直接对主页执行 `refreshHome(home, true)`（标题栏底色/文字/图标、`fake_radiogroup`、`RssFragment.applyTheme()` 标签与列表换肤，均为轻量原地更新、不重建页面），并 `RssPrefs.noteThemeApplied(home)` 标记主页已是最新主题。
+    - `refreshInPlace` 主页分支不再播过渡：同步 `refreshHome(activity, true)` + `noteThemeApplied(activity)`（仅作兜底，正常情况已被提前换肤，`syncTheme` 直接判定一致而跳过；即使进入该分支，`onResume` 发生在绘制之前，主页首帧即为新主题）。
+  - `RssPrefs.syncTheme` 入口调用 `RssTheme.noteHome(activity)`。
+  - `RssSettingsActivity.rebuildPageWithThemeTransition`：新主题应用后（`showPage(y, false)` 之后）立即调用 `RssTheme.rethemeBackgroundHome()`，即切换当下全局（设置页 + 后台主页）都已是新主题色。
+  - 设置页自身的按钮先行翻转与 620ms 柔和溶解保持不变。版本号保持 **3074 / 5.6.45**。
+- 验证：
+  - Unit50：更新 2 条旧断言，新增「home is re-themed at switch time so returning shows no second transition」（`sHomeRef`/`noteHome`/`rethemeBackgroundHome`/`refreshHome(home, true)`/`noteThemeApplied(home)`/主页分支不再含 `RssThemeTransition.play(act, toNight,`/`setSrc` 中 `showPage(y, false);` 先于 `rethemeBackgroundHome();`/`syncTheme` 调用 `noteHome`）；**RESULT pass=1069 fail=0**（备份 `Unit50.java.bak5645q`）。
+  - Compare：`/tmp/cmp5645r` 重编译运行，`v50/*.jsonl` 逐字节一致（DIFF_CLEAN）。
+  - 模拟器实测（emulator-5554，重装新包）：
+    - 主页（深色）→ 设置页切浅色（溶解完成）→ 返回：返回过程中连拍 10 帧，设置页滑出后露出的主页首帧即白色 `ffffff`，无任何由深到浅的渐变帧；终态主页浅色完整（标题栏、标签、列表文字、状态栏图标正常），截图 `shots/v5645/39_home_already_light_on_return.png`。
+    - 主页（浅色）→ 设置页切深色 → 返回：首帧主页即 `1b1b1b` 深色，无过渡帧；截图 `shots/v5645/40_home_already_dark_on_return.png`。
+    - 无 FATAL 日志。
+- 构建产物：`build/rss_signed_v5645.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3074 / versionName 5.6.45`，19,934,913 字节，证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变；sha1 `c25d7ea1f33eb4daddb6fce3df73e92b162de703`，sha256 `1a287684a6f944badd64df7428a84643dd92c74a688f2d8b08387d3e3d8bc6e9`）。按要求未提交、未推送 GitHub（仓库仍停在 `53e13f0` / Release v5.6.45）。

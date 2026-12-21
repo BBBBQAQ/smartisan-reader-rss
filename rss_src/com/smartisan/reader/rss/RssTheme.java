@@ -9,6 +9,7 @@ import android.widget.ImageView;
 import com.smartisan.reader.R;
 
 import java.lang.reflect.Field;
+import java.lang.ref.WeakReference;
 import java.util.List;
 
 import smartisan.widget.TitleBar;
@@ -25,6 +26,41 @@ import smartisan.widget.TitleBar;
 public final class RssTheme {
 
     private RssTheme() {
+    }
+
+    /**
+     * v5.6.45: the home page currently in the back stack, remembered on every resume so a
+     * theme switch made in the settings page can re-theme it at once — the user then returns
+     * to a page that is already in the new palette instead of watching it change.
+     */
+    private static WeakReference<Activity> sHomeRef;
+
+    /** v5.6.45: remembers {@code activity} when it is the home page (has the normal title bar). */
+    public static void noteHome(Activity activity) {
+        if (activity == null || activity.isFinishing()) return;
+        try {
+            if (activity.findViewById(R.id.title_bar_normal) != null) {
+                sHomeRef = new WeakReference<Activity>(activity);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * v5.6.45: re-themes the backgrounded home page right now (light views, no rebuild) and
+     * marks it as up to date, so returning from the settings page shows the new palette on
+     * the first frame and syncTheme() has nothing left to do.
+     */
+    public static void rethemeBackgroundHome() {
+        try {
+            Activity home = sHomeRef != null ? sHomeRef.get() : null;
+            if (home == null || home.isFinishing()) return;
+            if (android.os.Build.VERSION.SDK_INT >= 17 && home.isDestroyed()) return;
+            if (home.findViewById(R.id.title_bar_normal) == null) return;
+            refreshHome(home, true);
+            RssPrefs.noteThemeApplied(home);
+        } catch (Throwable ignored) {
+        }
     }
 
     /**
@@ -52,11 +88,16 @@ public final class RssTheme {
     public static boolean refreshInPlace(Activity activity) {
         if (activity == null || activity.isFinishing()) return false;
         if (activity instanceof RssSettingsActivity) {
-            ((RssSettingsActivity) activity).rebuildPageKeepingScroll();
+            ((RssSettingsActivity) activity).rebuildPageWithThemeTransition();
             return true;
         }
         if (activity.findViewById(R.id.title_bar_normal) != null) {
-            refreshHome(activity);
+            // v5.6.45: the palette change was already shown on the settings page; the home
+            // page underneath is normally re-themed the moment the theme is switched
+            // (rethemeBackgroundHome), so this only runs as a fallback. Apply it straight
+            // away, synchronously: onResume runs before the page is drawn, so the home page
+            // simply appears in the new theme with no second transition to sit through.
+            refreshHome(activity, true);
             RssPrefs.noteThemeApplied(activity);
             return true;
         }
@@ -65,10 +106,16 @@ public final class RssTheme {
 
     /** Refreshes the home shell (title bar + window bars) and the hosted list in place. */
     public static void refreshHome(Activity activity) {
+        refreshHome(activity, true);
+    }
+
+    private static void refreshHome(Activity activity, boolean applyBars) {
         if (activity == null) return;
-        try {
-            RssSystemBars.apply(activity);
-        } catch (Throwable ignored) {
+        if (applyBars) {
+            try {
+                RssSystemBars.apply(activity);
+            } catch (Throwable ignored) {
+            }
         }
         try {
             View fake = activity.findViewById(R.id.fake_radiogroup);

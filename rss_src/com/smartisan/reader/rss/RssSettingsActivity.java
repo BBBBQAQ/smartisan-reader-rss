@@ -20,6 +20,7 @@ import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.RelativeLayout;
@@ -107,6 +108,8 @@ public class RssSettingsActivity extends BaseActivity {
     private boolean trSectionExpanded;
     /** v5.6.45: true while a tap on the version line is waiting for GitHub. */
     private boolean versionCheckBusy;
+    /** v5.6.45: true while the theme dissolve is waiting for the pill-flip frame to draw. */
+    private boolean themeTransitionPending;
 
     // v5.5.3: scroll offset kept across rebuilds so toggling a collapsible section or
     // switching the theme leaves the page at the same place instead of jumping to the top.
@@ -178,20 +181,100 @@ public class RssSettingsActivity extends BaseActivity {
 
     /** v5.6.27: builds the page for the current theme and installs it in the existing window. */
     private void showPage(int restoreY) {
+        showPage(restoreY, true);
+    }
+
+    /**
+     * v5.6.45: {@code applyBars} = false leaves the window / system-bar state alone so the
+     * caller can flip it when the theme dissolve ends (the bar icons then change together
+     * with the picture instead of jumping ahead of it).
+     */
+    private void showPage(int restoreY, boolean applyBars) {
         View built = buildPage(restoreY);
         setContentView(built);
-        RssSystemBars.apply(this, RssColors.settingsBg(this));
+        if (applyBars) RssSystemBars.apply(this, RssColors.settingsBg(this));
     }
 
     /**
      * v5.6.27: re-themes the page in place — no Activity.recreate(), so there is no black
-     * frame, no transition animation, and the scroll offset is restored before the first draw.
+     * frame and the scroll offset is restored before the first draw. Used by same-theme
+     * rebuilds (prompt saves); a real theme change goes through
+     * {@link #rebuildPageWithThemeTransition()} instead.
      */
     void rebuildPageKeepingScroll() {
         int y = scrollRef != null ? scrollRef.getScrollY() : 0;
         showPage(y);
         RssPrefs.noteThemeApplied(this);
         refreshAsyncLabels();
+    }
+
+    /**
+     * v5.6.45: re-themes the page in place under a soft "lights on / lights off" dissolve —
+     * the old palette stays frozen on top while the new one is installed underneath, then
+     * dissolves away (ink going down for night, warm light coming up for day). The system-bar
+     * icons switch when the dissolve ends, so nothing flashes ahead of the picture.
+     */
+    void rebuildPageWithThemeTransition() {
+        final int y = scrollRef != null ? scrollRef.getScrollY() : 0;
+        final boolean toNight = RssColors.isNight(this);
+        RssThemeTransition.play(this, toNight, new Runnable() {
+            @Override
+            public void run() {
+                showPage(y, false);
+                // v5.6.45: the home page behind this one is re-themed at the same moment, so
+                // returning to it never shows the old palette (or a second transition).
+                RssTheme.rethemeBackgroundHome();
+                RssPrefs.noteThemeApplied(RssSettingsActivity.this);
+                refreshAsyncLabels();
+            }
+        }, new Runnable() {
+            @Override
+            public void run() {
+                RssSystemBars.apply(RssSettingsActivity.this, RssColors.settingsBg(RssSettingsActivity.this));
+            }
+        });
+    }
+
+    /**
+     * v5.6.45: lets the frame with the freshly flipped theme segment reach the screen before
+     * the snapshot + page rebuild run. The work is posted from an OnPreDrawListener, i.e.
+     * right after the next draw, with a short delayed fallback in case no draw comes; the
+     * pending flag makes the two paths run at most once.
+     */
+    private void scheduleThemeTransition() {
+        if (themeTransitionPending) return;
+        themeTransitionPending = true;
+        final View decor = getWindow() != null ? getWindow().getDecorView() : null;
+        if (decor == null) {
+            themeTransitionPending = false;
+            rebuildPageWithThemeTransition();
+            return;
+        }
+        final Runnable work = new Runnable() {
+            @Override
+            public void run() {
+                if (!themeTransitionPending) return;
+                themeTransitionPending = false;
+                if (isFinishing()) return;
+                rebuildPageWithThemeTransition();
+            }
+        };
+        try {
+            decor.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+                @Override
+                public boolean onPreDraw() {
+                    try {
+                        decor.getViewTreeObserver().removeOnPreDrawListener(this);
+                    } catch (Throwable ignored) {
+                    }
+                    decor.post(work);
+                    return true;
+                }
+            });
+            decor.postDelayed(work, 64L);
+        } catch (Throwable t) {
+            work.run();
+        }
     }
 
     /** Reflects background model fetches after a (re)build. */
@@ -329,20 +412,27 @@ public class RssSettingsActivity extends BaseActivity {
                             ? RssPrefs.THEME_SYSTEM : cur;
                     if (themeModes[idx].equals(curSel)) return;
                     boolean wasNight = RssColors.isNight(RssSettingsActivity.this);
+                    // v5.6.45: flip the segment pill right now, while the old palette is still
+                    // on screen, so the tap gets an immediate response. The snapshot taken a
+                    // frame later already carries the new selection, so the pill stays put for
+                    // the whole dissolve and only the palette changes around it.
+                    for (int j = 0; j < themeOpts.length; j++) {
+                        styleOption(themeOpts[j], j == idx);
+                    }
                     RssPrefs.setThemeMode(RssSettingsActivity.this, themeModes[idx]);
                     boolean nowNight = RssColors.isNight(RssSettingsActivity.this);
                     if (wasNight == nowNight) {
                         // e.g. light -> follow-system while the system is light: only the
                         // selected segment style changes, the palette stays the same.
-                        for (int j = 0; j < themeOpts.length; j++) {
-                            styleOption(themeOpts[j], j == idx);
-                        }
                         RssPrefs.noteThemeApplied(RssSettingsActivity.this);
                         return;
                     }
                     // v5.6.27: rebuild in place instead of Activity.recreate() — no black
-                    // frame, no flash, scroll position kept.
-                    rebuildPageKeepingScroll();
+                    // frame, scroll position kept. v5.6.45: dissolve through the new palette
+                    // like a dimmer instead of swapping the page in one frame; the snapshot and
+                    // rebuild wait for the next draw so the pill flip is painted first and the
+                    // button never lags behind the tap.
+                    scheduleThemeTransition();
                 }
             });
         }
@@ -1041,7 +1131,7 @@ public class RssSettingsActivity extends BaseActivity {
         aboutBox.addView(aboutName, lpName);
 
         final TextView aboutVersion = new TextView(this);
-        aboutVersion.setText("版本 5.6.45");
+        aboutVersion.setText("版本 5.6.46");
         aboutVersion.setTextSize(12.5f);
         // v5.6.45: tapping the version line checks for updates; a pressed-state colour gives
         // quiet tactile feedback without adding a button outline to the About card.
@@ -1052,7 +1142,7 @@ public class RssSettingsActivity extends BaseActivity {
         aboutVersion.setPadding(dp(10), dp(4), dp(10), dp(4));
         aboutVersion.setClickable(true);
         aboutVersion.setFocusable(true);
-        aboutVersion.setContentDescription("版本 5.6.45，点击检查更新");
+        aboutVersion.setContentDescription("版本 5.6.46，点击检查更新");
         LinearLayout.LayoutParams lpVersion = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lpVersion.topMargin = dp(2);
@@ -1089,15 +1179,15 @@ public class RssSettingsActivity extends BaseActivity {
             public void onClick(View v) {
                 if (versionCheckBusy) return;
                 versionCheckBusy = true;
-                aboutVersion.setText("版本 5.6.45 · 检查中…");
+                aboutVersion.setText("版本 5.6.46 · 检查中…");
                 aboutVersion.setContentDescription("正在检查更新");
                 RssUpdate.checkNow(RssSettingsActivity.this, new RssUpdate.CheckCallback() {
                     @Override
                     public void onResult(boolean ok, boolean hasUpdate, final String tag, final String url) {
                         versionCheckBusy = false;
                         if (isFinishing()) return;
-                        aboutVersion.setText("版本 5.6.45");
-                        aboutVersion.setContentDescription("版本 5.6.45，点击检查更新");
+                        aboutVersion.setText("版本 5.6.46");
+                        aboutVersion.setContentDescription("版本 5.6.46，点击检查更新");
                         if (!ok) {
                             Toast.makeText(RssSettingsActivity.this, "检查更新失败，请检查网络连接",
                                     Toast.LENGTH_SHORT).show();
