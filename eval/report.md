@@ -1970,3 +1970,31 @@
     - 主页（浅色）→ 设置页切深色 → 返回：首帧主页即 `1b1b1b` 深色，无过渡帧；截图 `shots/v5645/40_home_already_dark_on_return.png`。
     - 无 FATAL 日志。
 - 构建产物：`build/rss_signed_v5645.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3074 / versionName 5.6.45`，19,934,913 字节，证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变；sha1 `c25d7ea1f33eb4daddb6fce3df73e92b162de703`，sha256 `1a287684a6f944badd64df7428a84643dd92c74a688f2d8b08387d3e3d8bc6e9`）。按要求未提交、未推送 GitHub（仓库仍停在 `53e13f0` / Release v5.6.45）。
+
+## 八十八、升级版本至 v5.6.46（3075），同步 GitHub 并发布 Release v5.6.46（2026-12-21）
+
+- 用户确认（第二十一轮）：「OK，升级版本，上传github吧」。
+- 版本升级（五处同步）：
+  - `rss_src/com/smartisan/reader/rss/RssSettingsActivity.java`：关于卡片与版本检查提示「版本 5.6.45」→「版本 5.6.46」（含「检查中…」与 contentDescription）。
+  - `rss_src/com/smartisan/reader/rss/RssUpdate.java`：`CURRENT_VERSION = "5.6.46"`。
+  - `apktool_full/apktool.yml`：`versionCode: 3075` / `versionName: 5.6.46`；`apktool_full/AndroidManifest.xml`：`platformBuildVersionCode="3075"` / `platformBuildVersionName="5.6.46"`。
+  - `eval/Compare.java`：报告标签 `v5.6.45` → `v5.6.46`。
+- 本次版本包含的改动（v5.6.45 发布之后，报告第八十二～八十七节）：
+  - 主题切换「开灯 / 关灯」柔和过渡（`RssThemeTransition`：快照冻结溶解 + 半正弦亮度纱 + 系统栏延迟切换 + 连点取消）。
+  - 按钮先行翻转：点击分段立即切换胶囊，快照与重建经 `scheduleThemeTransition()` 延后到下一帧绘制后，`setThemeMode` 改用 `apply()`。
+  - 主题溶解调柔：620ms、`smootherstep`、暗纱 0.15、暖纱 0.10。
+  - 全局同步换肤：`noteHome` / `rethemeBackgroundHome` 在切换当下刷新后台主页，`refreshInPlace` 主页分支同步刷新，返回主页不再二次过渡。
+- 同步到 `smartisan-reader-rss` 仓库（基线 `53e13f0`）：
+  - `rss_src/`：全量同步 38 个 Java 文件（修改 RssMotion / RssPrefs / RssSettingsActivity / RssTheme / RssUpdate，新增 `RssThemeTransition.java`）。
+  - `overlay/apktool.yml`、`overlay/AndroidManifest.xml`：版本 3075 / 5.6.46。
+  - `eval/report.md`（至第八十七节，本次提交后追加第八十八节）、`eval/Compare.java`、`eval/README.md`（版本范围 v5.3–v5.6.46，章节表追加第八十一～八十八节）。
+  - `CHANGELOG.md`：新增 `v5.6.46 / 3075` 一节，头部当前版本更新为 5.6.46 / 3075。
+  - `README.md`：徽章 / 下载文件名 / 对比表 / 深色模式特性（补充主题柔和过渡说明）/ 关于卡片版本 5.6.46 / 界面预览新增 v5646 三图 / 构建产物名 `锤子阅读-RSS版-5.6.46.apk` / 38 个文件约 2.2 万行 / 仓库结构新增 RssThemeTransition.java、report 范围 v5.3–v5.6.46 / 当前版本 v5.6.46（3075）与亮点。
+  - `screenshots/v5646/`：`theme_pill_flips_first_light.png`、`theme_dissolve_mid_light_to_dark.png`、`theme_dissolve_mid_dark_to_light.png`、`home_already_light_on_return.png`、`home_already_dark_on_return.png`（5 张，均 1080×2160）。
+- 验证与发布：
+  - Unit50：版本断言更新为 3075 / 5.6.46 并新增「v5.6.46 theme dissolve release version 3075 / 5.6.46」；**RESULT pass=1070 fail=0**（备份 `Unit50.java.bak5645r`）。
+  - Compare：`/tmp/cmp5645s` 用新标签重编译运行，`v50/*.jsonl` 与上一版逐字节一致（DIFF_CLEAN）。
+  - 构建校验：`aapt dump badging` → `versionCode='3075' versionName='5.6.46' platformBuildVersionName='5.6.46'`；`apksigner verify --print-certs` 证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变；模拟器安装后设置页关于卡片显示「版本 5.6.46」。
+  - 提交：commit `471010e`：`release: 同步 v5.6.46（主题切换「开灯 / 关灯」柔和过渡：按钮先行翻转、620ms smootherstep 快照溶解与半正弦亮度纱、系统栏延迟切换、主页切换当下同步换肤返回不再二次过渡）`；tag `v5.6.46`（annotated）已推送；`main` `53e13f0..471010e` 已推送。
+  - GitHub Release：`https://github.com/BBBBQAQ/smartisan-reader-rss/releases/tag/v5.6.46`（标题「锤子阅读 · RSS 版 v5.6.46」，Latest），资产 `smartisan-reader-rss-5.6.46.apk`（19,934,913 字节，sha1 `0070740c5b218705e3f90aada6ec509eb7242277`，sha256 `1d39ce71f45fb7731b5a5750498d70bda4f3092a6d660b1abe07acb9cfc42a5b`，证书 SHA-1 不变）；Release 说明含更新内容、安装包校验与回归结果。
+- 构建产物：`build/rss_signed_v5646.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3075 / versionName 5.6.46`，19,934,913 字节，sha1 `0070740c5b218705e3f90aada6ec509eb7242277`，sha256 `1d39ce71f45fb7731b5a5750498d70bda4f3092a6d660b1abe07acb9cfc42a5b`）。
