@@ -741,7 +741,14 @@ public final class RssFeedDialog implements RssBus.Listener {
     private int listHeightPx() {
         android.util.DisplayMetrics dm = activity.getResources().getDisplayMetrics();
         int screenH = dm.heightPixels;
-        int avail = screenH - statusBarH() - navBarH() - dp(44);
+        int topInset = statusBarH();
+        int bottomInset = navBarH();
+        int[] live = RssSystemBars.getCurrentBarInsets(activity);
+        if (live != null) {
+            topInset = live[1];
+            bottomInset = live[3];
+        }
+        int avail = screenH - topInset - bottomInset - dp(44);
         int maxList = avail - dp(158) - dp(63) - dp(10);
         int h = (int) (screenH * 0.54f);
         int min = Math.min(dp(280), maxList);

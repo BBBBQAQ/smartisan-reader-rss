@@ -363,7 +363,7 @@ public class RssFragment extends a implements RssBus.Listener {
         RssSystemBars.listen(root, new RssSystemBars.InsetsListener() {
             @Override
             public void onInsets(int left, int top, int right, int bottom) {
-                applyBottomInset(bottom);
+                applySafeInsets(left, right, bottom);
             }
         });
 
@@ -373,8 +373,8 @@ public class RssFragment extends a implements RssBus.Listener {
         return root;
     }
 
-    /** v5.6.18: keeps the last list row / empty state above the system navigation bar. */
-    private void applyBottomInset(int bottom) {
+    /** v5.6.18+: keeps the list / empty state clear of the navigation bar and side cutouts. */
+    private void applySafeInsets(int left, int right, int bottom) {
         if (listView != null) {
             try {
                 com.smartisan.pullToRefresh.HeaderListView lv = listView.getRefreshableView();
@@ -382,8 +382,9 @@ public class RssFragment extends a implements RssBus.Listener {
                     lv.setClipToPadding(false);
                     if (listBaseBottomPad < 0) listBaseBottomPad = lv.getPaddingBottom();
                     int pad = listBaseBottomPad + bottom;
-                    if (lv.getPaddingBottom() != pad) {
-                        lv.setPadding(lv.getPaddingLeft(), lv.getPaddingTop(), lv.getPaddingRight(), pad);
+                    if (lv.getPaddingLeft() != left || lv.getPaddingRight() != right
+                            || lv.getPaddingBottom() != pad) {
+                        lv.setPadding(left, lv.getPaddingTop(), right, pad);
                     }
                 }
             } catch (Throwable ignored) {
@@ -392,9 +393,9 @@ public class RssFragment extends a implements RssBus.Listener {
         if (stateView != null) {
             if (stateBaseBottomPad < 0) stateBaseBottomPad = stateView.getPaddingBottom();
             int pad = stateBaseBottomPad + bottom;
-            if (stateView.getPaddingBottom() != pad) {
-                stateView.setPadding(stateView.getPaddingLeft(), stateView.getPaddingTop(),
-                        stateView.getPaddingRight(), pad);
+            if (stateView.getPaddingLeft() != left || stateView.getPaddingRight() != right
+                    || stateView.getPaddingBottom() != pad) {
+                stateView.setPadding(left, stateView.getPaddingTop(), right, pad);
             }
         }
     }

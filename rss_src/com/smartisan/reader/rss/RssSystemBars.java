@@ -83,14 +83,18 @@ public final class RssSystemBars {
             @Override
             public void onInsets(int left, int top, int right, int bottom) {
                 ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) titleBar.getLayoutParams();
-                if (lp != null && lp.topMargin != top) {
+                if (lp != null && (lp.topMargin != top || lp.leftMargin != left || lp.rightMargin != right)) {
                     lp.topMargin = top;
+                    lp.leftMargin = left;
+                    lp.rightMargin = right;
                     titleBar.setLayoutParams(lp);
                 }
                 if (fakeBar != null) {
                     ViewGroup.MarginLayoutParams flp = (ViewGroup.MarginLayoutParams) fakeBar.getLayoutParams();
-                    if (flp != null && flp.topMargin != top) {
+                    if (flp != null && (flp.topMargin != top || flp.leftMargin != left || flp.rightMargin != right)) {
                         flp.topMargin = top;
+                        flp.leftMargin = left;
+                        flp.rightMargin = right;
                         fakeBar.setLayoutParams(flp);
                     }
                 }
@@ -126,6 +130,7 @@ public final class RssSystemBars {
                 updateLightStatusBar(activity);
             }
             if (Build.VERSION.SDK_INT >= 35) {
+                applyDisplayCutoutMode(window);
                 applyInsetsPadding(activity);
             }
         } catch (Throwable ignored) {
@@ -167,12 +172,9 @@ public final class RssSystemBars {
             content.setTag(INSET_TAG);
             content.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
                 @Override
-                @SuppressWarnings("deprecation")
                 public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
-                    int left = insets.getSystemWindowInsetLeft();
-                    int top = insets.getSystemWindowInsetTop();
-                    int right = insets.getSystemWindowInsetRight();
-                    int bottom = insets.getSystemWindowInsetBottom();
+                    int[] b = extractBarInsets(insets, true);
+                    int left = b[0], top = b[1], right = b[2], bottom = b[3];
                     if (v.getPaddingLeft() != left || v.getPaddingTop() != top
                             || v.getPaddingRight() != right || v.getPaddingBottom() != bottom) {
                         v.setPadding(left, top, right, bottom);
@@ -196,6 +198,87 @@ public final class RssSystemBars {
     }
 
     /**
+     * Allows edge-to-edge content to extend into the display cutout (notch / punch-hole)
+     * area on Android 9+ instead of leaving a black letterbox strip.
+     */
+    private static void applyDisplayCutoutMode(Window window) {
+        if (window == null || Build.VERSION.SDK_INT < 28) return;
+        try {
+            WindowManager.LayoutParams lp = window.getAttributes();
+            if (lp == null) return;
+            int mode = Build.VERSION.SDK_INT >= 30
+                    ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            if (lp.layoutInDisplayCutoutMode != mode) {
+                lp.layoutInDisplayCutoutMode = mode;
+                window.setAttributes(lp);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * Extracts {@code [left, top, right, bottom]} safe insets for system bars + display cutout.
+     * On API 30+ uses {@link WindowInsets#getInsets(int)} so soft-keyboard (IME) height is
+     * never mixed into the navigation bar inset; on API 21-29 falls back to legacy getters
+     * merged with {@link android.view.DisplayCutout}.
+     */
+    @SuppressWarnings("deprecation")
+    private static int[] extractBarInsets(WindowInsets insets, boolean includeBottom) {
+        if (insets == null || Build.VERSION.SDK_INT < 21) {
+            return new int[]{0, 0, 0, 0};
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            android.graphics.Insets bars = insets.getInsets(
+                    WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            return new int[]{
+                    bars.left,
+                    bars.top,
+                    bars.right,
+                    includeBottom ? bars.bottom : 0
+            };
+        }
+        int left = insets.getSystemWindowInsetLeft();
+        int top = insets.getSystemWindowInsetTop();
+        int right = insets.getSystemWindowInsetRight();
+        int bottom = includeBottom ? insets.getSystemWindowInsetBottom() : 0;
+        if (Build.VERSION.SDK_INT >= 28) {
+            try {
+                android.view.DisplayCutout cut = insets.getDisplayCutout();
+                if (cut != null) {
+                    top = Math.max(top, cut.getSafeInsetTop());
+                    left = Math.max(left, cut.getSafeInsetLeft());
+                    right = Math.max(right, cut.getSafeInsetRight());
+                    if (includeBottom) {
+                        bottom = Math.max(bottom, cut.getSafeInsetBottom());
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return new int[]{left, top, right, bottom};
+    }
+
+    /**
+     * Returns the current live system-bar + cutout insets {@code [left, top, right, bottom]}
+     * from the activity's decor view, or {@code null} when not yet attached / API &lt; 23.
+     */
+    public static int[] getCurrentBarInsets(Activity activity) {
+        if (activity == null || Build.VERSION.SDK_INT < 23) return null;
+        try {
+            Window w = activity.getWindow();
+            if (w == null) return null;
+            View decor = w.getDecorView();
+            if (decor == null) return null;
+            WindowInsets insets = decor.getRootWindowInsets();
+            if (insets == null) return null;
+            return extractBarInsets(insets, true);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /**
      * Makes the window edge-to-edge and tints the system bar icons for the current theme.
      *
      * @param pageBg background colour painted behind the system bars (page background)
@@ -212,6 +295,7 @@ public final class RssSystemBars {
                         | WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
                 window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
                 window.setStatusBarColor(Color.TRANSPARENT);
+                applyDisplayCutoutMode(window);
                 if (Build.VERSION.SDK_INT >= 30) {
                     // Android 11+: let the framework dispatch the bar insets to the content.
                     window.setDecorFitsSystemWindows(false);
@@ -290,9 +374,10 @@ public final class RssSystemBars {
     }
 
     /**
-     * v5.6.17: reports the system bar insets to {@code cb}. {@code top} always includes the
-     * status bar / display cutout; {@code bottom} is the navigation bar inset only when the
-     * content is drawn behind a transparent navigation bar ({@link #navBarOverlays()}).
+     * v5.6.17+: reports the system bar + display cutout insets to {@code cb}. {@code top}
+     * always includes the status bar / display cutout; {@code bottom} is the navigation bar
+     * inset only when the content is drawn behind a transparent navigation bar
+     * ({@link #navBarOverlays()}), excluding soft-keyboard (IME) insets on API 30+.
      */
     public static void listen(final View anchor, final InsetsListener cb) {
         if (anchor == null || cb == null) return;
@@ -300,27 +385,9 @@ public final class RssSystemBars {
         try {
             anchor.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
                 @Override
-                @SuppressWarnings("deprecation")
                 public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
-                    int left = insets.getSystemWindowInsetLeft();
-                    int top = insets.getSystemWindowInsetTop();
-                    int right = insets.getSystemWindowInsetRight();
-                    int bottom = navBarOverlays() ? insets.getSystemWindowInsetBottom() : 0;
-                    if (Build.VERSION.SDK_INT >= 28) {
-                        try {
-                            android.view.DisplayCutout cut = insets.getDisplayCutout();
-                            if (cut != null) {
-                                top = Math.max(top, cut.getSafeInsetTop());
-                                left = Math.max(left, cut.getSafeInsetLeft());
-                                right = Math.max(right, cut.getSafeInsetRight());
-                            }
-                        } catch (Throwable ignored) {
-                        }
-                    }
-                    if (Build.VERSION.SDK_INT < 21) {
-                        left = right = top = bottom = 0;
-                    }
-                    cb.onInsets(left, top, right, bottom);
+                    int[] b = extractBarInsets(insets, navBarOverlays());
+                    cb.onInsets(b[0], b[1], b[2], b[3]);
                     return insets;
                 }
             });

@@ -1283,8 +1283,10 @@ public class RssSettingsActivity extends BaseActivity {
                 }
                 statusBg.setVisibility(top > 0 ? View.VISIBLE : View.GONE);
                 RelativeLayout.LayoutParams tlp = (RelativeLayout.LayoutParams) titleRoot.getLayoutParams();
-                if (tlp != null && tlp.topMargin != top) {
+                if (tlp != null && (tlp.topMargin != top || tlp.leftMargin != left || tlp.rightMargin != right)) {
                     tlp.topMargin = top;
+                    tlp.leftMargin = left;
+                    tlp.rightMargin = right;
                     titleRoot.setLayoutParams(tlp);
                 }
                 if (scroll.getPaddingLeft() != left || scroll.getPaddingRight() != right
