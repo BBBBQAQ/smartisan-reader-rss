@@ -2188,4 +2188,5 @@
   - 构建校验：`aapt dump badging` 显示 `versionCode='3077' versionName='5.6.48'`；签名证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变。
   - 模拟器实测（重装新包）：设置页关于卡片显示「版本 5.6.48」且晕影完整（截图 `shots/v5648/about_version_5648_dark.png`）；点击版本号弹出「已是最新版本」（截图 `about_check_latest_5648.png`）；无 FATAL 日志，测后已关闭模拟器。
 - 构建产物：`build/rss_signed_v5648.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3077 / versionName 5.6.48`，19,926,076 字节，证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变；sha1 `9583ca5d3899977fedc943cc04224933ec1e436f`，sha256 `242dda7f90a348fef58efe4ed247a4f47b22973c362eb61f45e0f3d8f23d4962`）。
-- GitHub 同步：仓库 `smartisan-reader-rss` 提交 release 并打 tag `v5.6.48`、发布 Release v5.6.48（资产 `smartisan-reader-rss-5.6.48.apk`，与上述 APK 同哈希），随后提交 docs 记录本节。
+- GitHub 同步：仓库 `smartisan-reader-rss` release 提交 `9742780` 并打 tag `v5.6.48` 推送；发布 Release v5.6.48（资产 `smartisan-reader-rss-5.6.48.apk`，19,926,076 字节，sha1 / sha256 与本地构建一致），随后提交 docs 记录本节。
+- 已发布：Release https://github.com/BBBBQAQ/smartisan-reader-rss/releases/tag/v5.6.48 （Latest；资产 `smartisan-reader-rss-5.6.48.apk`，sha256 `242dda7f90a348fef58efe4ed247a4f47b22973c362eb61f45e0f3d8f23d4962`，与本地构建一致）；release 提交 `9742780`（tag `v5.6.48`），docs 提交记录本节。
