@@ -247,8 +247,10 @@ public class RssManageActivity extends BaseActivity implements RssBus.Listener {
                 }
                 statusBg.setVisibility(top > 0 ? View.VISIBLE : View.GONE);
                 RelativeLayout.LayoutParams tlp = (RelativeLayout.LayoutParams) titleRoot.getLayoutParams();
-                if (tlp != null && tlp.topMargin != top) {
+                if (tlp != null && (tlp.topMargin != top || tlp.leftMargin != left || tlp.rightMargin != right)) {
                     tlp.topMargin = top;
+                    tlp.leftMargin = left;
+                    tlp.rightMargin = right;
                     titleRoot.setLayoutParams(tlp);
                 }
                 if (listView.getPaddingLeft() != left || listView.getPaddingRight() != right
@@ -256,8 +258,9 @@ public class RssManageActivity extends BaseActivity implements RssBus.Listener {
                         || listView.getPaddingBottom() != bottom) {
                     listView.setPadding(left, shadowH, right, bottom);
                 }
-                if (emptyView.getPaddingBottom() != bottom) {
-                    emptyView.setPadding(0, 0, 0, bottom);
+                if (emptyView.getPaddingLeft() != left || emptyView.getPaddingRight() != right
+                        || emptyView.getPaddingBottom() != bottom) {
+                    emptyView.setPadding(left, 0, right, bottom);
                 }
             }
         });
