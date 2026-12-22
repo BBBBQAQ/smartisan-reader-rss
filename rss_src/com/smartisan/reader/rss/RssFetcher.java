@@ -116,17 +116,25 @@ public class RssFetcher {
         return fetchInternal(url, null, null, 8000, 12000, 15000L, "application/json");
     }
 
+    /** True only for explicit http:// or https:// URLs (blocks file://, ftp://, etc.). */
+    public static boolean isHttpUrl(String url) {
+        if (url == null) return false;
+        String low = url.trim().toLowerCase(Locale.US);
+        return low.startsWith("http://") || low.startsWith("https://");
+    }
+
     private static Response fetchInternal(String url, String etag, String lastModified,
                                           int connectTimeout, int readTimeout, long totalTimeoutMs,
                                           String accept) throws FetchException {
         String current = normalizeUrl(url);
-        if (current == null) throw new FetchException("empty url");
+        if (!isHttpUrl(current)) throw new FetchException("invalid url");
         boolean conditional = (etag != null && etag.length() > 0) || (lastModified != null && lastModified.length() > 0);
         long deadline = totalTimeoutMs > 0 ? System.currentTimeMillis() + totalTimeoutMs : 0L;
         for (int i = 0; i < 6; i++) {
             HttpURLConnection conn = null;
             try {
                 if (deadline > 0 && System.currentTimeMillis() > deadline) throw new FetchException("timeout");
+                if (!isHttpUrl(current)) throw new FetchException("unsupported redirect scheme");
                 conn = (HttpURLConnection) new URL(current).openConnection();
                 conn.setInstanceFollowRedirects(false);
                 conn.setConnectTimeout(connectTimeout);
@@ -143,7 +151,9 @@ public class RssFetcher {
                 if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
                     String loc = conn.getHeaderField("Location");
                     if (loc == null || loc.length() == 0) throw new FetchException("HTTP " + code);
-                    current = resolve(current, loc);
+                    String next = resolve(current, loc);
+                    if (!isHttpUrl(next)) throw new FetchException("unsupported redirect scheme");
+                    current = next;
                     conditional = false;
                     continue;
                 }
@@ -180,27 +190,41 @@ public class RssFetcher {
     }
 
     public static byte[] fetchBytes(String url, int maxBytes) throws FetchException {
-        HttpURLConnection conn = null;
-        try {
-            conn = (HttpURLConnection) new URL(normalizeUrl(url)).openConnection();
-            conn.setInstanceFollowRedirects(true);
-            conn.setConnectTimeout(CONNECT_TIMEOUT);
-            conn.setReadTimeout(READ_TIMEOUT);
-            conn.setRequestProperty("User-Agent", UA);
-            conn.setRequestProperty("Accept", "image/*,*/*");
-            conn.setRequestProperty("Accept-Encoding", "gzip");
-            int code = conn.getResponseCode();
-            if (code < 200 || code >= 300) throw new FetchException("HTTP " + code);
-            InputStream in = conn.getInputStream();
-            if ("gzip".equalsIgnoreCase(conn.getContentEncoding())) in = new GZIPInputStream(in);
-            return readAll(in, maxBytes);
-        } catch (FetchException e) {
-            throw e;
-        } catch (Exception e) {
-            throw new FetchException(e.getClass().getSimpleName());
-        } finally {
-            if (conn != null) conn.disconnect();
+        String current = normalizeUrl(url);
+        if (!isHttpUrl(current)) throw new FetchException("invalid url");
+        for (int i = 0; i < 6; i++) {
+            HttpURLConnection conn = null;
+            try {
+                if (!isHttpUrl(current)) throw new FetchException("unsupported redirect scheme");
+                conn = (HttpURLConnection) new URL(current).openConnection();
+                conn.setInstanceFollowRedirects(false);
+                conn.setConnectTimeout(CONNECT_TIMEOUT);
+                conn.setReadTimeout(READ_TIMEOUT);
+                conn.setRequestProperty("User-Agent", UA);
+                conn.setRequestProperty("Accept", "image/*,*/*");
+                conn.setRequestProperty("Accept-Encoding", "gzip");
+                int code = conn.getResponseCode();
+                if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                    String loc = conn.getHeaderField("Location");
+                    if (loc == null || loc.length() == 0) throw new FetchException("HTTP " + code);
+                    String next = resolve(current, loc);
+                    if (!isHttpUrl(next)) throw new FetchException("unsupported redirect scheme");
+                    current = next;
+                    continue;
+                }
+                if (code < 200 || code >= 300) throw new FetchException("HTTP " + code);
+                InputStream in = conn.getInputStream();
+                if ("gzip".equalsIgnoreCase(conn.getContentEncoding())) in = new GZIPInputStream(in);
+                return readAll(in, maxBytes);
+            } catch (FetchException e) {
+                throw e;
+            } catch (Exception e) {
+                throw new FetchException(e.getClass().getSimpleName());
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
         }
+        throw new FetchException("too many redirects");
     }
 
     private static byte[] readAll(InputStream in, int maxBytes) throws Exception {

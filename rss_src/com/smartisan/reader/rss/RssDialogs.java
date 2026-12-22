@@ -1096,8 +1096,14 @@ public class RssDialogs {
             Toast.makeText(activity, "没有链接", Toast.LENGTH_SHORT).show();
             return;
         }
+        String trimmed = link.trim();
+        String lower = trimmed.toLowerCase(java.util.Locale.US);
+        if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
+            Toast.makeText(activity, "不支持的链接格式", Toast.LENGTH_SHORT).show();
+            return;
+        }
         try {
-            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(link));
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(trimmed));
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             activity.startActivity(i);
         } catch (Exception e) {

@@ -538,7 +538,15 @@ public class RssParser {
             }
             for (Element a : frag.select("a")) {
                 String href = a.attr("href");
-                if (href.startsWith("javascript:")) a.removeAttr("href");
+                if (href != null) {
+                    String t = href.trim();
+                    String low = t.toLowerCase(Locale.US);
+                    if (low.startsWith("javascript:") || low.startsWith("vbscript:")
+                            || low.startsWith("data:") || low.startsWith("file:")
+                            || low.startsWith("intent:") || low.startsWith("content:")) {
+                        a.removeAttr("href");
+                    }
+                }
             }
             // v4.3: tidy messy feed markup before whitespace cleaning so the reading page
             // keeps a consistent rhythm (see the app.css normalisation rules as well).

@@ -73,10 +73,16 @@ public final class RssUpdate {
         return isNewer(tag) ? tag : null;
     }
 
+    private static boolean isTrustedReleaseUrl(String url) {
+        if (url == null) return false;
+        String low = url.trim().toLowerCase(java.util.Locale.US);
+        return low.startsWith("https://github.com/");
+    }
+
     /** Cached release page for the newer tag, falling back to the releases page. */
     public static String cachedUrl(Context ctx) {
         String url = RssPrefs.updateLatestUrl(ctx);
-        return (url != null && url.startsWith("http")) ? url : RELEASES_URL;
+        return isTrustedReleaseUrl(url) ? url.trim() : RELEASES_URL;
     }
 
     /** Release page for a given tag when the API response did not carry an html_url. */
@@ -204,7 +210,7 @@ public final class RssUpdate {
             boolean has = ok && isNewer(tag);
             cb.onResult(ok, has,
                     has ? tag : null,
-                    has ? ((url != null && url.startsWith("http")) ? url : releaseUrl(tag)) : null);
+                    has ? (isTrustedReleaseUrl(url) ? url.trim() : releaseUrl(tag)) : null);
         } catch (Throwable ignored) {
         }
     }
@@ -215,7 +221,7 @@ public final class RssUpdate {
             boolean has = isNewer(tag);
             cb.onUpdate(has,
                     has ? tag : null,
-                    has ? ((url != null && url.startsWith("http")) ? url : releaseUrl(tag)) : null);
+                    has ? (isTrustedReleaseUrl(url) ? url.trim() : releaseUrl(tag)) : null);
         } catch (Throwable ignored) {
         }
     }

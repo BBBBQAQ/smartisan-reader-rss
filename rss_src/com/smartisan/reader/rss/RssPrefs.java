@@ -560,6 +560,10 @@ public final class RssPrefs {
         return "";
     }
 
+    /** Virtual HTTPS origin mapped to app assets in WebView (avoids file:// universal access). */
+    public static final String ASSET_ORIGIN = "https://appassets.androidplatform.net";
+    public static final String ASSET_BASE = ASSET_ORIGIN + "/assets/";
+
     /**
      * v5.4: @font-face declarations for the bundled Source Han fonts. WebView cannot rely on
      * system fonts named "Source Han Sans / Serif" (most phones do not ship them), so the
@@ -583,7 +587,7 @@ public final class RssPrefs {
         StringBuilder sb = new StringBuilder(512);
         for (int i = 0; i < names.length; i++) {
             sb.append("@font-face{font-family:'").append(fam)
-                    .append("';src:url('file:///android_asset/fonts/").append(filePrefix).append("-")
+                    .append("';src:url('").append(ASSET_BASE).append("fonts/").append(filePrefix).append("-")
                     .append(names[i]).append(".otf') format('opentype');font-weight:").append(weights[i])
                     .append(";font-style:normal;font-display:swap;}");
         }

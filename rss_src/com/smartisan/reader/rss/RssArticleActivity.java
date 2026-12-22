@@ -13,6 +13,7 @@ import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -805,18 +806,19 @@ public class RssArticleActivity extends BaseActivity {
         ws.setDomStorageEnabled(false);
         ws.setLoadsImagesAutomatically(true);
         ws.setBlockNetworkImage(false);
-        ws.setAllowFileAccess(true);
-        ws.setAllowFileAccessFromFileURLs(true);
-        ws.setAllowUniversalAccessFromFileURLs(true);
+        ws.setAllowFileAccess(false);
+        ws.setAllowContentAccess(false);
+        ws.setAllowFileAccessFromFileURLs(false);
+        ws.setAllowUniversalAccessFromFileURLs(false);
         ws.setUseWideViewPort(true);
         ws.setLoadWithOverviewMode(true);
         ws.setBuiltInZoomControls(false);
         ws.setDisplayZoomControls(false);
         ws.setTextZoom(100);
         ws.setCacheMode(WebSettings.LOAD_DEFAULT);
-        // v4.7: feed bodies mix http images into an https-ish page; the WebView must not block them.
+        // v4.7+: allow legacy http:// feed images while blocking active mixed content (scripts/iframes).
         try {
-            if (Build.VERSION.SDK_INT >= 21) ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+            if (Build.VERSION.SDK_INT >= 21) ws.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         } catch (Throwable ignored) {
         }
         wv.setWebChromeClient(new WebChromeClient());
@@ -921,17 +923,40 @@ public class RssArticleActivity extends BaseActivity {
             }
 
             @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                String url = (request != null && request.getUrl() != null) ? request.getUrl().toString() : null;
+                return handleWebNavigation(url);
+            }
+
+            @Override
+            @SuppressWarnings("deprecation")
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                if (url == null) return false;
-                if (url.startsWith("http://") || url.startsWith("https://")) {
-                    RssDialogs.openBrowser(RssArticleActivity.this, url);
-                    return true;
-                }
-                return false;
+                return handleWebNavigation(url);
             }
         });
-        wv.loadDataWithBaseURL("file:///android_asset/", html, "text/html", "utf-8", null);
+        wv.loadDataWithBaseURL(RssPrefs.ASSET_ORIGIN + "/", html, "text/html", "utf-8", null);
         wv.clearHistory();
+    }
+
+    /** Only permits opening http(s) links in external browser (or mailto:); blocks file/js/intent navigation. */
+    private boolean handleWebNavigation(String url) {
+        if (url == null) return true;
+        String trimmed = url.trim();
+        if (RssFetcher.isHttpUrl(trimmed)) {
+            RssDialogs.openBrowser(RssArticleActivity.this, trimmed);
+            return true;
+        }
+        String low = trimmed.toLowerCase(Locale.US);
+        if (low.startsWith("mailto:")) {
+            try {
+                Intent i = new Intent(Intent.ACTION_SENDTO, Uri.parse(trimmed));
+                startActivity(i);
+            } catch (Throwable ignored) {
+            }
+            return true;
+        }
+        // Block file://, content://, javascript:, intent://, data:, etc. from navigating the WebView.
+        return true;
     }
 
     private View buildErrorView() {
@@ -1017,14 +1042,35 @@ public class RssArticleActivity extends BaseActivity {
         return buildHtmlWith(it, content, bodyClass, titleTrIndex, plan);
     }
 
+    private static final java.security.SecureRandom CSP_RNG = new java.security.SecureRandom();
+    private static final String CSP_NONCE_PREFIX = "script-src 'nonce-";
+
+    private static String nextPageNonce() {
+        byte[] buf = new byte[16];
+        CSP_RNG.nextBytes(buf);
+        StringBuilder hex = new StringBuilder(32);
+        for (byte b : buf) {
+            int v = b & 0xff;
+            if (v < 16) hex.append('0');
+            hex.append(Integer.toHexString(v));
+        }
+        return hex.toString();
+    }
+
     /** v5.6.30: same page template for the current article and for the neighbour preview. */
     private String buildHtmlWith(RssItem it, String content, String bodyClass, int titleTrIndex,
                                  RssLayout.Plan pagePlan) {
+        String nonce = nextPageNonce();
         StringBuilder sb = new StringBuilder(4096);
         sb.append("<html><head><title></title><meta charset='utf-8'>");
+        sb.append("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; ")
+                .append("img-src http: https: data:; style-src 'self' 'unsafe-inline'; ")
+                .append("font-src 'self'; ").append(CSP_NONCE_PREFIX).append(nonce)
+                .append("'; media-src http: https:;\">");
         sb.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no\">");
         sb.append("<meta http-equiv=\"X-UA-Compatible\" content=\"IE=edge,chrome=1\">");
-        sb.append("<link rel=\"stylesheet\" type=\"text/css\" href=\"file:///android_asset/css/app.css\">");
+        sb.append("<link rel=\"stylesheet\" type=\"text/css\" href=\"")
+                .append(RssPrefs.ASSET_BASE).append("css/app.css\">");
         // v4.6: the rule-plan (typography hierarchy + block styles) always wins over app.css
         // v6.0: reading preferences (font family / weight) and Latin paragraph rhythm are applied here
         try {
@@ -1045,7 +1091,8 @@ public class RssArticleActivity extends BaseActivity {
         }
         // v4.1: keep every feed image proportional regardless of stale width/height attributes
         sb.append("<style id=\"rss-img\">.rss-wrapper .content img{height:auto !important;max-width:100% !important;}</style>");
-        if (TextUtils.isEmpty(it.link)) {
+        boolean hasSafeLink = RssFetcher.isHttpUrl(it.link);
+        if (!hasSafeLink) {
             // v5.6.36: no footer -> keep the same bottom breathing room as the footer's
             // padding, so a page always ends in blank space at the hand-off seam
             sb.append("<style id=\"rss-tail\">.rss-wrapper{padding-bottom:36px !important;}</style>");
@@ -1094,12 +1141,12 @@ public class RssArticleActivity extends BaseActivity {
         }
         sb.append(RssLayout.lazyImages(content));
         sb.append("</div>");
-        if (!TextUtils.isEmpty(it.link)) {
+        if (hasSafeLink) {
             sb.append("<div class=\"footer\"><h6>").append(escape(it.feedTitle == null ? "RSS" : it.feedTitle))
-                    .append("</h6><a href=\"").append(escapeAttr(it.link)).append("\">查看原文</a></div>");
+                    .append("</h6><a href=\"").append(escapeAttr(it.link.trim())).append("\">查看原文</a></div>");
         }
         // v5.6.30: report scroll position / range to the native edge hand-off
-        sb.append("<script>(function(){");
+        sb.append("<script nonce=\"").append(nonce).append("\">(function(){");
         sb.append("function rep(){try{");
         sb.append("var y=window.pageYOffset||document.documentElement.scrollTop||(document.body?document.body.scrollTop:0)||0;");
         sb.append("var d=document.documentElement,b=document.body;");
@@ -2021,10 +2068,58 @@ public class RssArticleActivity extends BaseActivity {
         return interceptFor(item, str, map);
     }
 
+    /** Serves whitelisted bundled assets (css/, fonts/) for the virtual HTTPS origin. */
+    private WebResourceResponse serveBundledAsset(String url) {
+        if (url == null || !url.startsWith(RssPrefs.ASSET_BASE)) return null;
+        String rel = url.substring(RssPrefs.ASSET_BASE.length());
+        int q = rel.indexOf('?');
+        if (q >= 0) rel = rel.substring(0, q);
+        int h = rel.indexOf('#');
+        if (h >= 0) rel = rel.substring(0, h);
+        if (rel.length() == 0 || rel.startsWith("/") || rel.contains("..")
+                || rel.indexOf('\\') >= 0 || rel.indexOf('\0') >= 0) {
+            return null;
+        }
+        if (!rel.startsWith("css/") && !rel.startsWith("fonts/")) {
+            return null;
+        }
+        String low = rel.toLowerCase(Locale.US);
+        String mime;
+        String encoding = null;
+        if (low.endsWith(".css")) {
+            mime = "text/css";
+            encoding = "utf-8";
+        } else if (low.endsWith(".otf")) {
+            mime = "font/otf";
+        } else if (low.endsWith(".ttf")) {
+            mime = "font/ttf";
+        } else if (low.endsWith(".woff2")) {
+            mime = "font/woff2";
+        } else {
+            return null;
+        }
+        try {
+            InputStream in = getAssets().open(rel);
+            if (Build.VERSION.SDK_INT >= 21) {
+                HashMap<String, String> headers = new HashMap<String, String>();
+                headers.put("Access-Control-Allow-Origin", RssPrefs.ASSET_ORIGIN);
+                headers.put("Cache-Control", "public, max-age=31536000, immutable");
+                return new WebResourceResponse(mime, encoding, 200, "OK", headers, in);
+            }
+            return new WebResourceResponse(mime, encoding, in);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     /** v5.6.30: same image interception for a given article (preview uses its own referer). */
     private WebResourceResponse interceptFor(RssItem target, String str, Map<String, String> map) throws Throwable {
+        if (str == null) return null;
+        if (str.startsWith(RssPrefs.ASSET_BASE)) {
+            return serveBundledAsset(str);
+        }
         if (!isImageRequest(str, map)) return null;
-        if (!str.startsWith("http://") && !str.startsWith("https://")) return null;
+        if (!RssFetcher.isHttpUrl(str)) return null;
         // v5.6.12: hit the article-image disk cache first (reopening an article or changing
         // font / theme no longer downloads every picture again).
         try {
@@ -2032,73 +2127,98 @@ public class RssArticleActivity extends BaseActivity {
             if (cached != null) return imageResponse(cached.mime, cached.data);
         } catch (Throwable ignored) {
         }
-        HttpURLConnection conn = null;
+        String current = str;
+        String originHost = null;
         try {
-            conn = (HttpURLConnection) new URL(str).openConnection();
-            conn.setConnectTimeout(8000);
-            conn.setReadTimeout(15000);
-            conn.setInstanceFollowRedirects(true);
-            conn.setRequestProperty("User-Agent", RssFetcher.UA);
-            String referer = articleReferer(target);
-            if (referer != null) conn.setRequestProperty("Referer", referer);
-            conn.setRequestProperty("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8");
-            String cookie = null;
-            if (map != null) {
-                for (Map.Entry<String, String> e : map.entrySet()) {
-                    if (e.getKey() != null && e.getKey().equalsIgnoreCase("Cookie")) {
-                        cookie = e.getValue();
-                    }
-                }
-            }
-            if (cookie != null && cookie.length() > 0) conn.setRequestProperty("Cookie", cookie);
-            int code = conn.getResponseCode();
-            if (code >= 200 && code < 300) {
-                String contentType = conn.getContentType();
-                if (contentType == null) contentType = "image/jpeg";
-                int semi = contentType.indexOf(';');
-                if (semi >= 0) contentType = contentType.substring(0, semi).trim();
-                if (!contentType.toLowerCase(Locale.US).startsWith("image/")) {
-                    return null;
-                }
-                InputStream in = conn.getInputStream();
-                ByteArrayOutputStream bos = new ByteArrayOutputStream();
-                byte[] buf = new byte[8192];
-                int total = 0;
-                while (true) {
-                    int n = in.read(buf);
-                    if (n <= 0 || (total += n) > 16 * 1024 * 1024) break;
-                    bos.write(buf, 0, n);
-                }
-                try {
-                    in.close();
-                } catch (Throwable ignored) {
-                }
-                String encoding = conn.getContentEncoding();
-                byte[] data = bos.toByteArray();
-                if (encoding == null || encoding.length() == 0) {
-                    ImgLoader.writeArticleImage(getApplicationContext(), str, contentType, data);
-                    return imageResponse(contentType, data);
-                }
-                HashMap<String, String> headers = new HashMap<String, String>();
-                headers.put("Access-Control-Allow-Origin", "*");
-                headers.put("Cache-Control", "public, max-age=86400");
-                headers.put("Content-Encoding", encoding);
-                String subtype = contentType.substring(6);
-                if (subtype.length() == 0) subtype = "jpeg";
-                return new WebResourceResponse(subtype, "utf-8", 200, "OK", headers,
-                        new ByteArrayInputStream(data));
-            }
-            return null;
+            originHost = new URL(str).getHost();
         } catch (Throwable ignored) {
-            return null;
-        } finally {
-            if (conn != null) {
-                try {
-                    conn.disconnect();
-                } catch (Throwable ignored) {
+        }
+        String cookie = null;
+        if (map != null) {
+            for (Map.Entry<String, String> e : map.entrySet()) {
+                if (e.getKey() != null && e.getKey().equalsIgnoreCase("Cookie")) {
+                    cookie = e.getValue();
                 }
             }
         }
+        for (int hop = 0; hop < 6; hop++) {
+            HttpURLConnection conn = null;
+            InputStream in = null;
+            try {
+                if (!RssFetcher.isHttpUrl(current)) return null;
+                URL u = new URL(current);
+                conn = (HttpURLConnection) u.openConnection();
+                conn.setConnectTimeout(8000);
+                conn.setReadTimeout(15000);
+                conn.setInstanceFollowRedirects(false);
+                conn.setRequestProperty("User-Agent", RssFetcher.UA);
+                String referer = articleReferer(target);
+                if (referer != null) conn.setRequestProperty("Referer", referer);
+                conn.setRequestProperty("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8");
+                if (cookie != null && cookie.length() > 0 && originHost != null
+                        && originHost.equalsIgnoreCase(u.getHost())) {
+                    conn.setRequestProperty("Cookie", cookie);
+                }
+                int code = conn.getResponseCode();
+                if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                    String loc = conn.getHeaderField("Location");
+                    if (loc == null || loc.length() == 0) return null;
+                    String next = RssFetcher.resolve(current, loc);
+                    if (!RssFetcher.isHttpUrl(next)) return null;
+                    current = next;
+                    continue;
+                }
+                if (code >= 200 && code < 300) {
+                    String contentType = conn.getContentType();
+                    if (contentType == null) contentType = "image/jpeg";
+                    int semi = contentType.indexOf(';');
+                    if (semi >= 0) contentType = contentType.substring(0, semi).trim();
+                    if (!contentType.toLowerCase(Locale.US).startsWith("image/")) {
+                        return null;
+                    }
+                    in = conn.getInputStream();
+                    ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                    byte[] buf = new byte[8192];
+                    int total = 0;
+                    while (true) {
+                        int n = in.read(buf);
+                        if (n <= 0 || (total += n) > 16 * 1024 * 1024) break;
+                        bos.write(buf, 0, n);
+                    }
+                    String encoding = conn.getContentEncoding();
+                    byte[] data = bos.toByteArray();
+                    if (encoding == null || encoding.length() == 0) {
+                        ImgLoader.writeArticleImage(getApplicationContext(), str, contentType, data);
+                        return imageResponse(contentType, data);
+                    }
+                    HashMap<String, String> headers = new HashMap<String, String>();
+                    headers.put("Access-Control-Allow-Origin", "*");
+                    headers.put("Cache-Control", "public, max-age=86400");
+                    headers.put("Content-Encoding", encoding);
+                    String subtype = contentType.substring(6);
+                    if (subtype.length() == 0) subtype = "jpeg";
+                    return new WebResourceResponse(subtype, "utf-8", 200, "OK", headers,
+                            new ByteArrayInputStream(data));
+                }
+                return null;
+            } catch (Throwable ignored) {
+                return null;
+            } finally {
+                if (in != null) {
+                    try {
+                        in.close();
+                    } catch (Throwable ignored) {
+                    }
+                }
+                if (conn != null) {
+                    try {
+                        conn.disconnect();
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     // ---- v5.6.30/v5.6.31: article hand-off (pull down at top = 上一篇, pull up at bottom = 下一篇) ----
@@ -2242,8 +2362,8 @@ public class RssArticleActivity extends BaseActivity {
      * on every layout growth (lazy images / fonts), and it may be released via
      * {@code __rssPinBottomStop()} as soon as the page is promoted to the active role.
      */
-    private static final String PIN_BOTTOM_SCRIPT =
-            "<script>(function(){var st=window.__rssPinBottomState;" +
+    private static final String PIN_BOTTOM_SCRIPT_BODY =
+            "(function(){var st=window.__rssPinBottomState;" +
             "if(!st){st=window.__rssPinBottomState={on:true,hooked:false};}" +
             "st.on=true;" +
             "function pin(){if(!st.on||!st.pin)return;try{" +
@@ -2260,12 +2380,22 @@ public class RssArticleActivity extends BaseActivity {
             "pin();if(window.requestAnimationFrame)requestAnimationFrame(pin);" +
             "setTimeout(pin,60);setTimeout(pin,220);})();</script>";
 
-    /** Injects the PREV-preview bottom pin before {@code </body>}. */
+    /** Injects the PREV-preview bottom pin before {@code </body>}, preserving the page CSP nonce. */
     private static String withBottomPin(String html) {
         if (html == null) return null;
+        String scriptTag = "<script>";
+        int ni = html.indexOf(CSP_NONCE_PREFIX);
+        if (ni >= 0) {
+            int start = ni + CSP_NONCE_PREFIX.length();
+            int end = html.indexOf('\'', start);
+            if (end > start) {
+                scriptTag = "<script nonce=\"" + html.substring(start, end) + "\">";
+            }
+        }
+        String injected = scriptTag + PIN_BOTTOM_SCRIPT_BODY;
         int i = html.lastIndexOf("</body>");
-        if (i < 0) return html + PIN_BOTTOM_SCRIPT;
-        return html.substring(0, i) + PIN_BOTTOM_SCRIPT + html.substring(i);
+        if (i < 0) return html + injected;
+        return html.substring(0, i) + injected + html.substring(i);
     }
 
     /**

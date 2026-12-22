@@ -374,12 +374,16 @@ public final class RssAi {
                 body, 1200, 0.2f, req);
     }
 
+    private static final int MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
+
     private static java.util.List<String> fetchModels(Context ctx, String baseUrl, String key) throws Exception {
         if (key == null || key.length() == 0) throw new Exception("请先填写 API Key");
         String urlStr = modelsUrlFor(baseUrl);
+        if (!RssFetcher.isHttpUrl(urlStr)) throw new Exception("AI 接口地址必须以 http:// 或 https:// 开头");
         HttpURLConnection conn = null;
         try {
             conn = (HttpURLConnection) new URL(urlStr).openConnection();
+            conn.setInstanceFollowRedirects(false);
             conn.setConnectTimeout(CONNECT_TIMEOUT);
             conn.setReadTimeout(20000);
             conn.setRequestMethod("GET");
@@ -436,6 +440,7 @@ public final class RssAi {
                                String userContent, int maxTokens, float temperature, Request req) throws Exception {
         if (key == null || key.length() == 0) throw new Exception("请先在设置中配置 AI 接口与 API Key");
         String urlStr = chatUrl(baseUrl);
+        if (!RssFetcher.isHttpUrl(urlStr)) throw new Exception("AI 接口地址必须以 http:// 或 https:// 开头");
 
         JSONObject payload = new JSONObject();
         payload.put("model", model);
@@ -457,6 +462,7 @@ public final class RssAi {
         HttpURLConnection conn = null;
         try {
             conn = (HttpURLConnection) new URL(urlStr).openConnection();
+            conn.setInstanceFollowRedirects(false);
             req.attach(conn);
             if (req.isCancelled()) throw new Exception("已停止重试");
             conn.setConnectTimeout(CONNECT_TIMEOUT);
@@ -495,15 +501,28 @@ public final class RssAi {
     private static String readAll(InputStream in, String encoding) throws Exception {
         if (in == null) return "";
         InputStream src = in;
-        if (encoding != null && encoding.toLowerCase().contains("gzip")) {
-            src = new GZIPInputStream(in);
+        try {
+            if (encoding != null && encoding.toLowerCase(java.util.Locale.US).contains("gzip")) {
+                src = new GZIPInputStream(in);
+            }
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int total = 0;
+            int n;
+            while ((n = src.read(buf)) > 0) {
+                total += n;
+                if (total > MAX_RESPONSE_BYTES) {
+                    throw new Exception("AI 响应体积超出上限");
+                }
+                bos.write(buf, 0, n);
+            }
+            return new String(bos.toByteArray(), "UTF-8");
+        } finally {
+            try {
+                src.close();
+            } catch (Throwable ignored) {
+            }
         }
-        ByteArrayOutputStream bos = new ByteArrayOutputStream();
-        byte[] buf = new byte[4096];
-        int n;
-        while ((n = src.read(buf)) > 0) bos.write(buf, 0, n);
-        src.close();
-        return new String(bos.toByteArray(), "UTF-8");
     }
 
     private static String parseContent(String text) throws Exception {
