@@ -104,11 +104,7 @@ public class RssService {
             feed.url = feedUrl;
             feed.title = pf.title;
         }
-        int added = 0;
-        for (RssItem it : pf.items) {
-            it.feedId = id;
-            if (store.upsertArticle(it)) added++;
-        }
+        store.upsertArticles(id, pf.items);
         store.updateFeedMeta(id, pf.title, pf.siteUrl, System.currentTimeMillis(), null);
         feed.lastUpdate = System.currentTimeMillis();
         RssWidgetProvider.requestUpdate(ctx);
@@ -147,10 +143,7 @@ public class RssService {
             long now = System.currentTimeMillis();
             store.updateFeedUrl(feed.id, r.feedUrl, pf.siteUrl != null ? pf.siteUrl : feed.siteUrl);
             store.deleteArticlesForFeed(feed.id);
-            for (RssItem it : pf.items) {
-                it.feedId = feed.id;
-                store.upsertArticle(it);
-            }
+            store.upsertArticles(feed.id, pf.items);
             store.updateFeedInfo(feed.id, finalTitle, custom, category);
             store.updateFeedMeta(feed.id, finalTitle, pf.siteUrl, now, null);
             return store.getFeed(feed.id);
@@ -204,11 +197,7 @@ public class RssService {
             }
             String text = RssFetcher.decode(resp.data, resp.contentType);
             RssParser.ParsedFeed pf = RssParser.parse(text, resp.finalUrl);
-            int added = 0;
-            for (RssItem it : pf.items) {
-                it.feedId = feed.id;
-                if (store.upsertArticle(it)) added++;
-            }
+            int added = store.upsertArticles(feed.id, pf.items);
             // v4.4: a user-renamed feed keeps its custom title across refreshes.
             String titleToWrite = feed.titleCustom ? null : pf.title;
             store.updateFeedMeta(feed.id, titleToWrite, pf.siteUrl, now, null);

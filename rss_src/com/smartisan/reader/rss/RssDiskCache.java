@@ -68,6 +68,12 @@ public final class RssDiskCache {
         }
     }
 
+    private static final java.util.concurrent.atomic.AtomicInteger WRITE_SEQ =
+            new java.util.concurrent.atomic.AtomicInteger(0);
+    private static final Object TRIM_LOCK = new Object();
+    private static final int TRIM_EVERY_N_WRITES = 8;
+    private static final int LARGE_WRITE_BYTES = 256 * 1024;
+
     /**
      * Writes bytes for a key and trims the directory to {@code maxBytes}. Returns false when
      * the payload is empty, larger than maxBytes, or the directory is not writable.
@@ -75,7 +81,8 @@ public final class RssDiskCache {
     public static boolean write(File dir, String key, byte[] data, long maxBytes) {
         if (dir == null || key == null || data == null || data.length == 0) return false;
         if (maxBytes > 0 && data.length > maxBytes) return false;
-        File tmp = new File(dir, key + ".tmp");
+        int seq = WRITE_SEQ.incrementAndGet();
+        File tmp = new File(dir, key + "." + Thread.currentThread().getId() + "." + seq + ".tmp");
         File out = new File(dir, key);
         FileOutputStream fos = null;
         try {
@@ -97,7 +104,11 @@ public final class RssDiskCache {
                     return false;
                 }
             }
-            if (maxBytes > 0) trim(dir, maxBytes);
+            if (maxBytes > 0 && (data.length >= LARGE_WRITE_BYTES || (seq % TRIM_EVERY_N_WRITES) == 0)) {
+                synchronized (TRIM_LOCK) {
+                    trim(dir, maxBytes);
+                }
+            }
             return true;
         } catch (Exception e) {
             try {

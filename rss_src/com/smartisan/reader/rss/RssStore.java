@@ -43,6 +43,12 @@ public class RssStore extends SQLiteOpenHelper {
         } catch (Throwable ignored) {
         }
         appCtx = app != null ? app : context;
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 16) {
+                setWriteAheadLoggingEnabled(true);
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     /** v5.6.16: asks the widget to re-render; coalesced onto its own worker, never blocks writes. */
@@ -650,6 +656,25 @@ public class RssStore extends SQLiteOpenHelper {
         getWritableDatabase().delete("articles", "feed_id=?", new String[]{String.valueOf(id)});
         getWritableDatabase().delete("feeds", "id=?", new String[]{String.valueOf(id)});
         widgetChanged();
+    }
+
+    /** Batch-inserts or updates a feed's articles inside a single SQLite transaction. */
+    public synchronized int upsertArticles(long feedId, List<RssItem> items) {
+        if (feedId <= 0 || items == null || items.isEmpty()) return 0;
+        SQLiteDatabase db = getWritableDatabase();
+        int added = 0;
+        db.beginTransaction();
+        try {
+            for (RssItem it : items) {
+                if (it == null) continue;
+                it.feedId = feedId;
+                if (upsertArticle(it)) added++;
+            }
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+        return added;
     }
 
     /** Insert or update an article; returns true if it was newly inserted. */

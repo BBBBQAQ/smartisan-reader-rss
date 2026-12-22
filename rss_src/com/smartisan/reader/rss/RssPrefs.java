@@ -810,8 +810,14 @@ public final class RssPrefs {
     // view's postDelayed callback, which never runs once the activity is recreated, leaving the
     // flag stuck at true and silently swallowing every later theme tap. A timestamped guard
     // only suppresses duplicate recreate() calls from the same tap burst and always recovers.
-    private static Activity sLastRecreatedActivity;
+    private static java.lang.ref.WeakReference<Activity> sLastRecreatedActivity;
     private static long sLastRecreateAt;
+
+    private static boolean isSameRecentRecreated(Activity activity, long now) {
+        if (activity == null || now - sLastRecreateAt >= 450L) return false;
+        java.lang.ref.WeakReference<Activity> ref = sLastRecreatedActivity;
+        return ref != null && ref.get() == activity;
+    }
 
     /** Called from BaseActivity.onResume: recreates the page when the app theme changed elsewhere. */
     public static void syncTheme(Activity activity) {
@@ -830,7 +836,7 @@ public final class RssPrefs {
             }
             if (seen.booleanValue() == want) return;
             long now = android.os.SystemClock.uptimeMillis();
-            if (activity == sLastRecreatedActivity && now - sLastRecreateAt < 450L) return;
+            if (isSameRecentRecreated(activity, now)) return;
             sThemeSnapshot.put(activity, Boolean.valueOf(want));
             // v5.6.27: refresh the RSS pages in place instead of recreating the Activity
             // (recreate produced a black frame and, on the home page, an old-theme flash).
@@ -858,8 +864,8 @@ public final class RssPrefs {
     public static void recreateForTheme(Activity activity) {
         if (activity == null || activity.isFinishing()) return;
         long now = android.os.SystemClock.uptimeMillis();
-        if (activity == sLastRecreatedActivity && now - sLastRecreateAt < 450L) return;
-        sLastRecreatedActivity = activity;
+        if (isSameRecentRecreated(activity, now)) return;
+        sLastRecreatedActivity = new java.lang.ref.WeakReference<Activity>(activity);
         sLastRecreateAt = now;
         try {
             applyTheme(activity);
