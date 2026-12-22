@@ -55,9 +55,21 @@ public class RssFragment extends a implements RssBus.Listener {
     private StateView stateView;
     private RssAdapter adapter;
     private View listContainer;
-    /** v5.5.8: "只看未读" filter toggle pinned at the right edge of the tab bar. */
-    private TextView unreadToggle;
-    private boolean unreadOnly;
+    /** v7.1r: read-state filter pinned at the right edge of the tab bar (0 全部 / 1 未读 / 2 已读). */
+    private static final String[] FILTER_LABELS = new String[]{"全部", "未读", "已读"};
+    private RssFilterButton filterButton;
+    private int readFilter;
+    /** v7.1s: soft bar shadow under the category bar (programmatic, refreshed with the theme). */
+    private View headerShadow;
+    /** v7.1y: the bar shadow only shows while the pull-to-refresh header is exposed. */
+    private final android.view.ViewTreeObserver.OnPreDrawListener shadowPullWatcher =
+            new android.view.ViewTreeObserver.OnPreDrawListener() {
+                @Override
+                public boolean onPreDraw() {
+                    updateHeaderShadowReveal();
+                    return true;
+                }
+            };
 
     private final List<RssFeed> feeds = new ArrayList<>();
     /** v5.5.7: unread counts per normalized category ("" = 未分类) and total unread, shown on tabs. */
@@ -117,13 +129,18 @@ public class RssFragment extends a implements RssBus.Listener {
     }
 
     /**
-     * v5.5.8: pins a compact "未读" toggle at the right edge of the category bar and narrows
-     * the scrolling tab strip by its width, so the filter stays reachable without scrolling.
+     * v7.1r: pins a compact filter icon at the right edge of the category bar and narrows
+     * the scrolling tab strip by its width, so the read-state filter stays reachable
+     * without scrolling. Tapping it opens the 全部 / 未读 / 已读 sheet.
      */
-    private void setupUnreadToggle(Context ctx) {
+    private void setupFilterButton(Context ctx) {
         if (root == null || headerScroll == null || ctx == null) return;
+        readFilter = RssPrefs.homeReadFilter(ctx.getApplicationContext());
+        if (readFilter < RssStore.READ_FILTER_ALL || readFilter > RssStore.READ_FILTER_READ) {
+            readFilter = RssStore.READ_FILTER_ALL;
+        }
         float d = ctx.getResources().getDisplayMetrics().density;
-        final int w = (int) (d * 56 + 0.5f);
+        final int w = (int) (d * 48 + 0.5f);
         final int h = (int) (d * 48 + 0.5f);
         try {
             ViewGroup.LayoutParams lp = headerScroll.getLayoutParams();
@@ -133,46 +150,101 @@ public class RssFragment extends a implements RssBus.Listener {
             }
         } catch (Throwable ignored) {
         }
-        TextView tv = new TextView(ctx);
-        tv.setText("未读");
-        tv.setTextSize(13.5f);
-        tv.setGravity(android.view.Gravity.CENTER);
-        tv.setSingleLine(true);
-        tv.setClickable(true);
-        tv.setFocusable(true);
-        tv.setBackgroundColor(RssColors.pageBg(ctx));
+        RssFilterButton btn = new RssFilterButton(ctx);
         RelativeLayout.LayoutParams tlp = new RelativeLayout.LayoutParams(w, h);
         tlp.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
         tlp.addRule(RelativeLayout.ALIGN_TOP, R.id.explorer_header_scrollview);
-        tv.setOnClickListener(new View.OnClickListener() {
+        btn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                unreadOnly = !unreadOnly;
-                updateUnreadToggle();
-                resetListAnchor();
-                loadData(false);
+                showFilterMenu();
             }
         });
-        if (root instanceof ViewGroup) ((ViewGroup) root).addView(tv, tlp);
-        unreadToggle = tv;
-        updateUnreadToggle();
+        if (root instanceof ViewGroup) ((ViewGroup) root).addView(btn, tlp);
+        filterButton = btn;
+        updateFilterButton();
     }
 
-    /** v5.5.8: accent + bold while the unread-only filter is on; muted label otherwise. */
-    private void updateUnreadToggle() {
-        if (unreadToggle == null) return;
-        Context ctx = unreadToggle.getContext();
-        unreadToggle.setBackgroundColor(RssColors.pageBg(ctx));
-        if (unreadOnly) {
-            unreadToggle.setTextColor(RssColors.accentText(ctx));
-            unreadToggle.getPaint().setFakeBoldText(true);
-        } else {
-            unreadToggle.setTextColor(RssColors.titleRead(ctx));
-            unreadToggle.getPaint().setFakeBoldText(false);
+    /** v7.1r: offers 全部 / 未读 / 已读 with the active choice checked. */
+    private void showFilterMenu() {
+        final Activity act = getActivity();
+        if (act == null || act.isFinishing()) return;
+        RssDialog.showMenuChecked(act, "筛选", FILTER_LABELS, readFilter, new RssDialog.OnMenu() {
+            @Override
+            public void onItem(int which) {
+                if (which < 0 || which >= FILTER_LABELS.length || which == readFilter) return;
+                applyReadFilter(which);
+            }
+        });
+    }
+
+    /** v7.1r: applies and remembers the read-state filter, then reloads the list from the top. */
+    private void applyReadFilter(int filter) {
+        if (filter < RssStore.READ_FILTER_ALL || filter > RssStore.READ_FILTER_READ) filter = RssStore.READ_FILTER_ALL;
+        readFilter = filter;
+        Context ctx = getContext();
+        if (ctx != null) RssPrefs.setHomeReadFilter(ctx.getApplicationContext(), filter);
+        updateFilterButton();
+        resetListAnchor();
+        loadData(false);
+    }
+
+    /** v7.1r: accent icon while 未读 / 已读 is active; muted funnel when showing 全部. */
+    private void updateFilterButton() {
+        if (filterButton == null) return;
+        int idx = readFilter < 0 || readFilter >= FILTER_LABELS.length ? 0 : readFilter;
+        filterButton.refreshPalette();
+        filterButton.setActive(idx != RssStore.READ_FILTER_ALL);
+        filterButton.setContentDescription("筛选：" + FILTER_LABELS[idx]);
+    }
+
+    /** v7.1s: installs the soft theme-aware top shadow under the category bar. */
+    private void applyHeaderShadow(Context ctx) {
+        if (headerShadow == null || ctx == null) return;
+        boolean night;
+        try {
+            night = RssColors.isNight(ctx);
+        } catch (Throwable t) {
+            night = false;
         }
-        unreadToggle.setSelected(unreadOnly);
-        unreadToggle.setContentDescription(unreadOnly ? "只看未读：已开启" : "只看未读：关闭");
-        unreadToggle.invalidate();
+        android.graphics.drawable.Drawable d = headerShadow.getBackground();
+        if (d instanceof RssTopShadow) {
+            ((RssTopShadow) d).setNight(night);
+        } else {
+            headerShadow.setBackground(new RssTopShadow(night));
+        }
+    }
+
+    /**
+     * v7.1y: no shadow while the list rests at the top; it fades in with the pull-down header
+     * and fades back out as the header retracts.
+     */
+    private void updateHeaderShadowReveal() {
+        if (headerShadow == null || listView == null) return;
+        int top = 0;
+        int height = 0;
+        try {
+            com.smartisan.pullToRefresh.HeaderListView lv = listView.getRefreshableView();
+            if (lv != null) {
+                top = lv.getHeaderTop();
+                height = lv.getHeaderHeight();
+            }
+        } catch (Throwable ignored) {
+        }
+        // The refresh header rests at paddingTop = -height (fully retracted); as the pull
+        // grows, top rises towards 0 and the exposed fraction goes 0 -> 1.
+        float reveal = 0f;
+        if (height > 0) {
+            float exposed = top + height;
+            if (exposed > 0f) reveal = Math.min(1f, exposed / height);
+        }
+        if (reveal <= 0f) {
+            headerShadow.setAlpha(0f);
+            if (headerShadow.getVisibility() != View.INVISIBLE) headerShadow.setVisibility(View.INVISIBLE);
+        } else {
+            if (headerShadow.getVisibility() != View.VISIBLE) headerShadow.setVisibility(View.VISIBLE);
+            headerShadow.setAlpha(reveal);
+        }
     }
 
     /**
@@ -191,8 +263,13 @@ public class RssFragment extends a implements RssBus.Listener {
         if (headerScroll != null) {
             headerScroll.setBackgroundColor(RssColors.titleBarBg(act));
         }
+        if (headerShadow != null) {
+            android.graphics.drawable.Drawable d = headerShadow.getBackground();
+            if (d instanceof RssTopShadow) ((RssTopShadow) d).setNight(RssColors.isNight(act));
+            else applyHeaderShadow(act);
+        }
         if (tabs != null) tabs.refreshPalette();
-        if (unreadToggle != null) updateUnreadToggle();
+        updateFilterButton();
         if (adapter != null) adapter.notifyDataSetChanged();
         styleStateActionButton();
     }
@@ -216,7 +293,7 @@ public class RssFragment extends a implements RssBus.Listener {
         RadioGroup originalTabs = (RadioGroup) root.findViewById(R.id.interest_radiogroup);
         tabs = replaceTabStrip(originalTabs);
         headerScroll = (HorizontalScrollView) root.findViewById(R.id.explorer_header_scrollview);
-        setupUnreadToggle(inflater.getContext());
+        setupFilterButton(inflater.getContext());
 
         // fragment_explorer has no list container: inflate fragment_timeline_list and host it.
         View timeline = inflater.inflate(R.layout.fragment_timeline_list, (ViewGroup) root, false);
@@ -232,6 +309,30 @@ public class RssFragment extends a implements RssBus.Listener {
         if (pager != null) pager.setVisibility(View.GONE);
         View line = root.findViewById(R.id.line_below_radiogroup);
         if (line != null) line.setVisibility(View.GONE);
+        // v7.1s: the layout's shadow band sits right below the (hidden) tab hairline; swap its
+        // bitmap drawable for the theme-aware soft shadow so night mode is not a heavy strip.
+        if (root instanceof ViewGroup) {
+            ViewGroup rg0 = (ViewGroup) root;
+            for (int i = 0; i < rg0.getChildCount(); i++) {
+                View c = rg0.getChildAt(i);
+                if (!(c.getLayoutParams() instanceof RelativeLayout.LayoutParams)) continue;
+                int below = ((RelativeLayout.LayoutParams) c.getLayoutParams())
+                        .getRule(RelativeLayout.BELOW);
+                if (below == R.id.line_below_radiogroup) headerShadow = c;
+            }
+        }
+        applyHeaderShadow(inflater.getContext());
+        // v7.1t: the timeline is added programmatically after inflation, so it would sit on
+        // top of the layout's shadow band and slice it mid-fade while pulling to refresh.
+        // Move the band after the timeline so the whole soft fade is drawn over the content.
+        if (headerShadow != null) {
+            // v7.1y: keep the band under the timeline (it shades the page background only,
+            // never the list content); start hidden and let the pre-draw watcher reveal it
+            // only while the pull-down header is exposed.
+            headerShadow.setAlpha(0f);
+            headerShadow.setVisibility(View.INVISIBLE);
+            if (root != null) root.getViewTreeObserver().addOnPreDrawListener(shadowPullWatcher);
+        }
         // fragment_explorer ships its own StateView_ as the last child of the root layout;
         // it covers the whole page and swallows touch events, so hide it and rely on the
         // StateView_ that comes with fragment_timeline_list.
@@ -262,8 +363,8 @@ public class RssFragment extends a implements RssBus.Listener {
                 it.read = true;
                 adapter.notifyDataSetChanged();
                 // v5.6.30: pass the active tab filter so the article page's pull-down /
-                // pull-up neighbours follow the category (and search / unread) list shown here
-                RssArticleActivity.open(getActivity(), it, currentCategory, keyword, unreadOnly);
+                // pull-up neighbours follow the category (and search / read-state) list shown here
+                RssArticleActivity.open(getActivity(), it, currentCategory, keyword, readFilter);
             }
         });
         listView.setOnItemLongClickListener(new AdapterView.OnItemLongClickListener() {
@@ -419,6 +520,13 @@ public class RssFragment extends a implements RssBus.Listener {
     public void onDestroyView() {
         viewDestroyed = true;
         RssBus.clear(this);
+        if (root != null) {
+            try {
+                android.view.ViewTreeObserver vto = root.getViewTreeObserver();
+                if (vto.isAlive()) vto.removeOnPreDrawListener(shadowPullWatcher);
+            } catch (Throwable ignored) {
+            }
+        }
         try {
             handler.removeCallbacksAndMessages(null);
         } catch (Throwable ignored) {
@@ -698,7 +806,7 @@ public class RssFragment extends a implements RssBus.Listener {
         loadingMore = false;
         final String category = currentCategory;
         final String kw = keyword;
-        final boolean onlyUnread = unreadOnly;
+        final int filter = readFilter;
         final boolean showLoading = adapter == null || adapter.getItems().isEmpty();
         // v5.5.5: when a reload happens while the list is already on screen (returning from
         // the article / manage page), reload every already-loaded page and restore the
@@ -719,7 +827,7 @@ public class RssFragment extends a implements RssBus.Listener {
                 List<RssItem> items = null;
                 List<RssFeed> feedList = null;
                 try {
-                    items = RssStore.get(ctx).getArticles(0, category, kw, limit, 0, onlyUnread);
+                    items = RssStore.get(ctx).getArticles(0, category, kw, limit, 0, filter);
                     feedList = RssStore.get(ctx).getFeeds();
                 } catch (Throwable ignored) {
                 }
@@ -794,14 +902,14 @@ public class RssFragment extends a implements RssBus.Listener {
         loadingMore = true;
         final String category = currentCategory;
         final String kw = keyword;
-        final boolean onlyUnread = unreadOnly;
+        final int filter = readFilter;
         final int offset = adapter.getCount();
         new Thread(new Runnable() {
             @Override
             public void run() {
                 List<RssItem> page = null;
                 try {
-                    page = RssStore.get(ctx).getArticles(0, category, kw, PAGE_SIZE, offset, onlyUnread);
+                    page = RssStore.get(ctx).getArticles(0, category, kw, PAGE_SIZE, offset, filter);
                 } catch (Throwable ignored) {
                 }
                 final List<RssItem> loaded = page;
@@ -948,20 +1056,21 @@ public class RssFragment extends a implements RssBus.Listener {
                     });
             return;
         }
-        if (unreadOnly) {
-            // v5.5.8: dedicated empty state for the unread-only filter, with a shortcut to
-            // switch the filter off again instead of the generic "no articles" panel.
+        if (readFilter != RssStore.READ_FILTER_ALL) {
+            // v7.1r: dedicated empty state for the 未读 / 已读 filter, with a shortcut to
+            // switch the filter back to 全部 instead of the generic "no articles" panel.
+            final boolean unread = readFilter == RssStore.READ_FILTER_UNREAD;
             final View.OnClickListener showAll = new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    unreadOnly = false;
-                    updateUnreadToggle();
-                    resetListAnchor();
-                    loadData(false);
+                    applyReadFilter(RssStore.READ_FILTER_ALL);
                 }
             };
             a(2, showAll);
-            stateView.a(true, "没有未读文章", "当前范围内的文章都已读完，可关闭「未读」筛选查看全部。",
+            stateView.a(true,
+                    unread ? "没有未读文章" : "没有已读文章",
+                    unread ? "当前范围内文章都已读完，可切换到「全部」查看。"
+                            : "当前范围内还没有已读文章，可切换到「全部」查看。",
                     "查看全部", showAll);
             return;
         }

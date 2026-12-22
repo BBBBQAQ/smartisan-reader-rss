@@ -5,7 +5,7 @@ import java.nio.file.*;
 import java.util.regex.*;
 
 /**
- * v5.6.48 acceptance comparison (rule-only layout engine; AI relayout removed):
+ * v5.6.49 acceptance comparison (rule-only layout engine; AI relayout removed):
  * runs the current rule pipeline on the frozen corpus (eval/corpus) and compares it
  * against the v4.7 baseline (eval/baseline) captured from the same raw HTML.
  *
@@ -30,8 +30,8 @@ public class Compare {
         Path outDir = eval.resolve("v50");
         Files.createDirectories(outDir);
         StringBuilder rep = new StringBuilder();
-        rep.append("# v4.7 → v5.6.48 重排版验收报告（规则引擎，统一排版风格）\n\n");
-        rep.append("同一份冻结 RSS 原文（eval/corpus）分别跑 v4.7 基线代码与 v5.6.48 当前代码（仅规则方案）。\n\n");
+        rep.append("# v4.7 → v5.6.49 重排版验收报告（规则引擎，统一排版风格）\n\n");
+        rep.append("同一份冻结 RSS 原文（eval/corpus）分别跑 v4.7 基线代码与 v5.6.49 当前代码（仅规则方案）。\n\n");
 
         // ---------- per-feed table ----------
         rep.append("## 一、汇总对比\n\n");
@@ -148,7 +148,7 @@ public class Compare {
                     .append(" | ").append(bImgRaw).append(" → ").append(bImgDef).append("/").append(bImgRule)
                     .append(" | ").append(bNoiseRaw).append(" → ").append(bNoiseOut)
                     .append(" | 规则\n");
-            rep.append("| ").append(feedName).append(" | **v5.6.48** | ").append(emptyOut).append(" / ").append(unsafeLeft).append(" | ").append(String.format("%.0f%% / %.0f%%", n > 0 ? keepDef / n : 0, n > 0 ? keepRule / n : 0))
+            rep.append("| ").append(feedName).append(" | **v5.6.49** | ").append(emptyOut).append(" / ").append(unsafeLeft).append(" | ").append(String.format("%.0f%% / %.0f%%", n > 0 ? keepDef / n : 0, n > 0 ? keepRule / n : 0))
                     .append(" | ").append(imgRaw).append(" → ").append(imgDef).append("/").append(imgRule)
                     .append(" | ").append(noiseRaw).append(" → ").append(noiseOut)
                     .append(" | 规则 + ").append(rule.contentType).append("\n");
@@ -200,14 +200,14 @@ public class Compare {
         rep.append("| sspai_full | v4.7 | — | ").append(String.format("%.0f%%", b.optInt("outDefaultPlain", 0) * 100.0 / Math.max(1, b.optInt("rawPlain", 0))))
                 .append(" | ").append(b.optInt("imgRaw", 0)).append(" → ").append(b.optInt("imgDefault", 0)).append("/").append(b.optInt("imgRule", 0))
                 .append(" | ").append(b.optInt("noiseRaw", 0)).append(" → ").append(b.optInt("noiseRule", 0)).append(" | 规则\n");
-        rep.append("| sspai_full | **v5.6.48** | 0 | ")
+        rep.append("| sspai_full | **v5.6.49** | 0 | ")
                 .append(String.format("%.0f%% / %.0f%%", pRule.length() * 100.0 / Math.max(1, rawPlain.length()), pRule.length() * 100.0 / Math.max(1, rawPlain.length())))
                 .append(" | ").append(cnt(ext, "<img")).append(" → ").append(cnt(outDef, "<img")).append("/").append(cnt(outRule, "<img"))
                 .append(" | ").append(hits(rawPlain)).append(" → ").append(hits(pRule))
                 .append(" | ").append("规则 + ").append(srule.contentType).append("\n\n");
 
         detail.append("### sspai_full（extractArticle 全文 + 单篇 apply）\n");
-        detail.append("- 原文 plain=").append(rawPlain.length()).append(" → v5.6.48 默认 ").append(RssParser.plainText(outDef).length())
+        detail.append("- 原文 plain=").append(rawPlain.length()).append(" → v5.6.49 默认 ").append(RssParser.plainText(outDef).length())
                 .append(" / 规则 ").append(pRule.length()).append("（v4.7 默认 ").append(b.optInt("outDefaultPlain", 0))
                 .append(" / 规则 ").append(b.optInt("outRulePlain", 0)).append("）\n");
         detail.append("- 图片 ").append(cnt(ext, "<img")).append(" → 默认 ").append(cnt(outDef, "<img")).append(" / 规则 ").append(cnt(outRule, "<img"))
@@ -262,7 +262,7 @@ public class Compare {
 
         // ---------- acceptance checklist ----------
         rep.append("## 四、验收对照\n\n");
-        rep.append("| 指标 | 目标 | v5.6.48 实测 | 结论 |\n|---|---|---|---|\n");
+        rep.append("| 指标 | 目标 | v5.6.49 实测 | 结论 |\n|---|---|---|---|\n");
         rep.append("| gcores 图片保全 | 132/132 | ").append(ruleImgCount(outDir, "gcores")).append(" | ").append(ruleImgCount(outDir, "gcores") >= 132 ? "✅" : "❌").append(" |\n");
         rep.append("| sspai_full 图片保全 | 13/13 | ").append(cnt(outRule, "<img")).append(" | ").append(cnt(outRule, "<img") >= 13 ? "✅" : "❌").append(" |\n");
         rep.append("| 噪音命中（规则方案） | 0 | ").append(totalNoise(outDir)).append(" | ").append(totalNoise(outDir) == 0 ? "✅" : "⚠ 需复核").append(" |\n");
@@ -270,7 +270,7 @@ public class Compare {
         rep.append("| 两次运行字节一致 | 一致 | ").append(same ? "一致" : "不一致").append(" | ").append(same ? "✅" : "❌").append(" |\n\n");
 
         rep.append("## 五、分源明细\n\n").append(detail);
-        rep.append("## 六、原始数据\n\n- `v50/<feed>.jsonl`：v5.6.48 逐条结果（与 baseline 同结构，便于逐篇 diff）\n");
+        rep.append("## 六、原始数据\n\n- `v50/<feed>.jsonl`：v5.6.49 逐条结果（与 baseline 同结构，便于逐篇 diff）\n");
         Files.write(eval.resolve("report.md"), rep.toString().getBytes("UTF-8"));
         System.out.println(rep.toString());
     }

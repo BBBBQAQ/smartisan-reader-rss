@@ -293,7 +293,8 @@ public final class RssLayout {
 
     private static final Pattern RELATED_RE = Pattern.compile(
             "(相关阅读|相关文章|相关推荐|延伸阅读|推荐阅读|猜你喜欢|热门文章|热门推荐|往期回顾|往期精选|更多精彩"
-                    + "|你可能还喜欢|精彩推荐|阅读推荐|好文推荐|related\\s*(posts?|articles?|reading|stories)"
+                    + "|你可能还喜欢|精彩推荐|阅读推荐|好文推荐|新闻精选|更多新闻|相关新闻|热点推荐|精彩内容"
+                    + "|related\\s*(posts?|articles?|reading|stories)"
                     + "|you\\s+may\\s+also\\s+like|recommended|more\\s+from|see\\s+also)",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
@@ -395,6 +396,35 @@ public final class RssLayout {
             "byline", "byline-timestamp", "byline-author", "byline-by", "timestamp", "dateline",
             "publish-time", "publish-date", "pub-date", "post-date", "post-meta", "entry-meta",
             "article-meta", "article-date", "post-timestamp", "article-timestamp", "meta-date", "meta-time"));
+
+    // ------------------------------------------------------------------ v7.0 header roles & cover
+    // 50-feed survey (zh/en, 14 domains): feeds either ship full HTML or only an excerpt
+    // (full text fetched from the article page). In both cases the reading page must keep the
+    // five core roles — cover, author, title/subtitle, section headings, body — and drop page
+    // chrome (ads, promos, share, related, comments, newsletter, tags, author cards).
+    private static final Set<String> SUBTITLE_TOKENS = new HashSet<String>(Arrays.asList(
+            "subtitle", "sub-title", "standfirst", "stand-first", "lede", "dek", "deck", "summary",
+            "excerpt", "abstract", "article-sub", "post-sub", "entry-sub", "article-subtitle",
+            "post-subtitle", "entry-subtitle", "subheadline", "article-intro", "post-intro",
+            "entry-intro", "article__subtitle", "post__subtitle", "article-intro-text"));
+
+    private static final Set<String> BYLINE_TOKENS = new HashSet<String>(Arrays.asList(
+            "byline", "byline-name", "byline__name", "byline-author", "bylines", "bylinewrapper",
+            "byline-wrapper", "author-name", "author__name", "author", "author-name-link", "writer",
+            "reporter", "entry-author", "post-author", "article-author", "article__author", "vcard", "fn"));
+
+    private static final Pattern COVER_CLASS_RE = Pattern.compile(
+            "(?i)(cover|hero|lead-image|leadimage|featured-image|featured-media|post-thumbnail|wp-post-image"
+                    + "|main-image|feature-image|hero-image)");
+
+    private static final Pattern BYLINE_DATE_RE = Pattern.compile(
+            "(?i)\\s*(?:\\d{1,2}\\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.?\\s+\\d{1,2},?\\s+\\d{4}.*$"
+                    + "|\\s*\\d{4}[-/.年]\\d{1,2}[-/.月]\\d{1,2}日?.*$"
+                    + "|\\s*\\d{1,2}:\\d{2}.*$");
+
+    private static final Pattern BYLINE_META_ONLY_RE = Pattern.compile(
+            "(?i)^(published|updated|posted|last\\s+updated|date|time|reading\\s+time|\\d+\\s*min\\s*read"
+                    + "|发布|发布时间|更新|更新时间|日期|时间|阅读时间|阅读|分享|share)\\s*$");
 
     private static final Pattern SYMBOL_ONLY_RE = Pattern.compile("^[\\s·•\\-—_|｜~～*※#◆◇■□▲△▼▽★☆·]+$");
 
@@ -543,6 +573,7 @@ public final class RssLayout {
         while (p != null && up++ < 3) {
             String tag = p.tagName().toLowerCase(Locale.US);
             if (tag.equals("body")) break;
+            if (p.hasClass("rss-cover")) return true;
             // only small wrappers count: a whole article container must not turn every image into a cover
             if (p.select("img").size() <= 2 && p.text().replace('\u00a0', ' ').trim().length() <= 120) {
                 if (hasImageToken(p.attr("class") + " " + p.attr("id"))) return true;
@@ -558,7 +589,9 @@ public final class RssLayout {
         return meta.contains("cover") || meta.contains("hero") || meta.contains("lead-image")
                 || meta.contains("leadimage") || meta.contains("gallery-image") || meta.contains("entry-image")
                 || meta.contains("feature") || meta.contains("headline") || meta.contains("main-image")
-                || meta.contains("hero-image") || meta.contains("thumb");
+                || meta.contains("hero-image") || meta.contains("thumb") || meta.contains("wp-post-image")
+                || meta.contains("featured-image") || meta.contains("featured-media")
+                || meta.contains("post-thumbnail") || meta.contains("article-image") || meta.contains("banner");
     }
 
     /** v5.0: a figure/figcaption or a text caption directly below an image is protected. */
@@ -591,7 +624,8 @@ public final class RssLayout {
     /** v5.0: protected structures that a medium/low-confidence cleanup must never remove. */
     private static boolean isProtectedContent(Element el) {
         if (el == null) return true;
-        if (el.hasClass("rss-cap")) return true;
+        if (el.hasClass("rss-cap") || el.hasClass("rss-cover") || el.hasClass("rss-subtitle")
+                || el.hasClass("rss-byline")) return true;
         if (el.select("table,pre,code,blockquote,video,audio,iframe,figcaption").size() > 0) return true;
         String t = el.text().replace('\u00a0', ' ').trim();
         if (t.length() >= 200) return true;
@@ -617,7 +651,7 @@ public final class RssLayout {
 
     private static boolean isNavLike(Element el, String tag, String t, Set<String> toks) {
         if (tag.equals("nav") || tag.equals("aside")) return !isProtectedContent(el);
-        if (hasToken(toks, NAV_TOKENS)) {
+        if (hasToken(toks, NAV_TOKENS) || hasSegmentToken(toks, NAV_TOKENS)) {
             return (t.length() <= 400 || el.select("a").size() >= 2) && !isProtectedContent(el);
         }
         if (t.length() > 140) return false;
@@ -629,11 +663,20 @@ public final class RssLayout {
     }
 
     private static boolean isRelated(Element el, String tag, String t, Set<String> toks) {
-        if (hasToken(toks, RELATED_TOKENS)) return t.length() <= 500 && !isProtectedContent(el);
+        if (hasToken(toks, RELATED_TOKENS) || hasSegmentToken(toks, RELATED_TOKENS))
+            return t.length() <= 500 && !isProtectedContent(el);
+        for (String tk : toks) {
+            if (tk.contains("related") || tk.contains("recommend"))
+                return t.length() <= 500 && !isProtectedContent(el);
+        }
         if (t.length() > 500) return false;
         if (RELATED_RE.matcher(t).find()) {
             int links = el.select("a").size();
-            if (links >= 1) return true;
+            String head = t.length() > 60 ? t.substring(0, 60) : t;
+            boolean headHit = RELATED_RE.matcher(head).find();
+            // v7.0: a short article that merely ends with "更多精彩..." must not be deleted;
+            // require the related phrase at the top or a link-dense block.
+            if (links >= 1 && (headHit || linkRatio(el) >= 0.45) && !isProtectedContent(el)) return true;
             if (t.length() <= 30 && isHeadingLike(el)) return true;
         }
         return false;
@@ -702,13 +745,14 @@ public final class RssLayout {
 
     /** v5.1: photo credit lines ("Unsplash/Rubaitul Azad", "Photo: ... via Getty Images"). */
     private static final Pattern CREDIT_RE = Pattern.compile(
-            "^(?:photo|image|picture|illustration|graphic|credit|source|via)\\s*[:：]\\s*\\S",
+            "^(?:(?:photo|image|picture|illustration|graphic|credit|source|via)\\s*[:：]"
+                    + "|(?:圖像來源|圖片來源|图片来源|图像来源|圖片説明|图片说明|image source|image caption)\\s*[,，:：])\\s*\\S",
             Pattern.CASE_INSENSITIVE);
 
     /** v5.1: credit wrapper class / id tokens (Engadget credit-image-wrap, gallery-image-credit). */
     private static final Set<String> CREDIT_TOKENS = new HashSet<String>(Arrays.asList(
             "credit", "image-credit", "photo-credit", "gallery-image-credit", "image-caption", "caption",
-            "media-caption", "photo-caption", "image-source", "photo-source"));
+            "media-caption", "photo-caption", "image-source", "photo-source", "copyright"));
 
     private static boolean isCreditLine(Element el, String t) {
         if (t.length() == 0 || t.length() > 120) return false;
@@ -1460,7 +1504,316 @@ public final class RssLayout {
         }
     }
 
+    // ------------------------------------------------------------------ v7.0 role normalization
+
+    private static boolean nearTop(Element el, Element body, int maxTopIndex) {
+        if (el == null || body == null) return false;
+        Element cur = el;
+        int guard = 0;
+        while (cur != null && cur.parent() != null && cur.parent() != body && guard++ < 20) cur = cur.parent();
+        if (cur == null || cur.parent() != body) return false;
+        int idx = 0;
+        for (Element sib : body.children()) {
+            if (sib == cur) return idx < maxTopIndex;
+            idx++;
+        }
+        return false;
+    }
+
+    private static String imageKey(String url) {
+        if (url == null) return "";
+        String u = url.trim();
+        int q = u.indexOf('?');
+        if (q >= 0) u = u.substring(0, q);
+        int h = u.indexOf('#');
+        if (h >= 0) u = u.substring(0, h);
+        u = u.replaceAll("^https?://", "").replaceAll("^//", "");
+        if (u.startsWith("www.")) u = u.substring(4);
+        return u;
+    }
+
+    private static String imageHost(String key) {
+        if (key == null) return "";
+        int slash = key.indexOf('/');
+        String host = slash >= 0 ? key.substring(0, slash) : key;
+        if (host.startsWith("www.")) host = host.substring(4);
+        return host.toLowerCase(Locale.US);
+    }
+
+    /**
+     * v7.1b: normalised file stem of an image URL. Strips the extension (including chained
+     * ".jpg.webp") and trailing resize/variant suffixes such as ".640" / ".1200", "-1024x576",
+     * "-1920-80", "@2x", "-scaled". IGN serves the same screenshot as ".../<name>_5dp1.jpg"
+     * (enclosure) and ".../<name>_5dp1.640.jpg" / "..._5dp1.1200.jpg" (body / og:image), so
+     * the raw URLs differ while the asset is identical.
+     */
+    private static String imageStem(String key) {
+        if (key == null) return "";
+        int slash = key.lastIndexOf('/');
+        String base = (slash >= 0 ? key.substring(slash + 1) : key).toLowerCase(Locale.US);
+        for (int i = 0; i < 2; i++) {
+            String next = base.replaceAll("\\.(jpe?g|png|webp|gif|avif|bmp|jfif|tiff?)$", "");
+            if (next.equals(base)) break;
+            base = next;
+        }
+        for (int i = 0; i < 4; i++) {
+            // Only unambiguous resize/variant markers are stripped: "1024x576", "w640", "@2x",
+            // futurecdn "-1920-80", a dot-size suffix ".640" / ".1200" (IGN) and named variants.
+            // A bare "_0122" is an identifier (The Verge photo sequence numbers), not a size —
+            // stripping it would merge distinct frames, so single dash/underscore numbers stay.
+            String next = base.replaceAll(
+                    "(?:[._@-]\\d{2,4}x\\d{2,4}|[._-](?:w|h)\\d{2,4}|@\\d+x|-\\d{2,4}-\\d{2,4}|\\.\\d{2,4}|-(?:small|medium|large|thumb|thumbnail|scaled|resized|original|default|preview|full))$",
+                    "");
+            if (next.equals(base)) break;
+            base = next;
+        }
+        return base;
+    }
+
+    private static boolean sameImageUrl(String a, String b) {
+        String ka = imageKey(a);
+        String kb = imageKey(b);
+        if (ka.length() > 6 && ka.equals(kb)) return true;
+        // same asset served under different size paths: BBC "/news/1024/branded/.../<uuid>.jpg"
+        // vs "/ace/ws/640/.../<uuid>.jpg.webp"
+        String ua = uuidKey(ka);
+        String ub = uuidKey(kb);
+        if (ua.length() >= 16 && ua.equals(ub)) return true;
+        // v7.1b: same host + same normalised file stem (IGN enclosure vs ".640.jpg" body image,
+        // WordPress "-1024x576" variants, CDN ".webp" copies). Require a reasonably long stem so
+        // generic names like "image" or "1" never collapse distinct pictures.
+        String ha = imageHost(ka);
+        String hb = imageHost(kb);
+        if (ha.length() == 0 || !ha.equals(hb)) return false;
+        String sa = imageStem(ka);
+        String sb = imageStem(kb);
+        return sa.length() >= 12 && sa.equals(sb);
+    }
+
+    private static String uuidKey(String key) {
+        if (key == null) return "";
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})")
+                .matcher(key);
+        return m.find() ? m.group(1) : "";
+    }
+
+    private static boolean isUsableCover(String url) {
+        if (url == null) return false;
+        String u = url.trim().toLowerCase(Locale.US);
+        if (u.length() < 8 || u.startsWith("data:") || u.startsWith("about:") || u.startsWith("javascript:")) return false;
+        if (u.endsWith(".svg") || u.contains(".svg?")) return false;
+        if (u.matches("(?i).*(qrcode|qr[_-]?code|erweima|avatar|headimg|emoji|emoticon|spacer|pixel\\.gif|blank\\.gif|/logo|logo\\.|/icon|icon-\\d|/ui/|profile_image|author_profile).*")) return false;
+        if (TINY_IMG_RE.matcher(u).find()) return false;
+        return true;
+    }
+
+    private static String cleanByline(String s) {
+        if (s == null) return "";
+        String t = s.replace('\u00a0', ' ').replaceAll("\\s+", " ").trim();
+        if (t.length() == 0) return "";
+        t = t.replaceAll("(?i)^(published|updated|posted|last\\s+updated)\\s+", "");
+        // v7.0: strip dates/times before truncating to the name pattern, otherwise "Dec" is
+        // swallowed as part of the author name ("By Lawrence Bonk Dec. 16, 2026").
+        t = t.replaceAll("\\s*[|｜·•]\\s*(?:\\d{4}[-/.年].*|\\d{1,2}:\\d{2}.*)$", "").trim();
+        t = t.replaceAll("\\s*\\d{1,2}:\\d{2}.*$", "").trim();
+        java.util.regex.Matcher dm = BYLINE_DATE_RE.matcher(t);
+        if (dm.find()) t = t.substring(0, dm.start()).trim();
+        java.util.regex.Matcher m = EN_BYLINE_RE.matcher(t);
+        if (m.find()) t = t.substring(0, m.end());
+        t = t.replaceAll("(?i)^(written|posted|words|edited)?\\s*by\\s+", "");
+        t = t.replaceAll("^(文|作者|撰文|记者|编辑|责编|责任编辑|编译|策划)\\s*[|｜:：/／]\\s*", "");
+        t = t.replaceAll("^(作者|撰文|文|by|author)\\s*[:：]?\\s*", "").trim();
+        t = t.replaceAll("\\s*[|｜·•]\\s*$", "").trim();
+        if (t.length() > 60) t = t.substring(0, 60).trim();
+        return t;
+    }
+
+    private static boolean sameAuthor(String a, String b) {
+        if (a == null || b == null) return false;
+        String na = norm(a).toLowerCase(Locale.US);
+        String nb = norm(b).toLowerCase(Locale.US);
+        if (na.length() < 2 || nb.length() < 2) return false;
+        return na.equals(nb) || na.contains(nb) || nb.contains(na);
+    }
+
+    /** v7.0: text-shaped byline lines near the top ("编译｜林绮蓓", "By Jane Doe"). */
+    private static final Pattern BYLINE_TEXT_RE = Pattern.compile(
+            "^(?:作者|撰文|文|编译|策划|编辑|责编|记者|通讯员|摄影|By|Written by|Words by|Text by|Posted by|Reporting by|Interview by)\\s*[|｜:：/／]\\s*\\S.{0,50}$",
+            Pattern.CASE_INSENSITIVE);
+    /** v7.0: credit/role meta lines ("策划｜Tina", "Edited by ...") that are not body prose. */
+    private static final Pattern CREDIT_ROLE_RE = Pattern.compile(
+            "^(?:策划|编辑|责编|责任编辑|审校|校对|排版|设计|监制|制片|出品|统筹|摄影|记者|撰文|编译|来源|原标题|文章来源|本文|图片|制图|视觉|美编|视频|剪辑|运营|审核|作者|编辑&制图|Edited by|Produced by|Illustration by|Photography by|Graphics by|Design by)\\s*[|｜:：/／]",
+            Pattern.CASE_INSENSITIVE);
+
+    /** v7.0: short production/credit lines ("总监制丨…", "(责编：…)", "分享让更多人看到…"). */
+    private static final Pattern CREDIT_TAIL_RE = Pattern.compile(
+            "^(?:(?:总监制|监制|总编辑|主编|统筹|策划|制片人?|出品人?|编辑[&＆]?制图|编辑|责编|责任编辑|校对|审校|审核|视觉|设计|制作|摄影|记者|撰文|作者|来源|原标题|题图)\\s*[丨|｜:：/／]"
+                    + "|\\(?（?(?:责编|编辑|责任编辑)[:：]"
+                    + "|分享让更多人看到|分享到|推荐阅读|相关阅读|延伸阅读|【[^】]{0,8}编辑[:：]"
+                    + "|\\d+\\s*min(?:ute)?s?\\s+read$)",
+            Pattern.CASE_INSENSITIVE);
+
+    private static boolean isCreditTail(Element el, String tag, String t) {
+        if (!(tag.equals("p") || tag.equals("div") || tag.equals("span"))) return false;
+        if (t.length() == 0 || t.length() > 80) return false;
+        if (el.select("img,table,video,iframe,pre,blockquote,figure").size() > 0) return false;
+        if (el.select("a").size() > 2) return false;
+        if (isProtectedContent(el)) return false;
+        return CREDIT_TAIL_RE.matcher(t).find();
+    }
+
+    /**
+     * v7.0: recognises the header roles inside the feed/page HTML and marks them with canonical
+     * classes so the stylesheet and cleanup can protect them:
+     *  - .rss-subtitle : standfirst / dek / lede near the top
+     *  - .rss-byline   : author line (kept when the feed has no author; deduped otherwise)
+     *  - .rss-cover    : cover / lead image (from item image or cover-like first image)
+     */
+    private static void markRoles(Element body, String title, String author, String coverUrl) {
+        if (body == null) return;
+        String feedAuthor = author == null ? "" : author.trim();
+        // 1) subtitle
+        Element sub = null;
+        for (Element el : new ArrayList<Element>(body.getAllElements())) {
+            if (el == body || !attached(el, body)) continue;
+            String tag = el.tagName().toLowerCase(Locale.US);
+            if (!(tag.equals("p") || tag.equals("div") || tag.equals("span") || tag.equals("h2") || tag.equals("h3"))) continue;
+            if (el.hasClass("rss-cover")) continue;
+            boolean has = el.hasClass("rss-subtitle") || hasSegmentToken(tokens(el), SUBTITLE_TOKENS);
+            if (!has) continue;
+            String t = el.text().replace('\u00a0', ' ').trim();
+            if (t.length() < 8 || t.length() > 260) continue;
+            if (el.select("img,table,video,pre,figure,iframe,ul,ol").size() > 0) continue;
+            if (el.getElementsByTag("p").size() > (tag.equals("p") ? 1 : 0)) continue;
+            if (!nearTop(el, body, 3)) continue;
+            el.addClass("rss-subtitle");
+            sub = el;
+            break;
+        }
+        // 2) byline
+        Element byline = null;
+        for (Element el : new ArrayList<Element>(body.getAllElements())) {
+            if (el == body || !attached(el, body)) continue;
+            String tag = el.tagName().toLowerCase(Locale.US);
+            if (!(tag.equals("p") || tag.equals("div") || tag.equals("span"))) continue;
+            if (el.hasClass("rss-subtitle") || el.hasClass("rss-cover")) continue;
+            if (el == sub) continue;
+            String t = el.text().replace('\u00a0', ' ').trim();
+            boolean textBy = t.length() <= 80 && BYLINE_TEXT_RE.matcher(t).matches();
+            boolean has = el.hasClass("rss-byline") || hasSegmentToken(tokens(el), BYLINE_TOKENS)
+                    || hasSegmentToken(tokens(el), META_TOKENS) || textBy;
+            if (!has) continue;
+            if (t.length() < 2 || t.length() > 140) continue;
+            if (el.select("img,table,video,pre,ul,ol,blockquote,article,figure").size() > 0) continue;
+            if (el.select("a").size() > 3) continue;
+            if (!nearTop(el, body, 4)) continue;
+            if (el.getElementsByTag("p").size() > (tag.equals("p") ? 1 : 0)) continue;
+            // an author bio card is not a byline
+            if (t.length() > 80 && (EN_BIO_RE.matcher(t).find() || AUTHOR_CARD_RE.matcher(t).find())) continue;
+            String cleaned = cleanByline(t);
+            if (cleaned.length() < 2 || cleaned.length() > 60) continue;
+            if (BYLINE_META_ONLY_RE.matcher(cleaned).matches()) continue;
+            if (EN_DATE_RE.matcher(cleaned).find() && cleaned.replaceAll("[^\\p{L}]", "").length() <= 12) continue;
+            el.empty();
+            el.appendText(cleaned);
+            // drop old byline/meta classes so only the canonical role class remains
+            // (jsoup 1.7.3 caches classNames, so attr("class", ...) would leave a stale cache)
+            for (String oc : new ArrayList<String>(el.classNames())) el.removeClass(oc);
+            el.addClass("rss-byline");
+            byline = el;
+            break;
+        }
+        if (byline != null && feedAuthor.length() > 0 && sameAuthor(feedAuthor, byline.text())) {
+            byline.remove();
+            byline = null;
+        }
+        // 2b) credit/role meta lines at the top ("策划｜Tina", "Edited by ...") are not body prose
+        for (Element el : new ArrayList<Element>(body.getAllElements())) {
+            if (el == body || !attached(el, body)) continue;
+            if (el.hasClass("rss-byline") || el.hasClass("rss-subtitle") || el.hasClass("rss-cover")) continue;
+            String tag = el.tagName().toLowerCase(Locale.US);
+            if (!(tag.equals("p") || tag.equals("div") || tag.equals("span"))) continue;
+            if (el.select("img,table,figure,video,ul,ol,blockquote").size() > 0) continue;
+            if (el.getElementsByTag("p").size() > (tag.equals("p") ? 1 : 0)) continue;
+            String t = el.text().replace('\u00a0', ' ').trim();
+            if (t.length() == 0 || t.length() > 80) continue;
+            if (!nearTop(el, body, 6)) continue;
+            if (CREDIT_ROLE_RE.matcher(t).find() || BYLINE_TEXT_RE.matcher(t).matches()) el.remove();
+        }
+        // 3) cover
+        String cover = coverUrl == null ? "" : coverUrl.trim();
+        if (cover.length() > 0 && !isUsableCover(cover)) cover = "";
+        Element target = null;
+        if (cover.length() > 0) {
+            for (Element img : body.getElementsByTag("img")) {
+                if (!attached(img, body)) continue;
+                if (sameImageUrl(img.attr("src"), cover)) { target = img; break; }
+            }
+        }
+        if (target == null) {
+            for (Element img : body.getElementsByTag("img")) {
+                if (!attached(img, body)) continue;
+                if (!nearTop(img, body, 4)) continue;
+                if (isJunkImage(img)) continue;
+                Element par = img.parent();
+                String raw = img.attr("class") + " " + img.attr("id") + " "
+                        + (par == null ? "" : par.attr("class") + " " + par.attr("id"));
+                if (COVER_CLASS_RE.matcher(raw).find()) { target = img; break; }
+            }
+        }
+        if (target != null) {
+            Element fig = target.parent();
+            if (fig == null || !"figure".equals(fig.tagName().toLowerCase(Locale.US))) {
+                Element nf = new Element(org.jsoup.parser.Tag.valueOf("figure"), body.baseUri());
+                nf.addClass("rss-cover");
+                target.replaceWith(nf);
+                nf.appendChild(target);
+                fig = nf;
+            } else {
+                fig.addClass("rss-cover");
+            }
+            String src = target.attr("src");
+            for (Element img : new ArrayList<Element>(body.getElementsByTag("img"))) {
+                if (img == target || !attached(img, body)) continue;
+                if (!sameImageUrl(img.attr("src"), src)) continue;
+                Element f = img.parent();
+                if (f != null && f != body && "figure".equals(f.tagName().toLowerCase(Locale.US))) f.remove();
+                else img.remove();
+            }
+        } else if (cover.length() > 0) {
+            Element nf = new Element(org.jsoup.parser.Tag.valueOf("figure"), body.baseUri());
+            nf.addClass("rss-cover");
+            Element img = new Element(org.jsoup.parser.Tag.valueOf("img"), body.baseUri());
+            img.attr("src", cover);
+            img.attr("alt", "");
+            nf.appendChild(img);
+            // insert after subtitle / byline when they are top-level, so reading order stays
+            // title -> subtitle -> author -> cover -> body
+            Element anchorEl = null;
+            for (Element ch : body.children()) {
+                if (ch.hasClass("rss-subtitle") || ch.hasClass("rss-byline")) anchorEl = ch;
+            }
+            if (anchorEl != null) anchorEl.after(nf);
+            else body.prependChild(nf);
+        }
+        // 4) a cover figure nested inside an otherwise empty <p> would break block margins
+        for (Element fig : new ArrayList<Element>(body.select("figure.rss-cover"))) {
+            if (!attached(fig, body)) continue;
+            Element par = fig.parent();
+            if (par == null || !"p".equals(par.tagName().toLowerCase(Locale.US))) continue;
+            String rest = par.text().replace('\u00a0', ' ').trim();
+            if (rest.length() > 0 && par.select("figure").size() != 1) continue;
+            par.before(fig);
+            if (par.text().trim().length() == 0 && par.select("img,video,iframe").isEmpty()) par.remove();
+        }
+    }
+
     private static void cleanup(Element body, Plan plan, String title, String baseUrl) {
+        cleanup(body, plan, title, baseUrl, null, null);
+    }
+
+    private static void cleanup(Element body, Plan plan, String title, String baseUrl, String author, String coverUrl) {
         int mask = plan.mask < 0 ? M_DEFAULT : plan.mask;
         // v4.7: placeholders and "read more" links are part of the minimal output; keep them on
         // even for old plans that predate those bits.
@@ -1505,6 +1858,8 @@ public final class RssLayout {
             e.remove();
         }
         normalizeImages(body, baseUrl);
+        // v7.0: mark header roles (subtitle / byline / cover) before any noise or meta cleanup
+        markRoles(body, title, author, coverUrl);
 
         // 2) junk images: QR codes, emoji, avatars, logos, banners, tracking pixels.
         // v5.0: never delete a figure/figcaption with the image, never delete a cover image.
@@ -1558,6 +1913,15 @@ public final class RssLayout {
                 continue;
             }
             checked++;
+            // v7.0: header roles are never meta noise; a byline duplicating the feed author is dropped
+            if (el.hasClass("rss-subtitle") || el.hasClass("rss-cover")) continue;
+            if (el.hasClass("rss-byline")) {
+                if (author != null && author.trim().length() > 0 && sameAuthor(author, t)) {
+                    el.remove();
+                    continue;
+                }
+                continue;
+            }
             if ((mask & M_DUPLICATE_TITLE) != 0 && nt.length() >= 4 && isDuplicateTitle(el, norm(t), nt)) {
                 el.remove();
                 continue;
@@ -1588,6 +1952,7 @@ public final class RssLayout {
                 String tag = el.tagName().toLowerCase(Locale.US);
                 if (!tag.equals("div") && !tag.equals("span") && !tag.equals("p")) continue;
                 if (el.select("img,table,video,pre,ul,ol,blockquote").size() > 0) continue;
+                if (el.hasClass("rss-subtitle") || el.hasClass("rss-byline") || el.hasClass("rss-cover")) continue;
                 String t = el.text().replace('\u00a0', ' ').trim();
                 if (t.length() == 0 || t.length() > 60) continue;
                 if (el.select("a").size() > 1) continue;
@@ -1652,7 +2017,7 @@ public final class RssLayout {
                 }
             }
             for (int i = 0; i < 6; i++) {
-                Element first = firstBlock(body);
+                Element first = firstLeafBlockAfterRoles(body);
                 if (first == null) break;
                 String ft = first.tagName().toLowerCase(Locale.US);
                 if (ft.equals("hr")) {
@@ -1720,7 +2085,8 @@ public final class RssLayout {
             if (el == body || !attached(el, body)) continue;
             String tag = el.tagName().toLowerCase(Locale.US);
             if (!CANDIDATE_TAGS.contains(tag)) continue;
-            if (el.hasClass("rss-cap")) continue;
+            if (el.hasClass("rss-cap") || el.hasClass("rss-cover") || el.hasClass("rss-subtitle")
+                    || el.hasClass("rss-byline")) continue;
             Set<String> toks = tokens(el);
             String t = el.text().replace('\u00a0', ' ').trim();
             if ((mask & M_READMORE) != 0 && isReadMoreLine(el, tag, t)) {
@@ -1745,6 +2111,10 @@ public final class RssLayout {
                 continue;
             }
             if ((mask & M_PROMO) != 0 && isPromo(el, tag, t, toks)) {
+                el.remove();
+                continue;
+            }
+            if ((mask & M_PROMO) != 0 && isCreditTail(el, tag, t)) {
                 el.remove();
                 continue;
             }
@@ -1911,6 +2281,40 @@ public final class RssLayout {
         }
     }
 
+    /** v7.0: first content block after the header role blocks (subtitle / byline / cover). */
+    private static Element firstBlockAfterRoles(Element body) {
+        for (Element el : body.children()) {
+            if (el.hasClass("rss-byline") || el.hasClass("rss-subtitle") || el.hasClass("rss-cover")) continue;
+            if (el.text().replace('\u00a0', ' ').trim().length() > 0 || el.select("img").size() > 0) return el;
+        }
+        return null;
+    }
+
+    /**
+     * v7.0: descends through leading wrapper containers to the first real text block, so a
+     * platform promo paragraph wrapped inside the article container (e.g. sspai Matrix intro)
+     * is still seen as the leading block and removed.
+     */
+    private static Element firstLeafBlockAfterRoles(Element body) {
+        Element cur = firstBlockAfterRoles(body);
+        int guard = 0;
+        while (cur != null && guard++ < 6) {
+            String tag = cur.tagName().toLowerCase(Locale.US);
+            if (!(tag.equals("div") || tag.equals("section") || tag.equals("article"))) break;
+            Element child = null;
+            for (Element ch : cur.children()) {
+                if (ch.hasClass("rss-byline") || ch.hasClass("rss-subtitle") || ch.hasClass("rss-cover")) continue;
+                if (ch.text().replace('\u00a0', ' ').trim().length() > 0 || ch.select("img").size() > 0) {
+                    child = ch;
+                    break;
+                }
+            }
+            if (child == null) break;
+            cur = child;
+        }
+        return cur;
+    }
+
     private static Element firstBlock(Element body) {
         Elements kids = body.children();
         for (int i = 0; i < kids.size(); i++) {
@@ -1974,6 +2378,16 @@ public final class RssLayout {
      * container (without the page chrome): only body text and images, no AI-authored blocks.
      */
     public static String apply(Plan plan, String content, String title, String feedTitle, String feedUrl) {
+        return apply(plan, content, title, feedTitle, feedUrl, null, null);
+    }
+
+    /**
+     * v7.0: full entry point. {@code author} is the feed author shown by the reader header and
+     * {@code coverUrl} the item cover image (enclosure / media / first feed image); the cleaner
+     * uses them to keep exactly one author line and one cover, without duplicating either.
+     */
+    public static String apply(Plan plan, String content, String title, String feedTitle, String feedUrl,
+                               String author, String coverUrl) {
         if (content == null || content.trim().length() == 0) return "";
         if (plan == null) plan = defaultPlan();
         Element body;
@@ -1985,7 +2399,7 @@ public final class RssLayout {
         }
         if (body == null) return content;
         try {
-            cleanup(body, plan, title, feedUrl);
+            cleanup(body, plan, title, feedUrl, author, coverUrl);
         } catch (Throwable ignored) {
         }
         String out = body.html();
@@ -2208,7 +2622,7 @@ public final class RssLayout {
                 .append("px !important;line-height:").append(px(30f * fontScale))
                 .append("px !important;margin:6px 0 14px !important;text-align:center !important;color:")
                 .append(headCol).append(" !important;}");
-        sb.append(".rss-wrapper .content .rss-author{font-size:").append(px(13f * fontScale))
+        sb.append(".rss-wrapper .content .rss-author,.rss-wrapper .content .rss-byline{font-size:").append(px(13f * fontScale))
                 .append("px !important;line-height:").append(px(19f * fontScale))
                 .append("px !important;margin:0 0 24px !important;text-align:center !important;color:")
                 .append(faint).append(" !important;}");
@@ -2218,7 +2632,7 @@ public final class RssLayout {
         String subCol = night ? "#c4c4c4" : "#5c5c5c";
         String subRule = night ? "#3a3a3a" : "#e4e4e4";
         String subSel = ".rss-wrapper .content p.subtitle,.rss-wrapper .content p.standfirst,.rss-wrapper .content p.lede,"
-                + ".rss-wrapper .content p.dek,.rss-wrapper .content p.summary";
+                + ".rss-wrapper .content p.dek,.rss-wrapper .content p.summary,.rss-wrapper .content .rss-subtitle";
         sb.append(subSel).append("{font-size:").append(px(Math.max(p + 1f, p * 1.08f)))
                 .append("px !important;line-height:").append(px(lh * 1.3f))
                 .append("px !important;color:").append(subCol)
@@ -2226,9 +2640,11 @@ public final class RssLayout {
                 .append(subSel).append("{font-weight:500 !important;letter-spacing:0.2px;text-align:center !important;}")
                 .append(".rss-wrapper .content h1 + p.subtitle,.rss-wrapper .content h1 + p.standfirst,"
                         + ".rss-wrapper .content h1 + p.lede,.rss-wrapper .content h1 + p.dek,.rss-wrapper .content h1 + p.summary,"
+                        + ".rss-wrapper .content h1 + .rss-subtitle,"
                         + ".rss-wrapper .content .rss-author + p.subtitle,.rss-wrapper .content .rss-author + p.standfirst,"
                         + ".rss-wrapper .content .rss-author + p.lede,.rss-wrapper .content .rss-author + p.dek,"
-                        + ".rss-wrapper .content .rss-author + p.summary{")
+                        + ".rss-wrapper .content .rss-author + p.summary,.rss-wrapper .content .rss-author + .rss-subtitle,"
+                        + ".rss-wrapper .content .rss-byline + .rss-subtitle{")
                 .append("margin-top:-2px !important;padding-bottom:16px !important;border-bottom:1px solid ")
                 .append(subRule).append(" !important;margin-bottom:").append(Math.max(18, margin + 6)).append("px !important;}");
         // headings: one canonical step down per level (no per-feed accent / serif variants)
@@ -2272,6 +2688,11 @@ public final class RssLayout {
         sb.append(".rss-wrapper .content figure{margin:").append(margin + 2).append("px 0 !important;text-align:center !important;}");
         // v5.3: inside a figure the picture carries no extra vertical margin (the figure owns the gap)
         sb.append(".rss-wrapper .content figure img{margin:0 auto !important;}");
+        // v7.0: cover image — full column width, rounded, a little more air above/below
+        sb.append(".rss-wrapper .content figure.rss-cover{margin:16px 0 20px !important;}")
+                .append(".rss-wrapper .content figure.rss-cover img{width:100% !important;max-width:100% !important;height:auto !important;display:block !important;border-radius:12px !important;margin:0 auto !important;}")
+                .append(".rss-wrapper .content figure.rss-cover figcaption{margin-top:8px !important;}")
+                .append(".rss-wrapper .content .rss-subtitle{display:block !important;}");
         // v5.3: generic containers never add their own top gap, so every feed has the same rhythm
         sb.append(".rss-wrapper .content section,.rss-wrapper .content article,.rss-wrapper .content main,"
                 + ".rss-wrapper .content header,.rss-wrapper .content footer{margin:0 !important;padding:0 !important;}");
@@ -2325,7 +2746,7 @@ public final class RssLayout {
         if (latin) {
             sb.append(".rss-wrapper .content p{margin:").append(pMargin).append("px 0 !important;}")
                     .append(".rss-wrapper .content p.subtitle,.rss-wrapper .content p.standfirst,.rss-wrapper .content p.lede,")
-                    .append(".rss-wrapper .content p.dek,.rss-wrapper .content p.summary{margin-top:")
+                    .append(".rss-wrapper .content p.dek,.rss-wrapper .content p.summary,.rss-wrapper .content .rss-subtitle{margin-top:")
                     .append(Math.max(10, margin + 4)).append("px !important;margin-bottom:")
                     .append(Math.max(18, pMargin + 4)).append("px !important;}");
         }
@@ -2350,6 +2771,10 @@ public final class RssLayout {
                 .append(".rss-wrapper .content .rss-tr p{margin:0 !important;padding:0 !important;font-size:")
                 .append(px(Math.max(13f, p - 1f))).append("px !important;line-height:")
                 .append(px(Math.max(22f, lh - 2f))).append("px !important;color:").append(trText).append(" !important;}");
+        // v7.1q: the pending placeholder breathes gently (the block itself animates in / out
+        // in JS) so a translation that is still being generated reads as a quiet active state.
+        sb.append(".rss-wrapper .content .rss-tr .rss-tr-txt{display:inline-block;animation:rssTrBreathe 1.8s ease-in-out infinite;}")
+                .append("@keyframes rssTrBreathe{0%,100%{opacity:.45}50%{opacity:1}}");
         return sb.toString();
     }
 

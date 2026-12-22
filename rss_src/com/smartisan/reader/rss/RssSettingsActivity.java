@@ -367,10 +367,9 @@ public class RssSettingsActivity extends BaseActivity {
 
         // v5.6.29: shadow + hairline drawn on top of the scrolling page (same drawable and
         // position as the removed placeholder).
+        // v7.1s: programmatic soft shadow (restrained night density) instead of the night bitmap.
         View topShadow = new View(this);
-        Drawable shadowDrawable = RssTheme.drawable(this, R.drawable.title_bar_shadow);
-        if (shadowDrawable != null) topShadow.setBackgroundDrawable(shadowDrawable);
-        else topShadow.setBackgroundResource(R.drawable.title_bar_shadow);
+        topShadow.setBackground(new RssTopShadow(RssColors.isNight(this)));
         topShadow.setClickable(false);
         topShadow.setFocusable(false);
         RelativeLayout.LayoutParams lpTopShadow = new RelativeLayout.LayoutParams(
@@ -1178,7 +1177,7 @@ public class RssSettingsActivity extends BaseActivity {
         aboutBox.addView(aboutName, lpName);
 
         final TextView aboutVersion = new TextView(this);
-        aboutVersion.setText("版本 5.6.48");
+        aboutVersion.setText("版本 5.6.49");
         aboutVersion.setTextSize(12.5f);
         // v5.6.45: tapping the version line checks for updates; a pressed-state colour gives
         // quiet tactile feedback without adding a button outline to the About card.
@@ -1187,7 +1186,7 @@ public class RssSettingsActivity extends BaseActivity {
         aboutVersion.setPadding(dp(10), dp(4), dp(10), dp(4));
         aboutVersion.setClickable(true);
         aboutVersion.setFocusable(true);
-        aboutVersion.setContentDescription("版本 5.6.48，点击检查更新");
+        aboutVersion.setContentDescription("版本 5.6.49，点击检查更新");
         LinearLayout.LayoutParams lpVersion = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lpVersion.topMargin = dp(2);
@@ -1200,7 +1199,7 @@ public class RssSettingsActivity extends BaseActivity {
             public void run() {
                 if (versionCheckBusy) return;
                 versionCheckBusy = true;
-                aboutVersion.setText("版本 5.6.48 · 检查中…");
+                aboutVersion.setText("版本 5.6.49 · 检查中…");
                 aboutVersion.setContentDescription("正在检查更新");
                 RssUpdate.checkNow(RssSettingsActivity.this, new RssUpdate.CheckCallback() {
                     @Override
@@ -1314,12 +1313,12 @@ public class RssSettingsActivity extends BaseActivity {
 
     /**
      * v5.6.46: turns the version line itself into the "new version" hint
-     * ("版本 5.6.48 · 发现新版本 vX.Y.Z", accent coloured) and wires a tap to the release
+     * ("版本 5.6.49 · 发现新版本 vX.Y.Z", accent coloured) and wires a tap to the release
      * page. Shared by the cached background check and the manual version-line check.
      */
     private void applyUpdateHint(final TextView aboutVersion, final String tag, final String url) {
         if (aboutVersion == null || tag == null || url == null) return;
-        aboutVersion.setText("版本 5.6.48 · 发现新版本 " + tag);
+        aboutVersion.setText("版本 5.6.49 · 发现新版本 " + tag);
         aboutVersion.setTextColor(versionLineColors(true));
         aboutVersion.setContentDescription("发现新版本 " + tag + "，点击查看");
         aboutVersion.setOnClickListener(new View.OnClickListener() {
@@ -1336,9 +1335,9 @@ public class RssSettingsActivity extends BaseActivity {
     /** v5.6.46: restores the plain version line and its "check now" tap action. */
     private void clearUpdateHint(final TextView aboutVersion) {
         if (aboutVersion == null) return;
-        aboutVersion.setText("版本 5.6.48");
+        aboutVersion.setText("版本 5.6.49");
         aboutVersion.setTextColor(versionLineColors(false));
-        aboutVersion.setContentDescription("版本 5.6.48，点击检查更新");
+        aboutVersion.setContentDescription("版本 5.6.49，点击检查更新");
         final Runnable action = versionCheckAction;
         aboutVersion.setOnClickListener(action == null ? null : new View.OnClickListener() {
             @Override

@@ -35,12 +35,14 @@ public final class RssThemeTransition {
     /**
      * Total dissolve time. v5.6.45: 480ms -> 620ms — with the segment pill already flipped
      * on tap, the palette itself can take its time and read as a slow dimmer.
+     * v7.1s: 620ms -> 860ms with slightly lower veil peaks so the palette glides across
+     * instead of stepping through the middle.
      */
-    static final long DURATION_MS = 620L;
+    static final long DURATION_MS = 860L;
     /** Ink veil peak at mid-transition when the lights go off (light -> dark). */
-    static final float DIM_PEAK = 0.15f;
+    static final float DIM_PEAK = 0.12f;
     /** Warm light veil peak at mid-transition when the lights come on (dark -> light). */
-    static final float WARM_PEAK = 0.10f;
+    static final float WARM_PEAK = 0.08f;
     /** Lamp-warm white used for the "lights on" veil. */
     static final int WARM_COLOR = 0xfffff1d8;
 

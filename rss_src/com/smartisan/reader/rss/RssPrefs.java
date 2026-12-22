@@ -642,6 +642,27 @@ public final class RssPrefs {
         }
     }
 
+    /** v7.1r: last read-state filter chosen on the home page (0 全部 / 1 未读 / 2 已读). */
+    public static final String KEY_HOME_READ_FILTER = "home_read_filter";
+
+    public static int homeReadFilter(Context ctx) {
+        if (ctx == null) return 0;
+        try {
+            int v = sp(ctx).getInt(KEY_HOME_READ_FILTER, 0);
+            return v < 0 || v > 2 ? 0 : v;
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    public static void setHomeReadFilter(Context ctx, int filter) {
+        if (ctx == null) return;
+        try {
+            sp(ctx).edit().putInt(KEY_HOME_READ_FILTER, filter < 0 || filter > 2 ? 0 : filter).apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
     /** Timestamp of the last completed background refresh (0 = never). */
     public static long lastAutoRefresh(Context ctx) {
         if (ctx == null) return 0L;

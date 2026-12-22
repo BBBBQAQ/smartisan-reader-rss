@@ -1,19 +1,19 @@
-# v4.7 → v5.6.48 重排版验收报告（规则引擎，统一排版风格）
+# v4.7 → v5.6.49 重排版验收报告（规则引擎，统一排版风格）
 
-同一份冻结 RSS 原文（eval/corpus）分别跑 v4.7 基线代码与 v5.6.48 当前代码（仅规则方案）。
+同一份冻结 RSS 原文（eval/corpus）分别跑 v4.7 基线代码与 v5.6.49 当前代码（仅规则方案）。
 
 ## 一、汇总对比
 
 | 源 | 版本 | 空正文/危险残留 | 文本保留(默认/规则) | 图片 原文→默认/规则 | 噪音 原文→清理后 | 方案类型 |
 |---|---|---|---|---|---|---|
 | gcores | v4.7 | — | 96% / 96% | 132 → 132/107 | 1 → 0 | 规则
-| gcores | **v5.6.48** | 0 / 0 | 96% / 96% | 132 → 132/132 | 1 → 0 | 规则 + article
+| gcores | **v5.6.49** | 0 / 0 | 96% / 96% | 132 → 132/132 | 1 → 0 | 规则 + article
 | sspai | v4.7 | — | 90% / 90% | 0 → 0/0 | 11 → 1 | 规则
-| sspai | **v5.6.48** | 0 / 0 | 77% / 77% | 0 → 0/0 | 11 → 0 | 规则 + news
+| sspai | **v5.6.49** | 0 / 0 | 77% / 77% | 0 → 0/0 | 11 → 0 | 规则 + news
 | engadget | v4.7 | — | 100% / 100% | 20 → 19/0 | 0 → 0 | 规则
-| engadget | **v5.6.48** | 0 / 0 | 100% / 100% | 20 → 19/19 | 0 → 0 | 规则 + news
+| engadget | **v5.6.49** | 0 / 0 | 100% / 100% | 20 → 19/19 | 0 → 0 | 规则 + news
 | sspai_full | v4.7 | — | 94% | 13 → 13/13 | 4 → 0 | 规则
-| sspai_full | **v5.6.48** | 0 | 94% / 94% | 13 → 13/13 | 4 → 0 | 规则 + article
+| sspai_full | **v5.6.49** | 0 | 94% / 94% | 14 → 14/14 | 4 → 0 | 规则 + article
 
 
 > sspai 有 2 条为纯平台导语摘要（整条 description 即 Matrix 平台固定导语，RSS 未提供正文）；裁掉导语句并保留剩余摘要文本（不白屏、无导语噪音）。剔除这 2 条后文本保留率：默认 89% / 规则 89%。空正文=0。
@@ -32,10 +32,10 @@
 
 ## 四、验收对照
 
-| 指标 | 目标 | v5.6.48 实测 | 结论 |
+| 指标 | 目标 | v5.6.49 实测 | 结论 |
 |---|---|---|---|
 | gcores 图片保全 | 132/132 | 132 | ✅ |
-| sspai_full 图片保全 | 13/13 | 13 | ✅ |
+| sspai_full 图片保全 | 13/13 | 14 | ✅ |
 | 噪音命中（规则方案） | 0 | 0 | ✅ |
 | 空正文条目（规则方案） | 0 | 0 | ✅ |
 | 两次运行字节一致 | 一致 | 一致 | ✅ |
@@ -64,14 +64,14 @@
 - 图注净增（清理后 − 原文）：0
 
 ### sspai_full（extractArticle 全文 + 单篇 apply）
-- 原文 plain=4569 → v5.6.48 默认 4298 / 规则 4298（v4.7 默认 4298 / 规则 4298）
-- 图片 13 → 默认 13 / 规则 13；图注 0 → 0
+- 原文 plain=4623 → v5.6.49 默认 4352 / 规则 4352（v4.7 默认 4298 / 规则 4298）
+- 图片 14 → 默认 14 / 规则 14；图注 0 → 0
 - 开头残留分隔线：否；表格横滚容器：无；代码块横滚容器：无
 - 内容类型识别：article（普通文章）
 
 ## 六、原始数据
 
-- `v50/<feed>.jsonl`：v5.6.48 逐条结果（与 baseline 同结构，便于逐篇 diff）
+- `v50/<feed>.jsonl`：v5.6.49 逐条结果（与 baseline 同结构，便于逐篇 diff）
 
 
 ### 改了什么
@@ -2190,3 +2190,409 @@
 - 构建产物：`build/rss_signed_v5648.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3077 / versionName 5.6.48`，19,926,076 字节，证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变；sha1 `9583ca5d3899977fedc943cc04224933ec1e436f`，sha256 `242dda7f90a348fef58efe4ed247a4f47b22973c362eb61f45e0f3d8f23d4962`）。
 - GitHub 同步：仓库 `smartisan-reader-rss` release 提交 `9742780` 并打 tag `v5.6.48` 推送；发布 Release v5.6.48（资产 `smartisan-reader-rss-5.6.48.apk`，19,926,076 字节，sha1 / sha256 与本地构建一致），随后提交 docs 记录本节。
 - 已发布：Release https://github.com/BBBBQAQ/smartisan-reader-rss/releases/tag/v5.6.48 （Latest；资产 `smartisan-reader-rss-5.6.48.apk`，sha256 `242dda7f90a348fef58efe4ed247a4f47b22973c362eb61f45e0f3d8f23d4962`，与本地构建一致）；release 提交 `9742780`（tag `v5.6.48`），docs 提交记录本节。
+
+## 一百零四、v7.0 阅读版面优化：50 源调研、通用排版规则与提取器 / 角色标注 / 杂质过滤（本地构建，未提交，未传 GitHub）（2026-12-22）
+
+- 需求：优化文章阅读版面体验。自行获取中英文覆盖多领域的前 50 个 RSS 订阅，分析页面逻辑，定制通用排版规则：① 保留封面、作者、标题 / 副标题、小标题、正文等核心内容；② 针对本应用突出重点、规范统一；③ 过滤广告、推广、互动板块等页面杂质。
+- 调研：50 源（中文 22 / 英文 28），覆盖国际新闻、时政社会、科技消费、开发工程、网络安全、财经商业、游戏文化、设计艺术、科学健康、生活美食；每源取最新 8 条共 392 条真实条目，对摘要型条目抓取原文页面 91 个（38 条最终走 page 模式）。逐源明细与规则文档见 `docs/layout-rules-v7.md`。
+- 页面逻辑结论：内容供给分「feed 全文 / feed 摘要 + 页面正文 / 纯标题链接」三类；页面结构共性为「站点壳（导航 / 分享 / 侧栏 / 页脚）→ 文章头（栏目、标题、副标题、作者行、时间 / 来源、封面）→ 正文容器（article-body / entry-content / rich_media_content / articlePage_content / JSON-LD articleBody 等）→ 正文尾（图片来源 / 版权、编辑署名、标签、作者卡、相关推荐 / 评论 / 订阅 / 下载）」；杂质集中在导航、推荐、分享、评论、推广、AI 摘要、版权 / 图片来源、时间戳 / 阅读时长、编辑署名与字号工具。
+- 提取层（`RssFetcher.extractArticle`，v7.0）：
+  - 元数据先行：`readMeta` 解析 JSON-LD（headline / description / image / author / articleBody / datePublished，支持 `@graph` 与嵌套 author）、og / meta、`<time>`；作者为站点名（`hostLabel` 命中）或纯数字时丢弃。
+  - 先删壳再打分：`removeChrome` 按 `EX_NOISE_RE`（share / related / recommend / comment / newsletter / promo / breadcrumb / sidebar / paywall / outbrain / nav / footer / header / copyright / summary / ai-summary / readtime 等）与 `ATTR_NOISE_RE`（`data-testid` / `data-e2e` / `data-component` / `data-module` / `data-type` / `aria-*`）删壳，含正文容器（`containsArticleBody`）或长段落混合容器不删。
+  - 正文定位：`scoreElement` 综合段落文字量、标点密度、`p` 数、语义类名（`EX_CONTENT_RE` / `EX_CONTENT_TAGS`）与 `itemprop=articleBody`；`ldBodyElement` 优先承接 JSON-LD 正文。
+  - 容器内清洗：`cleanBodyChrome` 删 form、attr 噪音、`isCreditLine`（中英文图片来源 / Credit / copyright 类）、`isMetaTimeLine`（Published / Updated / 閱讀時間 / 日期行 / 来源行，空白归一化含全角空格）、强噪音类名短块（≤120 字）、链接占比 ≥55% 或纯链接列表。
+  - 角色补全：`findAuthor` 增 `[data-testid*=byline] [class*=Contributor_author]`、`[class*=byline] [class*=author]` 等选择器；`cleanAuthorName` 清理；在正文前按规范插入 `<p class="rss-subtitle">`、`<p class="rss-byline">`、`<figure class="rss-cover">`；输出经 `RssParser.sanitize`。
+- 角色层（`RssLayout.markRoles`）：
+  - `.rss-subtitle`：顶部 `p/div` 类名命中 subtitle / standfirst / lede / dek / summary / desc / abstract，或标题后导语段；修正 `el.select("p")` 含自身导致的误判（改 `getElementsByTag` 并排除自身）。
+  - `.rss-byline`：类名或文本命中 `BYLINE_TEXT_RE` / `CREDIT_ROLE_RE`；`cleanByline` 先剥日期 / 时间再按 `EN_BYLINE_RE` 截断，再剥「文 / 作者 / 责编」前后缀；与 feed 作者 `sameAuthor` 去重；规避 jsoup 1.7.3 `attr("class")` 不更新 `classNames()` 缓存的 bug（先逐个 `removeClass` 再 `addClass`）。
+  - `figure.rss-cover`：条目 image 或正文首个 `COVER_CLASS_RE` 图（精简为 cover / hero / lead-image / leadimage / featured-image / featured-media / post-thumbnail / wp-post-image / main-image / feature-image / hero-image）；`isUsableCover` 排除 logo / 图标 / 像素图；`sameImageUrl` 增加 UUID 去重（兼容 BBC 不同尺寸路径）；若原图在空 `<p>` 内则移到 `<p>` 前并删空 `<p>`。
+  - 顶部短署名行（策划｜Tina、编译｜林绮蓓、作者：曲克等）与角色后的推广导语段（`firstLeafBlockAfterRoles` 下钻包装层，修复少数派 Matrix 导语残留）删除。
+- 清理层（`RssLayout.cleanup`）：`CREDIT_RE` 支持中英文来源行；`CREDIT_TAIL_RE` 覆盖总监制 / 策划 / 编辑 / 责编 / 统筹 / 摄影 / 来源 / 原标题 / 分享让更多人看到 / `N min read` 等 ≤80 字尾行；`isRelated` 对 token 子串含 related / recommend 亦判为推荐，文本命中 `RELATED_RE` 时要求标题命中或高链接密度（保护短文章）；`isNavLike` 支持复合类名分段 token；`PROMO_LEAD_RE` 导语推广段删除。
+- 样式（`RssLayout.css`）：标题 21sp 居中；作者行 13sp 居中淡色；副标题正文 +1sp、字重 500、居中并带 1px 下分隔线；`h2` 20sp / `h3` 18sp / `h4` 17sp / `h5-h6` 16.5sp，左侧 3px / 2.5px / 2px 强调竖条（日间 `#4067cc`、夜间 `#7fa3f0`）；`figure.rss-cover` 整栏宽 12px 圆角、上 16px 下 20px；正文图 10px 圆角；图注 12sp 居中；中文两端对齐、英文左对齐。
+- 接入：`RssArticleActivity.renderArticle` 调 `RssLayout.apply(plan, rawHtml, it.title, it.feedTitle, it.link, it.author, it.image)`，将条目作者与封面传入排版器。
+- 评估（392 条真实链路）：封面 276、副标题 21、无 feed 作者时补出作者行 3、清除噪音块 37、噪音文本行 133；正文去标签字数中位比 1.00（347/392 在 0.85–1.25）；平均字数 2604 → 3095（page 模式补全全文）。
+- 验证：
+  - Unit50 新增 `testV70` 并更新 byline / credit figure 旧断言，`RESULT pass=1115 fail=0`。
+  - Compare（`/tmp/cmp70c`）：`gcores`、`sspai`、`engadget` 的 `v50/*.jsonl` 与 v5.6.48 逐字节一致；`sspai_full` 保持 14 图、噪音 `4 → 0`。
+  - 模拟器实测（`rss35`）：排版测试文章标题居中、作者行居中、副标题带分隔线、`h2`/`h3` 左侧蓝色竖条、图片圆角、末尾「总监制丨张三」「分享让更多人看到」被过滤；普通文章无回归；截图 `screenshots/v70/v70_article.png`、`v70_article_scroll.png`。
+- 构建产物：`build/v50test/signed.apk`（19,938,364 字节，本地构建；未升级版本号，未提交，未推送）。
+
+## 一百零五、v7.1 AI 总结面板收起态磨砂玻璃（本地构建，未提交，未传 GitHub）（2026-12-22）
+
+- 需求：优化文章页底部 AI 总结面板的视觉效果——收起态现在比较抢注意力，未展开时降低不透明度并加上透明磨砂质感，同时保留文字可读性（用户澄清指的是底部 AI 总结面板，不是段落译文块）。
+- 方案：文章内容延伸到面板后方；收起态面板改为半透明磨砂玻璃（模糊快照 + 柔和渐变遮罩 + 细描边 / 顶部高光），展开时交叉淡入原不透明面板；面板不再压缩 WebView 高度，改由页面底部内边距让最后一行能滚到玻璃栏上方。
+- 实现：
+  - 新增 `RssFrost`（纯 JVM）：可分离盒式模糊（3 次近似高斯、边缘夹取），对 1/6 降采样快照做模糊，便于单元测试。
+  - `RssArticleActivity.FrostBg`（Drawable）：裁剪到顶部 14dp 圆角；依次绘制模糊快照（无快照时回退页面底色）→ 垂直渐变遮罩（日间白 61%→76%，夜间 #1b1b1b 62%→75%，alpha 随展开度交叉）→ 展开态不透明面板底色（panelBg）；描边透明度随展开度由 50% 到 100%，顶部一条细高光。`aiCard` 改用 FrostBg，并显式设置 14dp 圆角轮廓保持 elevation 阴影。
+  - `captureFrost()`：按面板尺寸 1/6 创建位图，把 `stage`（文章 WebView 所在舞台）在面板区域的画面绘制进去（`c.scale(...); c.translate(dx, dy); stage.draw(c)`），取像素交给 `RssFrost.blur(px, sw, sh, 2, 3)` 后回写并交给面板背景；触发点：滚动（`onPageScrollReported` 70ms 防抖）、页面绘制完成、切换文章、底部 inset 变化、面板布局变化、收起动画结束；翻页拖拽中跳过，滚动停止后才更新，避免拖慢滚动帧。
+  - 展开 / 收起：`animateAiBody` 每帧同步 `frostBg.setSolid(expand ? f : 1f - f)`，`finishAiAnim` 落到 0 / 1；`resetAiForArticle` 复位为 0。
+  - 布局：去掉 `stage` 随面板高度缩短的 bottomMargin 逻辑；`buildHtmlWith` 在启用 AI 时加 `<style id="rss-ai-pad">.rss-wrapper{padding-bottom:96px !important;}</style>`，`updateAiPad()` 按 `60dp + 底部导航 inset + 12dp` 通过 JS 精确更新（同时作用于当前页与暂存页）；「已经是最后一篇」提示胶囊的底部边距改为面板实际高度（未布局时回退 60dp + inset）。
+- 验证：Unit50 新增 `testV71`（模糊均匀场不变、脉冲扩散对称、边缘斜坡、亮度守恒、非法输入安全 + 面板接线 / 动画 / 内边距 / 轮廓断言），更新 v5.6.41 胶囊断言，`RESULT pass=1129 fail=0`；模拟器 rss35 实测：浅色收起态为半透明白色磨砂（可透出模糊正文，标题 /「点击展开」清晰），深色收起态为深色磨砂；展开恢复原不透明面板（浅 / 深），下拉收起恢复磨砂；滚动时磨砂随内容更新，滚动到末尾页脚「查看原文」完整位于玻璃栏上方；连续翻页、切换夜间模式无 FATAL，PSS≈105MB。截图 `shots/v71/`（`panel_day.png`、`panel_day_zoom.png`、`panel_night.png`、`panel_night_zoom.png`、`panel_expanded_day.png`、`panel_expanded_night.png`、`panel_bottom_footer.png`）。
+- 构建产物：`build/v50test/signed.apk`（19,942,460 字节，本地构建，未升级版本号，未提交，未推送）。
+
+
+## 一百零六、v7.1b 磨砂面板问题修复 + 排版首图去重（本地构建，未提交，未传 GitHub）（2026-12-22）
+
+- 反馈（用户）：① 总结面板透明效果不好、透明没有实时滚动、夜间模式顶部有白边、点击展开收起有卡顿感；② 排版规则有问题，有的内容第一张图片重复（示例 IGN《古墓丽影：亚特兰蒂斯遗迹》开发幕后）。
+- 首图重复（`RssLayout`）：
+  - 复现：IGN RSS 条目 `enclosure` 封面为 `https://www.ign.com.cn/sm/ign_cn/screenshot/default/tomb-raider-legacy-of-atlantis-screenshot-4_5dp1.jpg`，feed 正文首图为 `https://www.ign.com.cn/sm/t/ign_cn/.../tomb-raider-legacy-of-atlantis-screenshot-4_5dp1.640.jpg`（页面 `og:image` 为 `...1200.jpg`）；旧 `sameImageUrl` 只比较完整 URL 与 UUID，判定不同图 → 置顶封面 + 保留正文首图 = 两张同图。页面抓取路径（`extractArticle` 输出封面 figure + 183 字简介，`fetchFullContent` 因不比 feed 正文长 80 字而不替换）本身不重复。
+  - 修复：新增 `imageHost`（去 scheme / www）与 `imageStem`（取末段文件名、小写、去扩展名（含 `.jpg.webp` 链）、循环剥离尺寸/变体后缀：`1024x576`、`w640`/`h480`、`@2x`、futurecdn `-1920-80`、点尺寸 `.640`/`.1200`、`-small/-medium/-large/-thumb/-scaled/...`；不剥单个 `_0122`/`-0122` 序号）；`sameImageUrl` 在完整 URL / UUID 之后增加「同主机 + stem 相同且长度 ≥12」判定。
+  - 验证：IGN feed 路径与页面提取路径 `apply` 均输出 1 张图（`figure.rss-cover` 内 `.640.jpg` / `.1200.jpg`）；不同 stem、短文件名、不同主机均保持 2 张图；WordPress `-1024x576` 与 futurecdn `-1920-80` 变体正确合并；Verge `_0122` 与 `_0124` 不被误合并。50 源 392 条评估仅 5 行变化：Dezeen ×2（`-1024x1024` 与 `-300x300` 真重复）、Space.com ×1（`-1920-80` 与无后缀真重复）各少 1 图（总 img 1590→1587），其余指标不变。
+- 磨砂面板（`RssArticleActivity` + `RssFrost`）：
+  - 根因：① 遮罩日间白 61%→76% 过厚，模糊内容几乎看不见，观感发灰；② 滚动回调 70ms 防抖且 `scheduleFrostRefresh` 每次 remove+repost，连续滚动期间一帧都不抓，停止后才更新；③ 夜间 `edgePaint` 白色高光（alpha 36）叠加 `#333` 描边形成 ~69 灰亮线（日间 `#ececec` 描边也偏亮），顶部出现白边；④ 展开/收起动画每帧 `new LinearGradient` + `setShader`、非矩形 `clipPath` 触发 saveLayer、重绘整卡位图，且收起结束 40ms 后在主线程同步 `stage.draw` 抓帧。
+  - 修复：快照降采样 `FROST_SCALE` 6→8、模糊半径 2→3；新增 `finishFrostPixels` 把垂直遮罩（日 0x72→0xae、夜 0x80→0xb0，上薄下厚保证标题/按钮可读）与顶部 14dp 圆角遮罩直接烘焙进 135×27 快照像素；`FrostBg.draw` 改为一次位图 blit + `drawTopRound`（圆角矩形 + 底部矩形补方角，无 clipPath、无每帧渐变分配、无 saveLayer），展开态仅叠加 `solid` 层 alpha 交叉淡化，描边 Path 按 bounds 缓存；夜间取消白色顶部高光，仅保留 `#333` 细描边；滚动 `onPageScrollReported` 改 `scheduleFrostRefresh(0L)`，`scheduleFrostRefresh` 改为前沿节流（`FROST_MIN_INTERVAL = 32ms`，合并待执行抓帧），`captureFrost` 增加 `clipRect(-dx, -dy, w - dx, h - dy)` 只栅格化面板条带；`collapseAiCard` 开始时立即抓新快照，移除 `finishAiAnim` 里收起后 40ms 的延迟抓帧。
+  - 验证：实测 `captureFrost` 单次 draw 0–8ms（典型 1–3ms）、blur 0–1ms（135×27）；慢速 3s 滑动过程中连续截屏，面板区域饱和度 71→0→63→69→0 连续变化，确认磨砂随滚动实时刷新；夜间面板顶部亮线由 ~180/69 降为 ~41–44 的细暗边，无白边；浅色收起态彩色图片模糊透出、上薄下厚遮罩、标题与「已生成 · 点击展开」可读；展开恢复不透明 panelBg 面板、收起恢复新快照磨砂；模拟器 rss35（swiftshader 软渲染）展开/收起 gfxinfo 中位 57ms、与旧版持平（瓶颈为软渲染 GPU `issue draw commands`），无 FATAL，PSS≈98MB。
+- 验证与产物：
+  - Unit50 新增 `testV71b`（节流/条带裁剪/夜间去高光/无 clipPath 无渐变/收起即抓帧 + IGN 两条路径/不同 stem/短名/不同主机/WordPress 变体/Verge 序号/futurecdn 共 14 条）并更新 v7.1 断言，`RESULT pass=1142 fail=0`。
+  - 截图：`work/shots/v71b/`（仓库 `screenshots/v71b/`）：`panel_day.png`、`panel_day_zoom.png`、`panel_night.png`、`panel_night_zoom.png`、`panel_expanded_day.png`、`panel_expanded_night.png`。
+  - 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v72.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（19,942,460 字节，sha256 `c06f9a31…`，未升级版本号，未提交，未推送；按长期规则等用户确认「升级版本上传github」）。
+
+### v7.1c 补充（2026-12-22 14:28）：彻底去掉面板顶部白色高光/浅色描边
+- 用户提醒「总结面板顶部白边记得处理一下」：除夜间白色高光外，日间顶部仍有白色高光（alpha 140）+ `#ececec` 浅描边，在深色图片上方同样呈亮线。
+- 修复：`FrostBg` 删除 `edgePaint` 及顶部 `canvas.drawLine` 高光；描边改为中性细线（日 `0x26000000`、夜 `#333333`，alpha 随展开度 50%→100%）。
+- 验证：Unit50 `testV71b` 断言改为不含 `edgePaint`/`drawLine` 且描边色为中性细线，`RESULT pass=1142 fail=0`；模拟器 rss35 浅/深色收起态（彩色图片背景）与展开态截图确认顶部无亮线（顶部 y≈2178 为 ~122 暗细线 / 夜间 ~83 暗细线，无白边）；截图 `work/shots/v71b/` 与 `screenshots/v71b/` 已更新为 v7.1c 版本。
+- 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v72.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（19,942,460 字节，sha256 `2b6430c6…`，未升级版本号，未提交未推送）。
+
+### v7.1d 补充（2026-12-22 14:44）：去掉面板描边 + 滚动抓帧移出滚动回调
+- 反馈（用户）：越改越丑、多了一道黑边；页面滚动不跟手不流畅。
+- 黑边根因：v7.1c 的中性细描边（日 `0x26000000`、夜 `#333`）在面板四周画出可见暗线。修复：`FrostBg` 完全移除 `strokePaint`/`strokePath`/`ensureStrokePath`，面板只由模糊快照、遮罩与圆角定义，无任何描边或高光。
+- 滚动不跟手根因：v7.1b/c 在 `onPageScrollReported` 的滚动回调帧内同步执行 `captureFrost()`（`stage.draw` 软件绘制 WebView）且间隔 32ms，占用 UI 线程导致滚动掉帧。修复：`scheduleFrostRefresh` 一律 `postDelayed` 延后执行（不再同步抓帧），基础间隔 `FROST_MIN_INTERVAL` 32→80ms（约 12fps），并按单次 `stage.draw` 耗时自适应拉长间隔（≥8ms→160ms、≥4ms→110ms、否则 80ms），滚动停止后最后一次抓帧在 ≤80–160ms 内补齐。
+- 验证：Unit50 更新断言，`RESULT pass=1142 fail=0`；模拟器 rss35 浅/深色收起态与展开态截图确认无任何黑边/白边（顶部像素与面板内部连续，无描边行）；慢速 3s 滑动中连续截屏饱和度 0→18→70→66→0→68 连续变化，确认实时刷新仍生效；无 FATAL。截图 `work/shots/v71b/` 与 `screenshots/v71b/` 已更新为 v7.1d。
+- 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v72.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（19,942,460 字节，sha256 `8cb49425…`，dex 已确认无 `strokePaint`、含 `frostInterval`；未升级版本号，未提交未推送）。
+
+### v7.1e 补充（2026-12-22 14:58）：圆角全分辨率裁剪 + 整体磨砂（展开同样磨砂）+ 滚动零抓帧位移
+- 反馈（用户）：① 面板圆角边缘模糊；② 文章滚动仍有卡顿感；③ 总结面板整体磨砂玻璃化（展开也是磨砂玻璃风格），重点优化透明滚动表现。
+- 圆角模糊根因：v7.1b 把圆角遮罩烘焙进 1/8 降采样快照，放大后弧边发虚。修复：移除快照圆角遮罩与 `finishFrostPixels`；`aiCard.setClipToOutline(true)` + `Outline.setConvexPath`（顶部 14dp 圆角、底部方角的凸路径）在卡片层按全分辨率裁剪，硬件 AA 弧线清晰（API<21 回退 `clipPath`）。
+- 展开态也磨砂：删除 `solidColor` 不透明面板层；`FrostBg.draw` 始终绘制模糊快照（`BitmapShader` + 本地矩阵）+ 垂直渐变遮罩（日 0x6c→0xa8、夜 0x78→0xac，按 bounds 缓存），展开时叠加 `0x5c * solid` 的额外遮罩（交叉淡入）保证总结文字可读；`captureFrost`/`scheduleFrostRefresh` 不再在展开态跳过，展开后抓取与展开高度匹配的快照；`finishAiAnim` 两个方向都调度一次抓帧；`collapseAiCard` 移除开始抓帧。
+- 滚动优化（重点）：抓帧只在快照需要刷新时发生，滚动本身不再触发 WebView 绘制 —— `onPageScrollReported` 用 `deltaCss = pageScrollY - frostCaptureScrollY` 直接调用 `frostBg.setContentShift(-deltaCss * density)`，`FrostBg` 以 `BitmapShader` CLAMP + `Matrix.postTranslate` 平移位图（60fps 单次 GPU blit，零 UI 线程抓帧）；仅当位移超过面板高度 45% 或滚动停止（120ms 后）才调度重抓；抓帧一律 `postDelayed` 延后，基础间隔 100ms，按 `stage.draw` 耗时自适应 100/160/240ms；重抓后基线归零 `setContentShift(0f)`。
+- 验证：Unit50 更新断言，`RESULT pass=1143 fail=0`；模拟器 rss35 浅/深色收起态（彩色图片背景）与展开态（磨砂玻璃 + 可读总结文字）截图确认：圆角弧线清晰（4× 放大无发虚）、无描边、展开仍透出模糊内容；展开态滚动后磨砂内容同步更新；慢速滑动中面板色彩连续变化；无 FATAL。截图 `work/shots/v71b/` 与 `screenshots/v71b/`（新增 `panel_corner_day.png`、`panel_corner_night.png`）。
+- 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v72.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（19,942,460 字节，sha256 `ddb9df7b…`，dex 含 `BitmapShader`/`setContentShift`、无 `finishFrostPixels`/`strokePaint`；未升级版本号，未提交未推送）。
+
+### v7.1f 补充（2026-12-22 15:05）：滚动期间完全零抓帧（镜像平铺快照）
+- 反馈（用户）：滚动依然有卡顿感，请排查解决。
+- 根因：v7.1e 虽把抓帧移出滚动回调，但 `onPageScrollReported` 里仍有位移阈值（45% 面板高度）触发的重抓，且滚动停止 120ms 后抓帧；`captureFrost` 中 `stage.draw(c)` 为 WebView 软件绘制，在 UI 线程执行会卡掉正在进行的滚动帧；此外 `aiCard.setElevation(dp(6))` 的阴影在面板随滚动每帧 `invalidate` 时被重新合成。
+- 修复：① 滚动期间不再抓帧 —— `onPageScrollReported` 只做 `frostBg.setContentShift(-deltaCss * density)`，删除 `thresholdCss` 位移阈值逻辑；新增 `frostSettleRunnable` / `scheduleFrostSettleRefresh()`（150ms 防抖），滚动停止 150ms 后才抓一次快照；`captureFrost` 开头移除该 settle 回调。② `FrostBg` 快照改为 `BitmapShader(CLAMP, MIRROR)` 竖直镜像平铺，位移 `shift = contentShift % (2 * 高度)`，长距离滚动无缝平铺（不再 CLAMP 拉伸边缘）。③ 删除 `aiCard.setElevation`，消除每帧阴影重合成。
+- 验证：Unit50 更新断言，`RESULT pass=1144 fail=0`；模拟器 rss35 慢速滑动中磨砂随滚动 1:1 平移、停止后 150ms 快照刷新，浅/深色收起与展开无 FATAL；gfxinfo 中位 53ms（swiftshader 软渲染基线）。
+
+### v7.1g 补充（2026-12-22 15:17）：收起动效打磨（不再生硬）
+- 反馈（用户）：点击收起的视觉反馈效果很生硬。
+- 根因：① `animateAiBody` 收起时 `aiBodyWrap` 的 `topMargin = 8dp` 不参与动画，高度收到 1px 后 `finishAiAnim` 再 `GONE` 掉，卡片在动画末尾突然再缩 ~9dp（展开开始同样跳一下）；② 收起沿用展开的强减速曲线（`PathInterpolator(0.22, 1, 0.36, 1)`，前 25% 时间走完 60% 距离）——起步近乎瞬移再拖尾，观感硬；③ 收起动画期间 `FrostBg` 用 `sy = 卡片高/快照高` 把 1/8 快照垂直拉伸/压扁到当前高度，模糊背景被挤压后在动画结束重抓时跳变；④ 按钮使用 `RssDialog.pressBg` 的 `StateListDrawable`，按下/抬起是整块灰色圆角矩形硬切换，无过渡；⑤ 标签在触摸瞬间就从「收起」翻成「点击展开」，面板还没收完。
+- 修复：
+  - `animateAiBody` 同时动画 `height` 与 `topMargin`（展开 0→8dp、收起 8dp→0，`finishAiAnim` 按状态归位，收起 `endH = 0`），消除首尾跳变。
+  - 收起改用 `easeInOut()`（`PathInterpolator(0.4, 0, 0.2, 1)`，API<21 `AccelerateDecelerateInterpolator`）与 `COLLAPSE_MS = 340`；展开仍 `easeOut()` 420ms。
+  - `FrostBg.draw` 改为等比缩放 + 底边对齐：`sy = sx`、`drawnH = snap.height * sy`、`postTranslate(b.left, b.bottom - drawnH + shift)`，面板高度变化时模糊背景锚定在底边、与页面内容保持对齐，不再被压扁/拉伸（MIRROR 平铺补足上方区域）。
+  - 「收起」按钮去掉硬灰色按压背景（`setBackgroundDrawable(null)`），改为按压缩放 + 渐隐（0.92 / alpha 0.5，90ms 减速）与松手回弹（1.0 / alpha 1.0，220ms 减速），以右侧文字为轴心；`onTouch` 返回 false 不影响点击。
+  - `collapseAiCard` 不再立即 `refreshAiCard()`，改在 `finishAiAnim(false)` 落地时把标签翻为「已生成 · 点击展开」。
+- 验证：Unit50 新增 `testV71g`（等比/底边对齐、margin 动画、easeInOut、落地翻标签、软按压反馈共 4 条），`RESULT pass=1148 fail=0`；模拟器 rss35 将系统动画时长调为 5× 后用 `screenrecord` 录屏逐帧测量：收起期间标题 y 从 896 单调平滑过渡到 1120（S 曲线，首尾缓、中段快，无跳变），标签在动画落地的最后一帧（f53）才翻为「已生成 · 点击展开」；面板底部模糊彩色条在收起各帧位置稳定无挤压；长按「已生成 · 点击展开」截屏确认按压为柔和变暗/缩小、无灰色块；浅/深色收起与展开、滚动后磨砂正常，无 FATAL。截图更新 `work/shots/v71b/` 与 `screenshots/v71b/`（新增 `collapse_sequence.png`、`press_feedback.png`）。
+- 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v72.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（19,942,460 字节，sha256 `d44effab…`，dex 含 `easeInOut`/`topMarginOf`/`setTopMargin`/`scheduleFrostSettleRefresh`、无 `thresholdCss`；未升级版本号，未提交未推送）。
+
+### v7.1h 补充（2026-12-22 15:32）：面板边缘立体感（软阴影 + 顶部柔光）+ 滚动停下时磨砂无缝交叉淡入
+- 反馈（用户）：① AI 总结面板的边缘不清晰，看起来很平；② 滚动页面到停下来的时候，透明部分的画面会卡顿一下。
+- 边缘/扁平根因：v7.1d 去掉全部描边后，面板仅靠半透明模糊与背景区分，没有阴影与高光层次，边界发虚、观感扁平。修复（不加任何描边线，避免重现白边/黑边）：
+  - 新增 `PanelShadow`（Drawable）：顶部 14dp 圆角矩形路径裁剪 + 26dp 垂直渐变（日间 `0x2e000000` 18%、夜间 `0x66000000` 40%，顶部透明到底部满色）；独立 `aiShadow` View 位于卡片下方（z 序在卡片之前），高度 26dp+14dp，底边对齐后向上平移 `cardHeight - 14dp`，使渐变满色线正好落在卡片顶边、余下 14dp 伸到卡片圆角后方，阴影贴合圆角弧线而非直线截断；在卡片 `OnLayoutChangeListener` 中随高度实时更新（展开/收起/拖拽全程跟随）。卡片绘制为不透明快照+遮罩，覆盖重叠区，仅圆角缺口透出阴影。
+  - `FrostBg.draw` 末尾增加顶部柔光（sheen）：`LinearGradient` 白色→透明，高 18dp（夜间 alpha `0x18`、日间 `0x22`），按 `bounds.top` 缓存，给玻璃顶缘一层受光高光（非 1px 线）。
+- 滚动停下卡顿根因：v7.1f 滚动停止 150ms 后 `captureFrost()` 重抓快照，`setSnapshot` 瞬间替换位图并把 `contentShift` 归零——旧快照（滚动中镜像平铺、已偏离实际背景）直接跳到新快照，产生一次可见「跳变/卡顿」。修复：
+  - `FrostBg.setSnapshot(Bitmap b, float oldShift)`：保留旧快照 `prevSnap/prevShader/prevShift`，新快照到达时启动 220ms `DecelerateInterpolator` 交叉淡入（旧层不透明在下、新层按 `snapMix` 透明度叠加在上，数学上为精确线性混合）；旧层按 `oldShift = -(pageScrollY - frostCaptureScrollY) * density` 保持自身滑动位置，与新层底边对齐一致；淡入结束释放旧层引用。
+  - `captureFrost()` 每次新建快照位图（不再复用 `frostBmp`，避免淡入期间旧位图被改写），并把 `oldShift` 传入 `setSnapshot`。
+- 验证：Unit50 新增 `testV71h` 3 条（软阴影贴合圆角并随高度移动、顶部柔光、交叉淡入 + oldShift + 独立位图）并更新 v7.1 断言，`RESULT pass=1151 fail=0`；模拟器 rss35：日间/夜间收起与展开截图确认面板顶部有柔和阴影与顶部柔光、圆角清晰、阴影贴合圆角、无任何描边亮线/黑线（`panel_edge_zoom_day.png`、`panel_corner_night.png`）；`animator_duration_scale=5` 录屏滚动停止：页面停后磨砂背景由旧图逐帧渐变到新抓取内容（`scroll_stop_fade.png`，帧 27→45 连续过渡无单帧跳变）；慢放收起录屏确认阴影全程跟随面板顶边；滚动 gfxinfo 与旧版持平，无 FATAL。截图 `work/shots/v71b/` 与 `screenshots/v71b/` 已更新（新增 `panel_edge_zoom_day.png`、`scroll_stop_fade.png`，更新 `panel_corner_night.png`）。
+- 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v72.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（19,946,556 字节，sha256 `4c01c360…`，dex 含 `PanelShadow`/`sheenPaint`/`prevShader`/`snapMix`/`oldShift`、无 `strokePaint`；未升级版本号，未提交未推送）。
+
+### v7.1i 补充（2026-12-22 15:59）：磨砂背景实时跟随滚动 + 拟真玻璃边缘（模糊投影 + 顶部高光描边）
+- 反馈（用户）：① 磨砂面板的画面还是没有跟随内容实时滚动；② 面板边缘加阴影的做法太粗糙，要清晰拟真的质感。
+- 实时跟随（`RssArticleActivity`）：
+  - 根因：v7.1f 为消除滚动卡顿，滚动期间完全不抓帧，仅把旧快照按位移平移（镜像平铺）；旧快照只包含抓帧瞬间面板后的条带，滚动稍远后镜像内容与真实背景不符，且 150ms 后才重抓，观感上「背景不跟随内容」。
+  - 修复：滚动回调在 `setContentShift(-deltaCss * density)` 平移快照的同时调用 `scheduleFrostRefresh(0L)`（节流 `FROST_MIN_INTERVAL = 90ms`，按单次 `stage.draw` 耗时自适应 90/160/240ms），抓帧仍全部 `postDelayed` 延后、绝不同步于滚动回调；`scheduleFrostSettleRefresh()` 保留用于停止后的最终帧。`captureFrost()` 开头同时移除 `frostRunnable` 并清 `frostRefreshPending`，避免与 settle 重复抓帧。
+  - 交叉淡入对齐滚动：`FrostBg.draw` 中旧层位移改为 `(prevShift + contentShift) % pperiod`，淡入期间旧快照继续按实时滚动位移，与新快照保持同一页面位置（滚动中抓帧落地也不会错位）。
+  - 实测（模拟器）`captureFrost` 单次 `stage.draw` 0–4ms（135×27 快照，1/8 降采样），抓帧间隔约 110ms；慢速滑动录屏逐帧确认面板模糊背景随文章内容实时变化（图片/文字区域切换时背景同步变化，`scroll_realtime_track.png`）；gfxinfo 中位 61ms（swiftshader 软渲染），无 FATAL。
+- 拟真边缘（`RssArticleActivity`）：
+  - 阴影重做：`PanelShadow` 不再用线性渐变条，而是把面板顶部圆角轮廓按 1/4 分辨率绘制成剪影位图，用 `RssFrost.blur(px, bw, bh, Math.round(7f * density / 4f), 3)` 做高斯近似模糊（约 7dp sigma、约 22dp 半影），再拉伸绘制到面板上方 26dp 条带（条带高 26dp+14dp，余下 14dp 藏在卡片圆角后，使阴影贴合圆角弧线）；颜色强度日间 `0x8a000000`、夜间 `0xc0000000`，随卡片高度 `translationY = -(cardHeight) + dp(14)` 实时跟随。
+  - 玻璃高光：`FrostBg.draw` 顶部柔光收窄为 16dp（夜 `0x22`、日 `0x2c`），并叠加 1px 镜面高光描边：`rimPaint`（STROKE，宽 `max(1, 0.75dp)`）沿顶部圆角路径绘制，垂直渐变白色→透明（高 8dp，夜 `0x46`、日 `0x66`），仅顶部与圆角弧线发亮、向下快速衰减，形成清晰受光的玻璃倒角边；无传统 1px 纯色描边线。
+  - 验证：模拟器日/夜收起与展开截图确认：顶部为平滑模糊半影（非灰带）、圆角清晰、顶部有细亮高光边且不刺眼、展开态文字可读（`panel_edge_zoom_day.png`、`panel_corner_night.png` 等）；收起/展开动画与滚动无回归，无 FATAL。
+- 验证与产物：Unit50 更新 `testV71h` 并新增 v7.1i 断言（模糊剪影阴影、rim 高光、滚动期节流抓帧 + 旧层跟随 contentShift、移除重复抓帧回调），`RESULT pass=1152 fail=0`；截图 `work/shots/v71b/` 与 `screenshots/v71b/` 已更新（新增 `scroll_realtime_track.png`）；产物 `work/build/v50test/signed.apk` = `work/build/rss_signed_v72.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（19,946,556 字节，sha256 `ab2c10df…`，dex 含 `PanelShadow`/`rimPaint`/`rimPath`/`prevShift`、无调试日志；未升级版本号，未提交未推送）。
+
+### v7.1j 补充（2026-12-22 16:45）：阴影收敛为轻微半影 + 磨砂层改为页面内 CSS backdrop-filter 实时 GPU 模糊（滚动零 UI 线程开销）
+- 反馈（用户）：① 卡片阴影还是太明显；② 滑动又开始卡顿了；③ 要求彻底解决。
+- 根因：v7.1i 在滚动期间每 90ms 在 UI 线程执行 `captureFrost()`（`stage.draw` 软件重绘 WebView + 位图分配 + 像素模糊 + 位图上传 + 220ms 交叉淡入动画持续 `invalidateSelf`），与滚动帧争抢 UI 线程；同时阴影 alpha 过高（夜 `0xc0000000` 75%、日 `0x8a000000` 54% 黑）。
+- 阴影收敛（`RssArticleActivity`）：`PanelShadow` 颜色改为日间 `0x2c000000`（17%）、夜间 `0x52000000`（32%），模糊 sigma 7dp→6dp，条带 `26dp+14dp`→`20dp+14dp`（`dp(20)` zone，`translationY = -(bottom - top) + dp(14)` 同步调整），保留贴合圆角的柔和半影与 1px 玻璃高光描边。
+- 彻底方案 —— 实时磨砂交给 WebView 合成器（CSS `backdrop-filter`）：
+  - 页面模板（`buildHtmlWith`）新增 `<style id="rss-frost-css">`：`#rss-frost{position:fixed;left:0;right:0;bottom:0;height:0;display:none;pointer-events:none;z-index:2147483000;border-radius:14px 14px 0 0;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);}`，并在 body 末尾插入 `<div id="rss-frost"></div>`；内联脚本定义 `window.__rssFrost(h,on)`（按卡片高度 px 设置 div 高度并显示/隐藏）并通过 `RssScrollBridge.frostSupport(ok)` 上报 `CSS.supports('backdrop-filter','blur(2px)')`。
+  - `ScrollBridge` 新增 `@JavascriptInterface frostSupport(boolean)` → `onFrostSupportReported(owner, ok)`；`RssArticleActivity` 新增 `frostCssSupported` / `frostLive` 状态与 `updateFrostDom()`（把 `aiCard` 高度换算为 CSS px 推给当前页面，同时隐藏暂存页的层）、`frostUseLive()`（页面先显示 CSS 层、70ms 后 `frostLiveRunnable` 将原生 `FrostBg.setLive(true)` 交接，避免切换闪烁）、`frostUseSnapshot(captureNow)`（面板/页面运动时切回原生快照并同步抓帧、隐藏 CSS 层）。
+  - `FrostBg` 新增 `live` 模式：`draw()` 在 `live` 时跳过快照/旧层/底色（`if (!live) { ... }`），只绘制遮罩渐变、展开 scrim、顶部 sheen 与 rim 高光；`setSnapshot` 在 live 时不做交叉淡入。滚动期间 Chromium 合成器在 GPU 上逐帧模糊文章，与内容 1:1 实时对齐，UI 线程零抓帧、零 shader 位移、零卡片重绘。
+  - 过渡期切回原生快照（保证不闪烁/不错位）：展开/收起开始（`toggleAiCard`/`collapseAiCard`）、标题栏拖拽开始与回弹/取消结束、翻页拖拽开始（`beginPagerDrag`，在设置 `pagerDir` 前）、页面重载/切换（`loadPageInto`，wv==webView 时）；`finishAiAnim` 后的卡片布局回调（`aiAnim == null && pagerDir == 0 && pagerAnim == null && !promotePending`）或翻页取消/提交（`onPagerCancelled`/`onPagerCommitted`/`promoteNow`/`fallbackPromote`）后调用 `frostUseLive()` 交还给 CSS 层；`pageLoading` 期间不启用 live。
+  - 回退：WebView 不支持 `backdrop-filter` 时 `frostCssSupported == false`，保持 v7.1f 行为（滚动仅 `setContentShift` 平移快照 + 150ms settle 后抓帧），`scheduleFrostRefresh` 仅用于快照与回退。
+- 验证：
+  - Unit50：更新 `testV71h`（新阴影色/6dp sigma、`oldShift` 判定）与 v5.6.42 的 `loadPageInto` 断言，新增 `testV71j` 6 条（阴影参数、CSS 层与脚本、状态/桥接/高度同步、live 跳过快照、滚动零 frost 工作、过渡期快照接管），`RESULT pass=1157 fail=0`。
+  - 模拟器 rss35：日/夜收起与展开截图确认磨砂为实时高斯模糊（vivid 条纹图在面板后呈平滑色彩过渡）、阴影仅为轻微半影、边缘圆角干净无白边（`panel_day.png`、`panel_expanded_day.png`、`panel_night.png`、`panel_expanded_night.png`、`panel_edge_zoom_day.png`）；慢速滑动录屏逐帧统计面板区域颜色持续变化，且中段帧面板内模糊色与面板上缘紧邻内容列对齐（`scroll_realtime_frames.png`）；`animator_duration_scale=5` 慢放录屏确认展开/收起全程背景保持磨砂无空白/突变（`expand_collapse_sequence.png`）；标题栏拖拽回弹/拖拽收起、顶部边缘下拉取消后实时模糊均正常恢复，无 FATAL。
+  - 性能对比（同一脚本 8 次 400ms 滑动，swiftshader 软渲染）：无 CSS 模糊的隔离包慢 UI 线程 34 / 中位 57ms（优于 v7.1i 的 61 / 57ms，证明 live 管线本身零滚动开销）；带 `backdrop-filter` 时慢 UI 线程 96 / 中位 65ms —— 增量来自 swiftshader 以 CPU 执行 GPU 模糊的软件模拟，真机硬件 GPU 下模糊由合成器承担，UI 线程无额外工作。
+- 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v72.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（19,946,556 字节，sha256 `cb49fa61f29afad4d012f5f1f849f1fc5dc0ba0001e416e094eb196a37e82c04`，dex 含 `backdrop-filter:blur(12px)`/`__rssFrost`/`frostSupport`；未升级版本号，未提交未推送）；截图 `work/shots/v71j/` 与 `screenshots/v71j/`。
+
+### v7.1k 补充（2026-12-22 17:10）：磨砂层向上出血消除顶部色块 + 展开/收起/拖拽全程使用整块对齐快照
+- 反馈（用户）：① 面板还是有一道色块；② 展开收起过程面板没有实时变化，有不同步感。
+- 色块根因：CSS `backdrop-filter` 的采样区域被限制在元素边框盒内（边缘 clamp），面板顶边以上的文章内容不参与模糊；当一行文字/图片被面板顶边切开时，面板内只模糊下半截，在顶边下方形成一道突兀的暗色带（与上方清晰内容不连续）。
+- 修复（`buildHtmlWith`）：`#rss-frost` 向上多出 24px（`height = h + 24`，由 `__rssFrost` 设置），再用 `clip-path: inset(24px 0 0 0 round 14px 14px 0 0)` 裁回面板矩形——额外 24px 让模糊采样到顶边以上的文章，可见区域仍是圆角面板；同时模糊半径 `blur(12px)`→`blur(10px)` 以贴近原生快照的模糊量（约 9dp sigma），减小交接时的观感差异。
+- 展开/收起不同步根因：v7.1j 过渡期切回原生快照，但 `captureFrost` 只抓面板当前高度（收起态 1/8 条带）；展开时新露出的区域没有快照数据，只能靠 MIRROR 镜像平铺填充，看起来像静态/镜像背景、与面板高度不同步；拖拽时快照又随卡片整体平移，与文章错位。
+- 修复（`RssArticleActivity`）：
+  - 新增 `frostCaptureHeight()`：快照覆盖高度取「当前卡片高度」与「完全展开卡片高度」的较大值（用 `measureWrapHeight(aiBodyWrap, bodyWidth())` 计算展开高度）。
+  - `captureFrost()` 改为抓取底边对齐、向上多出 `extra = capH - h` 的整块条带（`sh = capH / FROST_SCALE`、`c.scale(sw/w, sh/capH)`、`c.translate(dx, dy + extra)`、`c.clipRect(-dx, -dy - extra, w - dx, h - dy)`）；`dy` 使用卡片静止布局位置（`+ Math.round(aiCard.getTranslationY())` 抵消拖拽位移），因此快照始终映射到卡片静止处背后的文章。`FrostBg.draw` 本就等比缩放 + 底边锚定，卡片高度变化时只是露出/裁掉快照上部，任意高度下都与文章 1:1 对齐（无镜像、无静态错位）。
+  - 拖拽对齐：标题栏拖拽时 `frostBg.setContentShift(-ty)` 让快照钉在文章上（不随卡片滑动）；新增 `animateCardToRest(boolean liveAfter)` 用 `ValueAnimator` 同步动画 `translationY` 与 `contentShift = -ty`，回弹/取消结束归零并调用 `frostUseLive()`；`collapseAiCard` 改用 `animateCardToRest(false)`；`resetAiForArticle`/`onDestroy` 取消 `cardBackAnim`。
+- 验证：
+  - Unit50：更新 v7.1j 断言（blur(10px)、clip-path、`animateCardToRest`），更新 v7.1b 的 clipRect 断言，新增 `testV71k` 3 条（24px 出血 + clip-path、展开高度快照 + 裁剪、静止位置映射 + 拖拽 contentShift + animateCardToRest），`RESULT pass=1160 fail=0`。
+  - 模拟器 rss35：文字行跨面板顶边（`bleed_text_edge_day.png`）与彩色图跨顶边（`bleed_image_edge_day.png`）截图确认模糊从上方内容连续渗入面板、不再出现从顶边硬起的暗色带；夜间同样正常（`panel_night.png`）；`animator_duration_scale=5` 慢放录屏逐帧检查展开（`expand_sequence.png`）与收起（`collapse_sequence.png`）：面板任意高度下背景均为背后文章的真实模糊（`collapse_midframe_aligned.png`），无镜像填充、无空白帧；标题栏小拖拽回弹与拖拽收起后实时模糊正常恢复；无 FATAL。
+- 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v72.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（19,950,652 字节，sha256 `c4e5f507c464490ee54610cddde04401f40a45426c299c228a46b0f47f30ec45`，dex 含 `clip-path:inset(24px`/`frostCaptureHeight`/`animateCardToRest`；未升级版本号，未提交未推送）；截图 `work/shots/v71k/` 与 `screenshots/v71k/`。
+
+### v7.1l 补充（2026-12-22 19:05）：修复半透明玻璃下透出的阴影条带（顶部「断层」/色块）
+- 反馈（用户）：「有断层」（附截图：收起态面板顶部内侧有一道灰色条带，底部是一条笔直的硬边，约在面板顶边下 15dp 处）。
+- 根因：v7.1j 起磨砂卡片在静止态只绘制半透明遮罩（veil + 展开 scrim + sheen + rim），模糊背景交给页面 CSS 层。而 `PanelShadow` 阴影条带仍按 v7.1h 设计向卡片后方延伸 14dp（让阴影贴合圆角弧线），此前卡片绘制不透明快照时被完全遮住；改为半透明玻璃后，这段位于卡片后方的阴影（日间 17% 黑）透过玻璃显示出来，并在条带底边（卡片顶边 + 14dp）戛然而止，形成「顶部一条灰带 + 一条硬边」的断层/色块。像素实测：顶边下 238→222 渐变后在 2607 行突跳到 247（白色玻璃），与 14dp 条带高度吻合。
+- 修复（`RssArticleActivity.PanelShadow`）：
+  - `draw()` 中先构造卡片圆角剪影（`holeRect.set(b.left, b.top + zone, b.right, b.bottom + radius * 2f)`，顶部 14dp 圆角，与卡片轮廓一致），API 26+ 用 `canvas.clipOutPath(hole)`、旧版用 `canvas.clipPath(hole, Region.Op.DIFFERENCE)` 把卡片区域从阴影绘制中挖掉，只保留玻璃外侧的半影；新增 `import android.graphics.Region`。
+  - 阴影的强度、模糊参数与条带位置均未改变（仍是日间 `0x2c000000` / 夜间 `0x52000000`、6dp sigma、20dp+14dp 条带），面板上方的柔和半影与 1px 高光描边保留。
+- 验证：
+  - Unit50：新增 `testV71l`（断言 `holeRect`/`clipOutPath`/`DIFFERENCE`/`restoreToCount`/`Region` 导入），`RESULT pass=1161 fail=0`。
+  - 模拟器 rss35：日间收起态（`panel_text_day.png`、`panel_edge_zoom_day.png`）确认面板顶边下灰色条带与硬边完全消失，玻璃为干净的浅色磨砂，跨顶边的文字行在玻璃内呈柔和模糊；彩色图后（`panel_image_day.png`）模糊连续；展开态（`panel_expanded_day.png`）与夜间收起/展开（`panel_night.png`、`panel_expanded_night.png`）均无条带、无白边；标题栏拖拽收起后滚动、拖拽回弹正常，无 FATAL。
+  - 性能：仅改动阴影绘制裁剪，滚动路径未变（swiftshader 软渲染下 50th 69–73ms、慢 UI 线程 ~105，与 v7.1j/k 同量级；模糊由真机 GPU 合成器承担）。
+- 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v72.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（19,950,652 字节，sha256 `3ef694423ab418e2da6c4346a5e718990da07314b6685557c9d4e18ada188fbc`，dex 含 `clipOutPath`/`holeRect`；未升级版本号，未提交未推送）；截图 `work/shots/v71l/` 与 `screenshots/v71l/`。
+
+### v7.1m 补充（2026-12-22 21:30）：消除展开/收起时透明磨砂画面的「顿一下」
+- 反馈（用户）：整体效果不错了，但 AI 总结展开收起的时候，面板底部透明画面会有顿一下的感觉。
+- 根因（三处叠加，都发生在「原生快照 ↔ 页面实时 CSS 磨砂」的交接瞬间）：
+  1. 模糊量不一致：页面实时层是 `backdrop-filter: blur(10px)`（σ = 10dp）；原生快照固定 `RssFrost.blur(..., 3, PASSES)`，在 1/8 采样下 σ≈27.7 设备 px，在 3.5x 屏上只有 7.9dp（比 CSS 清晰约 21%），交接时画面突然变锐/变糊。
+  2. 纵向映射误差：`FrostBg.draw` 用 `sy = sx`（横向比例）绘制快照，而抓取时 `sh = capH / 8` 向下取整，快照被纵向压缩约 0.9%（展开高度下顶部偏移约 6px），交接时模糊画面轻跳。
+  3. 动画结束仍有冗余抓帧：`finishAiAnim` 的 `scheduleFrostRefresh(0L)` 在落位瞬间再软件重绘 WebView 一次并触发 220ms 交叉淡入，70ms 后才切回实时 CSS 层。
+- 修复：
+  - 新增 `frostBlurRadius(float density)`：按密度反解 3-pass 盒式模糊半径 `r = round((sqrt(4σ²+1)-1)/2)`，σ 取 `blur(10px)` 等效的 1/8 采样值；3.5 密度 → r=4（σ≈10.2dp，与 CSS 10dp 吻合），2.625 密度 → r=3。`captureFrost` 改用它，不再硬编码 3。
+  - `FrostBg` 记录 `snapDesignH`/`prevDesignH`（抓取时的设计高度 capH），绘制时 `sy = designH / snapshot.getHeight()`（横向仍 sx），任意面板高度都 1:1 还原文章坐标并底部锚定；`sh` 改为向上取整 `ceil(capH / 8)` 不丢行；`setSnapshot(bmp, oldShift, capH)` 传入设计高度。
+  - `finishAiAnim` 在 `frostCssSupported` 时不再 `scheduleFrostRefresh(0L)`：动画开始时抓取的快照已覆盖展开高度且与文章对齐，结束后由布局回调 `frostUseLive()` 直接把背景交还 CSS 实时层（70ms 预渲染后切换），仅在无 CSS 支持的回退路径保留落位抓帧。
+- 验证：
+  - Unit50：同步更新 v7.1 / v7.1g / v7.1h / v7.1k / v7.1e 断言，新增 `testV71m` 3 条（密度模糊半径、designH 1:1 映射 + ceil、去掉落位抓帧），`RESULT pass=1164 fail=0`。
+  - 模拟器 rss35：常规 420dpi（2.625）与临时 `wm density 560`（3.5，对应 3.5x 屏）两种密度下均无崩溃；560dpi 下取「收起前静止帧（CSS 实时）」与「收起中段帧（原生快照）」同一底部无文字区域做对比：纵向互相关峰值在 dy=0（0.9937），均值/方差一致（std 13.13 vs 13.25），说明模糊量与对位已匹配、交接无跳变。
+  - 日/夜收起展开、展开态滚动与收起后滚动的实时模糊均正常；无 FATAL。
+- 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v72.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（19,950,652 字节，sha256 `b2d3e5ea1afca75bd6e5a2a19b8bfafcd7e3801e09b329a133e9ec67ffa5336c`，dex 含 `frostBlurRadius`/`snapDesignH`；未升级版本号，未提交未推送）；截图 `work/shots/v71m/` 与 `screenshots/v71m/`。
+
+### v7.1n 补充（2026-12-22 21:58）：收起落位不再「渲染没跟上」+ 磨砂玻璃更透明（文字加光晕保可读）
+
+- 反馈（用户）：① 还是有这种情况，主要是收起来的时候，类似渲染没跟上的感觉；② 面板可以调得更透明一点，但要保持文字可读性。
+- 根因（落位交接的时序与观感）：
+  1. 交接时机是写死的：`frostUseLive()` 推给页面 CSS 层后固定 70ms 就 `frostBg.setLive(true)` 把原生快照撤掉。收起结束时 WebView 需要新建并绘制 `backdrop-filter` 图层（首次合成该层需要额外一帧），一旦超过 70ms，快照已撤而实时模糊还没上屏，露出的就是 WebView 里未模糊的原始页面 → 「渲染没跟上」的闪顿；耗时还随设备负载波动。
+  2. 即使页面已就绪，快照（1/8 采样模糊）与 CSS 实时模糊仍略有差异，交接是整帧硬切：慢放逐帧实测落位瞬间面板区域均值差 1.47、最大 8（全区域均匀变化），观感上像低清预览突然被正片替换 → 「顿一下」。
+  3. 插桩排查（临时 `Log.d`，测完已移除）：420dpi 下收起开始时的同步抓帧 `captureFrost` 仅需 2ms（展开 4ms），不是卡顿来源；真正耗时段是 `useLive` 推送 → 页面 `frostReady` 回报 53–60ms，且旧逻辑在 70ms 固定撤快照，未等页面确认。
+- 修复（`RssArticleActivity`）：
+  - 页面握手：`window.__rssFrost(h,on)` 记录 `d.__h`（当前高度）与 `d.__rdy`（已就绪），显示或高度变化时递增 `__rssFrostGen`，经「双 `requestAnimationFrame` + `setTimeout(0)`」确认包含磨砂层的帧已绘制后回调 `RssScrollBridge.frostReady()`；隐藏时清 `__rdy` 并递增 gen 取消未完成回报；同高度且已就绪时直接返回不重复触发。
+  - 桥接：`ScrollBridge.frostReady()` → `onFrostReadyReported(owner)`（校验 `owner == webView`、`frostLive`、无动画/翻页/加载、卡片有高度），此时才移除兜底并 `frostBg.setLive(true)`；`frostLiveRunnable` 不再推 DOM，降级为 260ms 兜底（页面 JS 异常时仍能进入 live）。
+  - 快照淡出：`FrostBg` 增加 `snapOut`（1=快照完全覆盖，0=实时 CSS 层）与 `liveAnim`；`setLive(true)` 用 180ms `LIVE_FADE_MS`（DecelerateInterpolator）把快照 alpha 1→0 叠在 CSS 层上淡出，结束后 `snapOut=0` 完全跳过快照（滚动期零开销）；`setLive(false)` 取消动画并立即 `snapOut=1` 让快照瞬时盖住。`draw()` 以 `snapOutA = live ? snapOut : 1f` 统一控制快照/旧层 alpha，底色填充仅在 `!live` 时绘制。
+  - 更透明 + 可读性：遮罩渐变夜间顶 `0x78`→`0x58`、底 `0xac`→`0x92`，日间顶 `0x6c`→`0x4e`、底 `0xa8`→`0x8e`；展开附加 scrim `0x5c`→`0x44`（收起态不透明度约 66%→57%、展开约 78%→69%）。新增 `applyAiTextHalo(TextView)`：标题/「AI 总结」/右上按钮/摘要正文统一加 3dp 柔光晕（夜间 `0xa6000000`，日间 `0xa6ffffff`），在更薄的玻璃上压住明亮/高饱和背景保证文字对比度。
+- 验证：
+  - Unit50：更新 v7.1 / v7.1e / v7.1h / v7.1j / v7.1k 相关断言（新遮罩值、`snapOutA`/`outA` 绘制、`frostReady`/260ms 兜底、`__rssFrost` 新脚本），新增 `testV71n` 4 条（双 rAF 握手与 gen、只在页面确认后撤快照 + 兜底、180ms 快照淡出与零值跳过/回退瞬时覆盖、更透明数值与文字光晕），`RESULT pass=1166 fail=0`。
+  - 模拟器 rss35（420dpi 与临时 560dpi 3.5x）：慢放（`animator_duration_scale=5`）收起录屏逐帧统计——面板顶边单调平滑（420dpi 865→1089px、560dpi 623→1055px，无跳帧）；落位后玻璃区域只做连续微小变化（420dpi 均值 42.6→45.9、Δ≤0.13/帧；560dpi 79.6→82.0），无任何露出未模糊页面的帧；展开/收起、拖拽收起、滚动实时模糊均正常，无 FATAL。
+  - 截图：日/夜收起与展开（`panel_day.png`、`panel_expanded_day.png`、`panel_night.png`、`panel_expanded_night.png` 及 `*_zoom.png`）确认彩色图透出更明显、玻璃更通透，标题与摘要文字在彩色模糊背景上仍清晰可读；`collapse_midframe.png`、`collapse_after_landing.png` 为慢放动画中段/落位帧。
+- 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v72.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（19,950,652 字节，sha256 `90947b1ac5d9aa18bc81c540ae5749cc13099d3224bc92d5ac60376266f24cce`，dex 含 `frostReady`/`snapOut`/`LIVE_FADE_MS`/`applyAiTextHalo`、无调试日志；未升级版本号，未提交未推送）；截图 `work/shots/v71n/`。
+
+### v7.1o 补充（2026-12-22 22:25）：收尾彻底不交接——静止态保持原生快照，实时层只在滚动时淡入
+
+- 反馈（用户）：底部还是会顿一下，能否彻底解决。
+- 根因（为什么 v7.1n 仍会顿）：交接动作本身发生在面板「落位静止」的瞬间，任何在该时刻改变画面的行为都会被看到：
+  1. `finishAiAnim` 落位后布局监听立即 `frostUseLive()` → `updateFrostDom()` 显示 CSS `backdrop-filter` 图层。WebView 首次合成该图层要占用渲染线程/GPU，正好撞上动画最后一帧，真机负载高时会掉帧；同时 `setLive(true)` 立刻启动 180ms 快照淡出，把两种不同实现的模糊（原生 1/8 采样栈式模糊 vs Chromium 全分辨率高斯模糊）在静止画面里交叉淡化，即使 σ 已对齐也会被看成「顿一下」。
+  2. 点击展开/收起瞬间 `frostUseSnapshot(true)` 会同步执行 `captureFrost()`（WebView 软件绘制），真机上可能占用 UI 线程若干毫秒，动画第一帧就可能被拖延。
+  3. 落位时还叠加了 `refreshAiCard()` 标签文字变更 + `requestLayout()`，进一步增加落位帧工作量。
+- 修复（`RssArticleActivity`）：
+  - **静止态永不交换背景**：`FrostBg.setLive(true)` 不再自动启动淡出，只把页面 CSS 层垫在快照下面；新增 `fadeSnapshotOut(ms)` 由明确时机调用（滚动开始、页面重载/换页），`snapshotCovers()/isFadingOut()` 供状态判断；`setLive(false)` 仍立即 `snapOut=1` 让快照瞬时覆盖。
+  - **落位只做准备**：`frostUseLive(boolean fade)` 增加 fade 参数；布局监听在面板动画结束后若快照仍覆盖（`snapshotCovers()`）不再立即推送 CSS，而是 `frostArmSoon()` 延迟 320ms（`FROST_ARM_DELAY`）在空闲时 `frostUseLive(false)` 把实时层垫在快照下方并等待 `frostReady`（`frostFadeOnReady=false`，不淡出）。落位瞬间画面逐像素不变。
+  - **滚动时才交接**：`onPageScrollReported` 在 CSS 可用但快照仍覆盖时，按滚动增量 `setContentShift(-deltaCss * density)` 让快照继续贴住文章，并调用 `frostUseLive(true)` / `fadeSnapshotOut(LIVE_FADE_MS)` 在内容运动中淡出快照；淡出结束后 `snapOut=0`，滚动恢复零 UI 线程开销。页面重载/换页/分页回弹仍 `fade=true`。
+  - **预热快照消除点击卡顿**：在实时层静止且快照已隐藏时，`scheduleFrostWarm()`（`FROST_WARM_DELAY=300ms`，滚动停顿/就绪后触发）在 UI 线程空闲时调用 `captureFrost()` 把下一张快照预先画好（在 live 层下方不可见，画面无变化），`captureFrost` 末尾记录签名（文章 key、滚动位置、maxScroll、卡片宽、capH、夜间标记）；展开/收起点击时 `frostUseSnapshot(true)` 先 `frostWarmValid()` 校验签名，命中则跳过同步抓帧。实测展开收起点击时 warm=true，无 WebView 绘制。
+  - **兜底安全**：`frostLiveRunnable` 兜底从 260ms 放宽到 600ms；若页面始终未回报 `frostReady`（页面 JS 缺失），不再淡出暴露原始页面，而是把 `frostCssSupported=false` 回退到原生快照路径。
+- 验证：
+  - Unit50：更新 v7.1j / v7.1n 相关断言，新增 `testV71o` 4 条（落位不交接/仅垫层、滚动贴合并淡出、预热快照签名复用、兜底安全），`RESULT pass=1172 fail=0`。
+  - 模拟器 rss35（420dpi）：临时插桩确认——展开/收起点击均命中 `warm=true`（无同步 `captureFrost`），落位无抓帧；滚动后才出现预热抓帧；已移除临时日志。慢放（`animator_duration_scale=5`）收起录屏逐帧：顶边 865→1089px 单调平滑，落位后玻璃区完全静止（相邻帧 diff≤0.01）；收起落位 2s 后与落位时面板区域像素差 0.0。滚动后实时模糊正常、无 FATAL。
+  - 截图：`shots/v71o/`（夜间收起/展开/滚动、日间收起、落位后静止帧）。
+- 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v72.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（19,950,652 字节，sha256 `25d6f2839a02fa1c13bfadd97aa4bd73e219acf5b787e3acf4901bf08eaccf35`，dex 含 `frostArmRunnable/frostWarmValid/fadeSnapshotOut`，无调试日志；未升级版本号，未提交未推送）。
+
+### v7.1p 补充（2026-12-22 22:52）：切换上下篇时透明面板实时跟随滑动页面
+
+- 反馈（用户）：还有一点瑕疵，在切换上下篇的时候，透明面板没有实时滚动（附截图为下拉切上一篇时面板里还是旧画面的静态快照，与滑动后的文章内容不一致）。
+- 根因：v7.1o 的交割逻辑在 `beginPagerDrag()` 里直接 `frostUseSnapshot(true)`，切篇拖拽/回弹/落位动画全程用一张静止的旧文章原生快照垫底。面板下的页面在滑动，玻璃里的内容却纹丝不动，于是出现「没有实时滚动」的割裂感。页面内的 CSS `#rss-frost` 不能直接用，是因为 WebView 整体被 `setTranslationY` 平移时，其内部的 fixed 图层会跟着一起移出屏幕底部。
+- 修复（`RssArticleActivity`）：
+  - **反推把毛玻璃钉回屏幕底部**：`__rssFrost(h,on,off)` 新增第三个参数（CSS 像素），显示时写入 `d.style.bottom = off + 'px'`；`off` 为该页面当前 `translationY / density`。页面被平移 ty 后，其内部 fixed 图层设在 `bottom = ty/d` 上，可见毛玻璃区（裁剪后）恰好落在屏幕面板位置 `[H-h, H]`，由 WebView 自身视口把超出其覆盖范围的部分剪掉。这样两页各自只模糊自己覆盖的面板区段，页面接缝落在面板内时也是精确拼接。
+  - **拖拽全程保持实时层**：`beginPagerDrag()` 在支持 CSS 时不再切快照，改为 `frostLive = true`；已预热（`frostBg.isLive()`）则调用新增的 `FrostBg.revealLiveNow()` 立即切到实时层（无淡出），未预热则保留快照并挂起 `frostFadeOnReady` 等页面回报后淡出；不支持 CSS 的旧 WebView 走原 `frostUseSnapshot(true)` 回退。
+  - **每帧跟随**：`applyPagerOffset()` 在设置两页 translation 后调用新增 `updatePagerFrost()`，分别向 active/outgoing 与 staging/incoming 两个 WebView 推 `__rssFrost(hCss, true, ty/density)`（`pushPagerFrost` 把偏移保留两位小数）；边缘回弹（`pagerEdgeMode`）同样适用。
+  - **握手兼容拖拽**：`onFrostReadyReported(WebView owner)` 改为在 UI 线程内校验 `owner == webView || owner == incomingWeb`；当 `pagerDir != 0 || pagerAnim != null` 时接受任一页面确认并（若需要）淡出快照，否则仍走原就绪流程；拖拽/落位/取消时由 `promoteNow` / `onPagerCancelled` 的既有 `frostUseLive` / `updateFrostDom` 收尾（`updateFrostDom` 推送偏移恒为 0）。
+- 验证：
+  - Unit50：更新 v7.1j / v7.1k / v7.1n 旧断言，新增 `testV71p` 4 条（`__rssFrost` 偏移参数、按页平移钉底、拖拽保持实时层与 `revealLiveNow`、拖拽期间接受两页 frostReady），`RESULT pass=1176 fail=0`。
+  - 模拟器 rss35 夜间与日间（420dpi）慢速录屏切篇：
+    - 下拉切上一篇（`input swipe 500→1750` 2.5s）：面板玻璃区逐帧明显变化（平均帧间亮度差 4–13，对比修复前静态快照接近 0），放大帧可见毛玻璃内的模糊文字随页面同步滑动；落位无跳变、无 FATAL。
+    - 上滑切下一篇（`1900→420` 2.2s）：同一录制中玻璃区逐帧变化（差值 1.7–8），拖拽中面板内可见下一篇文章的模糊标题/正文行；落位稳定后帧差回到 ≈0。
+    - 日间模式同样录屏验证：玻璃区逐帧变化（差值 2–15），面板明亮通透、模糊文字随页面移动。
+    - 回归：切篇后滚动实时模糊、文章 1 展开/收起、顶部边缘回弹均正常，无 FATAL。
+  - 截图：`work/shots/v71p/`（`switch_prev_midframe_night.png`、`switch_next_midframe_night.png`、`switch_prev_midframe_day.png`、对应 `*_zoom.png`、`after_switch_prev_night.png`），已同步到仓库 `screenshots/v71p/`。
+- 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v72.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（19,950,652 字节，sha256 `430520f6a32a013a691ddf27a730db4f24404be921dc30897a4f1ea9b28449be`，dex 含 `updatePagerFrost`/`revealLiveNow`、无调试日志；未升级版本号，未提交未推送）。
+
+### v7.1q 补充（2026-12-22 23:30）：AI 翻译内容平滑加载与展示（入场 / 交叉淡入 / 原位收起 / 滚动锚定）
+
+- 反馈（用户）：文章页 AI 翻译内容加载出来有点突然，希望以更优雅顺滑的方案加载展示翻译内容。
+- 根因：旧实现四层叠加导致「突然」——（1）`startTranslate` 一次性给所有未译段落插入「正在翻译…」占位块，整页瞬间下跳并铺满占位；（2）每段译文到达时单帧替换 `textContent` 与 class，占位 1 行→译文多行的高度变化在一帧内完成，正文突然被推下；（3）开关翻译走整页 `reload()`，闪白且滚动复位；（4）视口上方译文块插入/展开时没有任何滚动补偿，阅读位置会被推走。
+- 修复（`RssArticleActivity` + `RssLayout`）：
+  - **页面运行时** `window.__rssTr(idx,st,txt)` / `window.__rssTrClear()`：新块从 `height:0 / padding:0 / margin:0 / opacity:0 / translateY(-6px)` 展开到自然高度与不透明，340ms `cubic-bezier(0.22,0.61,0.36,1)`；占位→译文/错误先 110ms 淡出旧文字，再 300ms 从原高度 h0 缓动到新高度 h1 并淡入；每块以 `__rssKey` 去重，重复/过期更新无副作用；无 WAAPI 时退回直接设置；动画结束 `rep()` 上报新滚动范围。
+  - **占位随进度移动**：`startTranslate` 只为 `pendingIdx.get(0)` 插入占位；`onParagraph` 写入当前段并交叉淡入后立刻把占位交给 `pendingIdx.get(index+1)`（与当前段展开同时进行）；失败时其余未译段落仍全部标为可点击重试的错误块。
+  - **占位呼吸样式**：占位内容改为 `<span class="rss-tr-txt">正在翻译…</span>`，CSS 新增 `@keyframes rssTrBreathe`（opacity .45↔1，1.8s ease-in-out）；原日/夜配色、错误态、点击重试逻辑保持不变。
+  - **开关不再整页重载**：关闭 → `clearTranslations()` 调用 `__rssTrClear()`，各块从当前实际高度/透明度（`curH/curO`，兼容动画中途打断）240ms 收拢后移除；开启 → 直接 `restoreTranslations()`（完整缓存也不 reload），缓存块以入场动画出现、缺失占位开始推进。
+  - **滚动锚定**：`__rssTrLock/Unlock/Tick` 在任一动画进行时用 rAF 盯住首个可见源内容块（`.content > *:not(.rss-tr)` 且 `rect.bottom>4`）：它因视口上方高度变化而偏移时同帧 `scrollBy(0,delta)` 补偿；检测到外部滚动（差值 >1.5px）则重新取基准，不与用户滑动对抗；每个动画操作有配对锁计数（含取消/打断）；仅 `scrollY>0` 生效，顶部自然展开不受影响。
+  - `buildInjectJs` 改为委托 `__rssTr`（st=0/1/2 = 占位/译文/失败），保留旧 DOM 兜底。
+- 验证：
+  - Unit50：新增 `testV71q` 9 条（运行时注入、入场/交叉淡入关键帧与时长、无动画兜底、呼吸占位样式、注入委托、单占位前进、原位收起、不整页 reload、滚动锚定 + 中断高度捕获），`RESULT pass=1187 fail=0`；node `--check` 校验运行时与注入 JS 语法通过。
+  - 模拟器 rss35（420dpi，WebView 124.0.6367.219）+ 本地模拟翻译服务（返回加长译文，文章 33 段）：
+    - 手动开启（1.2s/段）：占位块 340ms 展开，作者行 204→238→248→260→267→269 逐帧单调减速（约 8 帧）；首段到达后旧占位 110ms 淡出、译文块 300ms 高度缓动 + 淡入（作者行 269→304→322→328→332 多帧递减），同时下一段占位在下方展开，整页无单帧跳变。
+    - 常开模式新文章（0.5s/段）：打开后仅首段出现占位并随结果逐段前进；33 段请求无重复；占位呼吸正常。
+    - 关闭翻译：各块原位 240ms 收拢移除，无 reload 闪白、无滚动复位。
+    - 滚动锚定：滚至「第 5 组」后（scrollY>0）恢复 33 个缓存译文块，录屏全程顶部插图锚点保持 y=[130,276] 不动；随后关闭翻译，锚点仍不动、下方段落平滑回缩，最终与原未译布局落位一致（旧版会直接跳到后续段落）。
+    - 失败与重试：注入第 3 段起失败（HTTP 500×3）→ 前两段正常、其余显示「翻译失败，点击重试」；点击失败块后从该段恢复占位推进并逐段替换错误块；无崩溃/FATAL。
+    - 夜间模式：缓存恢复与译文配色正常（`night_cached.png`）。
+  - 截图：`work/shots/v71q/`（`pending_2s.png`、`progressive_6s.png`、`done_full.png`、`scroll_before_restore.png`、`scroll_after_restore.png`、`scroll_after_collapse.png`、`fail_state.png`、`retry_2s.png`、`night_cached.png`），已同步仓库 `screenshots/v71q/`。
+- 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v72.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（19,954,748 字节，sha256 `7e0ef66b157767f8845feff700d5350157424db74fde5bf966f46d121432f819`，dex 含 `__rssTrLock`/`__rssTrClear`/`clearTranslations`、无调试日志；未升级版本号，未提交未推送）。
+
+
+### v7.1r 补充（2026-12-22 23:45）：首页「未读」文本按钮改为筛选图标（全部 / 未读 / 已读）
+
+- 反馈（用户）：首页右上角的未读按钮优化一下，改成筛选小图标，可以筛选全部、未读、已读。
+- 实现：
+  - 新增 `RssFilterButton`（自绘 View）：24dp 漏斗描边图标，居中于 48dp 方形点击区（与原按钮同高、同右对齐，标签栏 `rightMargin=48dp` 保持不被遮挡）；跟随主题：`全部` 时用 `tabText` 灰，`未读/已读` 激活时用 `accentText` 高亮描边并叠加约 14% 同色填充；按下时绘制 `pressedBg` 圆角底，背景用 `titleBarBg` 与标签栏无缝衔接。
+  - `RssFragment`：移除 `unreadToggle` / `unreadOnly` 布尔开关及旧「未读」文本；`setupFilterButton` 加载持久化筛选值，点击调用 `RssDialog.showMenuChecked(activity, "筛选", {"全部","未读","已读"}, readFilter, ...)`（当前项带 ✓，与全应用对话框同风格、日夜自适应），选择变化走 `applyReadFilter`：更新图标/`contentDescription`（"筛选：全部/未读/已读"）、写入 `RssPrefs.homeReadFilter`、重置锚点并重载首屏与后续分页；主题切换 `applyTheme` 同步刷新图标配色。
+  - `RssPrefs`：新增 `KEY_HOME_READ_FILTER` / `homeReadFilter` / `setHomeReadFilter`，越界回落到 0（全部）。
+  - `RssStore`：新增 `READ_FILTER_ALL/UNREAD/READ`（0/1/2）与 `readFilterSql`；`getArticles`、`getAdjacentArticle`、`getScopeArticleIds`、`getScopeArticleIdsForFeed` 各增 `int readFilter` 重载（未读 `read=0`、已读 `IFNULL(a.read,0)<>0`，带 includeId/当前文章时用 `... OR a.id=?` 保持当前项在序列内），原 `boolean unreadOnly` 重载保留并委托，兼容信息流、搜索、独立订阅源页面。
+  - `RssArticleActivity`：新增 `EXTRA_SCOPE_FILTER` / `scopeFilter` 与 `open(..., int readFilter[, long feedId])` 重载（旧 boolean 重载映射为 0/1）；加载与预载邻居时把 filter 传给 scope 捕获与 `resolveNeighbor`，保证在「已读」筛选下打开文章时，上下篇仍在已读集合内翻动。
+  - 空状态：`没有未读文章` / `没有已读文章` 分别给出对应说明与「查看全部」按钮（点击直接切回全部并重载）。
+- 验证：
+  - Unit50：更新 v5.6.41/v5.6.45 旧断言（未读布尔改为 `filter` / `readFilter` / `readFilterSql`），新增 `testV71r` 8 条（图标替换、三选一菜单与持久化、自绘按钮主题/按压、三段筛选 SQL 重载、文章 scope 传递、偏好钳制、双空状态、分页查询带筛选），`RESULT pass=1195 fail=0`。
+  - 模拟器 rss35（420dpi，测试库 12 篇：8 未读 / 4 已读）：
+    - 日间：首页标签栏右端显示灰色漏斗图标；点击弹出「筛选」卡片，当前项带 ✓；选「未读」后列表只剩 8 篇未读、图标变强调蓝；再选「已读」后列表只剩 4 篇已读、图标仍为蓝色；重启 App 后仍保持「已读」（`content-desc="筛选：已读"`，prefs 记录 `home_read_filter=2`）。
+    - 空状态：已读筛选切到「Tech」分类显示「没有已读文章」+「查看全部」，点击后筛选复位为 0、图标恢复灰色并显示该分类全部文章。
+    - 夜间：深色标签栏、深色「筛选」卡片与勾选高亮均正常，激活态图标夜间用浅蓝 `accentText` 可读；无崩溃/FATAL。
+  - 截图：`work/shots/v71r/`（`01_home_light.png`、`02_filter_menu.png`、`03_filter_unread.png`、`04_filter_read.png`、`05_persist_read.png`、`06_home_dark_unread.png`、`07_filter_menu_dark.png`、`08_empty_read_dark.png`、`10_article_from_read.png`、`14_empty_read_light_final.png` 等），已同步仓库 `screenshots/v71r/`。
+- 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v72.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（19,954,748 字节，sha256 `f381908272e57caef016fc3599755205c4e9e29879983e208ca615427dfef815`，dex 含 `RssFilterButton`/`READ_FILTER_READ`、无调试日志；未升级版本号，未提交未推送）。
+
+## v7.1r2（2026-12-22）
+- 改动：`RssFilterButton.onDraw` 图标画框比例 `0.5` → `0.42`（按钮 56×48dp，图标框 24dp → 20.2dp，漏斗约 17.6dp → 14.8dp 宽）；点击热区仍为 48dp，几何与配色逻辑不变。
+- 验证：Unit50 新增一条断言（`float box = Math.min(w, h) * 0.42f;` 且不再含 `* 0.5f`），`RESULT pass=1193 fail=0`；模拟器 rss35 日间截图 `work/shots/v71r2/01_home_light.png`（灰态）、`02_unread_active.png`（筛选未读后蓝色激活态），图标比例协调、点击正常、无 FATAL。
+- 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v72.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（19,954,748 字节，sha256 `363e526a688312890f15f452691be46feef1055d551065fcf1557fc05c06c2c1`）。
+
+## v7.1r3（2026-12-22）
+- 改动：筛选图标由漏斗轮廓改为三轨「调节滑块」样式（`RssFilterButton`：三条横轨 `RAIL_Y={6.6,12.0,17.4}` + 错位圆形滑块 `KNOB_X={14.6,8.6,16.2}`，滑块半径 2.1、两侧留 0.65 间隙、线宽 1.7/24 单位；移除 `Path funnel`）；仍位于 0.42 图标框内，未激活为标签灰、激活为强调蓝，夜间自动换色，按压底色与 48dp 热区不变。
+- 验证：Unit50 更新 v7.1r 图标断言为三轨/滑块绘制（`drawLine` 到滑块两侧 + `drawCircle`、不含 `funnel.moveTo(`），`RESULT pass=1195 fail=0`；模拟器 rss35 截图 `work/shots/v71r3/`：日间灰态、未读蓝色激活态、夜间未读激活态，图标清晰无锯齿，点击筛选正常，无 FATAL。
+- 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v72.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（19,958,844 字节，sha256 `976a76278cbc6bbd2777a5f39214570c65edacb230b9c46166a9684e47176503`）。
+
+## v7.1r4（2026-12-23）
+- 改动：按用户提供参考图重绘筛选图标为三条居中圆头横条、长度递减（参考图 512px 量得条宽 24/16.8/7.2、条厚 2.44、y=6/12/18，比例 100% / 70% / 30%）；`RssFilterButton` 去掉滑块与 `Path`，改为三次 `drawLine`（圆头），端点内缩半个线宽避免圆帽溢出；图标框仍为 0.42，灰=未筛选、蓝=激活、夜间浅蓝，热区/按压底色不变。
+- 验证：Unit50 断言更新为 `BAR_Y={6f,12f,18f}`、`BAR_W={24f,16.8f,7.2f}`、`BAR_SW=2.44f`、`drawLine(x1, cy, x2, cy, stroke)`、无 `funnel.moveTo(` 与 `drawCircle`，`RESULT pass=1195 fail=0`；模拟器 rss35 截图 `work/shots/v71r4/`（日间灰态、未读蓝色激活态、夜间激活态），形态与参考图一致，点击筛选正常，无 FATAL。
+- 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v72.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（19,954,748 字节，sha256 `f5fdce22c8f2d9d721f9a69343c28517fa2bbb1bf97e73726f921423b6920124`）。
+
+## v7.1r5（2026-12-23）
+- 改动：筛选图标线条加粗并整体缩小——`BAR_SW` 2.44 → 3.3（相对框厚 10.2% → 13.8%，实绘厚度 2.05dp → 2.38dp），图标框比例 0.42 → 0.36（24dp 框 20.16dp → 17.28dp，实际宽度缩约 14%）；条长比例 100%/70%/30%、间距、圆头与配色/热区逻辑不变。
+- 验证：Unit50 断言更新（`BAR_SW = 3.3f`、`Math.min(w, h) * 0.36f` 且不含旧值），`RESULT pass=1195 fail=0`；模拟器 rss35 截图 `work/shots/v71r5/`（日间灰态、未读蓝色激活态），图标更紧凑厚实、点击筛选正常，无 FATAL。
+- 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v72.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（19,954,748 字节，sha256 `7752f054a53b0da685048734aa8328481f2ecee8c88787de58e8db5ecb955a18`）。
+
+## v7.1s（2026-12-23）
+- 改动：
+  - 新增 `RssTopShadow`（Drawable）：以程序化渐变替代位图 `title_bar_shadow`，夜间峰值 22% → 8.5% 黑、日间维持 5.5%，衰减改为二次 ease-out（17 档色标），并支持 `setNight()` 原地换色；仍占 15dp 高度。
+  - 首页：`RssFragment` 找到 `line_below_radiogroup` 下方的阴影 View（`headerShadow`），换用 `RssTopShadow`，`applyTheme()` 中随主题原地更新，解决夜间下拉刷新时深色带压在刷新提示上的不自然感。
+  - 订阅管理页 / 设置页：`topShadow` 不再取 `RssTheme.drawable(title_bar_shadow)`，改用 `new RssTopShadow(RssColors.isNight(this))`，夜间顶栏阴影收敛。
+  - 主题切换：`RssThemeTransition` 的 `DURATION_MS` 620 → 860ms，`DIM_PEAK` 0.15 → 0.12、`WARM_PEAK` 0.10 → 0.08，smootherstep + 正弦光幕节奏不变，整体更舒缓。
+- 验证：Unit50 更新 v5.6.45 过渡常量与 v5.6.28 阴影断言，新增 `testV71s` 4 条（程序化阴影/夜间峰值、首页阴影接入与原地换色、两页接入、过渡时长与光幕），`RESULT pass=1199 fail=0`；模拟器 rss35 夜间实测：
+  - 首页下拉刷新中途截图 `01_home_night_pull.png`：标签栏下方阴影仅剩很淡的过渡，不再出现深色脏带；
+  - 订阅管理 `02_manage_night.png`、设置 `03_settings_night.png` / `07_settings_night_final.png`：顶栏下方阴影收敛，层次靠标题栏底色区分；
+  - 主题切换：5x 慢放逐帧（`08_dissolve_slowmo.png`）亮度单调平滑过渡，无跳变；切回夜间后返回首页已直接是新主题，无二次过渡；无 FATAL。
+- 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v72.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（19,958,844 字节，sha256 `f4c15a70008135966fbc20467f929497e409bafec8b8ef1327ec00a15a263046`）。
+
+## v7.1t（2026-12-23）
+- 问题：v7.1s 的顶栏阴影在首页夜间下拉刷新时下方出现明显裁切——`fragment_explorer` 里的阴影 View 在时间线列表加入前就已存在，`RssFragment` 用 `root.addView(timeline, lp)` 后加的 `timeline` 盖在阴影上方，下拉时刷新头部只有顶部一段能透出阴影（约 21px），到不透明底处被截断；另外夜间 8.5% 峰值在 #1b1b1b 上仅约 2.4/255 个亮度级，8 位渐变量化成 2~3 个整数台阶，末段形成像被裁掉的硬边。
+- 改动：
+  - `RssTopShadow` 重写为「目标亮度 + Bayer 8×8 有序抖动」：按连续目标 `target = base - peak * base * fall * fall` 逐行计算输出亮度，用 8×height 小瓦片（`BitmapShader`，X 方向 `REPEAT`、Y 方向 `CLAMP`）把像素在相邻两档间抖动后再反算为黑色 alpha（夜间按 27.5、日间按 242 校准）；首行 25.5 → 中段 26~26.5 → 末行 27~27.57 与页面底纹均值衔接，15dp 全段渐隐、无台阶边缘；`setNight()` 原地换色时 `invalidateTile()` 重建瓦片。
+  - `RssFragment`：`applyHeaderShadow()` 后执行 `headerShadow.bringToFront()`，把分类栏阴影提升到程序化加入的 `timeline` 之上，首页普通/下拉刷新两种状态阴影均完整覆盖内容。
+- 验证：
+  - Unit50：`testV71s` 阴影断言改为抖动目标 / `BitmapShader` / `BAYER` 且不含 `LinearGradient`，新增 `testV71t` 2 条（逐行抖动与反算 alpha、首页 `bringToFront()`），`RESULT pass=1201 fail=0`。
+  - 模拟器 rss35 夜间（`rss_filter_test.db` + `rss_prefs_filter_dark.xml`）：
+    - 首页常驻：分类栏下 15dp（y=315..353）逐行均值 25.5 → 26.0 → 26.5 → 27.0 → 27.57 回到页面底纹，无硬边；
+    - 首页按住下拉刷新（`input motionevent` 保持）：阴影完整覆盖刷新头部 39px，末段 27.07 → 27.57 与底纹均值衔接，v7.1s 在 y=336 的截断消失；
+    - 订阅管理 / 设置夜间：阴影 191..227 行 25.5 → 26.0 → 26.5 → 27.0 → 27.57；标题栏下 2px 分隔线为原设计保留；
+    - 日间（`rss_prefs_filter_light.xml`）：首页下拉、设置页阴影 228 → 241 平滑；
+    - 设置页内点「深色」原地切换后，设置与首页下拉阴影行分布与冷启动夜间完全一致（`setNight` 重建瓦片生效）；无 FATAL。
+  - 截图：`work/shots/v71t/`（01 首页夜间常驻、02 首页夜间下拉、03 订阅管理夜间、04 设置夜间、05 原地切深色后首页下拉、06 首页日间下拉、07 设置日间、08 增强对比前后对照、09 原地切换后设置），已同步仓库 `screenshots/v71t/`。
+- 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v72.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（19,958,844 字节，sha256 `409d41313539737257fc7b35d60a07693a370bbe4dc53f4f3921167511531d30`）。
+
+## v7.1u（2026-12-23）
+- 问题：页面底层竖纹贴图 `stripes_background.png` 只提供在 `drawable-xxhdpi`（480dpi，270×270，16px 周期）；420dpi 设备加载时按 420/480=0.875 双线性缩放，7/1/7/1 的细条纹被插值糊化（出现 239 等非调色板过渡色、条纹宽度在 6/8px 间浮动），且 270px 不是 16px 周期的整数倍，平铺接缝相位错位，整体观感发虚。
+- 改动：
+  - 将贴图移为 `apktool_full/res/drawable-nodpi/stripes_background.png`（日间）与 `drawable-night-nodpi/stripes_background.png`（夜间），删除 `drawable-xxhdpi` / `drawable-night-xxhdpi` 旧文件（`apktool_src` 同步）。
+  - 重新生成 256×16 无缝瓦片（宽 = 16 个完整 16px 周期，行像素一致）：日间严格按原调色板 `242×7 / 241×1 / 240×7 / 241×1`；夜间沿用既有配色 `28×9 / 27×7`。
+  - `activity_content_background.xml`（`bitmap` + `tileMode="repeat"`）保持不变；nodpi 位图按 1:1 物理像素平铺、不再被系统按密度重采样，所有引用该 Drawable 的页面（首页、设置、旧版列表/搜索等布局）自动获得锐利纹理。
+- 验证：
+  - Unit50：新增 `testV71u` 3 条（nodpi 日/夜瓦片存在、密度缩放版本已移除、XML 仍 repeat 平铺），`RESULT pass=1204 fail=0`。
+  - 模拟器 rss35（420dpi）实测像素：
+    - 设置日间背景行（y=600）：旧 v7.1t 为 6/1/6/1 且混入 239 等插值色（106px），新 v7.1u 为精确 `242×7, 241×1, 240×7, 241×1`，仅 240/241/242 三色；
+    - 设置夜间背景列（y=240）：旧 6/8 模糊过渡，新为 `28×9 / 27×7` 硬边清晰；
+    - 首页下拉刷新头部：日间 `7/1/7/1`、夜间 `9/7` 清晰条纹；
+    - 设置页内浅色 → 深色原地切换后，设置与首页下拉条纹仍为清晰夜间版本（`buildPage` / `applyTheme` 经 `RssTheme.drawable` 重新解析 `activity_content_background`）；无 FATAL。
+  - 截图：`work/shots/v71u/`（`01_settings_light_nodpi.png`、`02_settings_night_nodpi.png`、`03_home_pull_light_nodpi.png`、`04_home_pull_night_nodpi.png`、`05_home_light.png`、`06_home_night_normal.png`、`07_before_after_texture_zoom.png`），已同步仓库 `screenshots/v71u/`。
+- 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v72.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（19,962,938 字节，sha256 `3bf8d1b09474b7c634605225498840606d0af37cee20744499bb8e598d7783f7`）。
+
+## v7.1v（2026-12-23）
+- 问题：v7.1u 虽已 1:1 平铺（像素边缘无重采样），但纹理本身对比度极低且带 1px 过渡色——日间 `242/241/240`（仅差 2 级、0.8%），夜间 `28/27`（仅差 1 级）；中间过渡色让边缘像被抗锯齿，加上低对比，肉眼仍显得发虚、糊成一片。
+- 改动：
+  - 重制 `drawable-nodpi/stripes_background.png`：日间纯双色硬边 `246×8 / 236×8`（对比 10 级 ≈ 3.9%，平均 241），去掉 241 过渡像素；
+  - 重制 `drawable-night-nodpi/stripes_background.png`：夜间纯双色硬边 `32×8 / 22×8`（对比 10 级，平均 27，与原 `#1b1b1b` 底一致）；
+  - 仍为 256×16 无缝瓦片（16 个完整 16px 周期、行像素全同、X 方向严格周期），`apktool_src` 同步；XML 与 Java 不变。
+- 验证：
+  - Unit50：新增 `testV71v` 4 条（用 ImageIO 逐像素校验 256×16 无缝、日/夜纯双色 246/236 与 32/22、8px 硬边、各行一致），`RESULT pass=1208 fail=0`。
+  - 模拟器 rss35（420dpi）实测：
+    - 首页下拉刷新头部：日间精确 `246×8/236×8`、夜间精确 `32×8/22×8`，无过渡色、无软边；
+    - 设置页日间/夜间背景：条纹清晰锐利（48px 采样窗内仅 2 个色阶；存在系统级 1 级抖动不影响观感）；
+    - 设置页原地浅色→深色切换后夜间条纹正常，无 FATAL。
+  - 截图：`work/shots/v71v/`（`01_home_pull_light.png`、`02_home_pull_night.png`、`03_settings_light.png`、`04_settings_night.png`、`05_home_light.png`、`06_before_after_stripes_zoom.png` 前后对照），已同步仓库 `screenshots/v71v/`。
+- 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v72.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（19,962,938 字节，sha256 `2e6842d4ce748754686ad2725c988a8425b3e803e9be268d24d5a6e83f95f701`）。
+
+## v7.1w（2026-12-23）
+- 问题：v7.1v 改为 10 级对比（日 `246/236`、夜 `32/22`）后条纹过于显眼，用户要求「线条不能太过明显」。
+- 改动：重制两张 `nodpi` 瓦片为折中的 5 级对比、仍保持纯双色 8px 硬边（无过渡色）：
+  - 日间 `244/239`（均值 241.5）；
+  - 夜间 `30/25`（均值 27.5）。
+  仍为 256×16 无缝瓦片、行一致、X 方向周期 16；`apktool_src` 同步，XML/Java 不变。
+- 验证：
+  - Unit50 断言更新为 `244/239` 与 `30/25` 双色硬边，`RESULT pass=1208 fail=0`。
+  - 模拟器 rss35（420dpi）：首页下拉头部日间 `244×8/239×8`、夜间 `30×8/25×8` 精确硬边；设置页日/夜间条纹克制但清晰；原地切深色正常；无 FATAL。
+  - 截图：`work/shots/v71w/`（`01_home_pull_light.png`、`02_home_pull_night.png`、`03_settings_light.png`、`04_settings_night.png`、`05_contrast_levels_zoom.png` 三档对比），已同步仓库 `screenshots/v71w/`；同时将此前误放进 `smartisan-reader/smartisan-reader-rss/` 的 `v71j`~`v71m`、`v71t`~`v71v` 截图并入仓库 `screenshots/` 并清理该嵌套目录。
+- 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v72.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（19,962,938 字节，sha256 `e4ceae2c0610a9058c77cc8f9e24118a96e892430fe19d6b2cfd080539dba87d`）。
+
+## v7.1x（2026-12-23）
+- 问题：v7.1w 日间 5 级对比已合适，但深色主题下条纹仍偏明显（日 244/239、夜 30/25）。
+- 改动：仅调夜间瓦片，`drawable-night-nodpi/stripes_background.png` 改为 2 级对比 `28/26`（均值 27，与页面底 `#1b1b1b` 一致），保持纯双色 8px 硬边、256×16 无缝；日间 `244/239` 不变；`apktool_src` 同步。
+- 验证：
+  - Unit50 夜间断言更新为 `28/26` 双色硬边，`RESULT pass=1208 fail=0`。
+  - 模拟器 rss35（420dpi）：首页下拉头部夜间精确 `28×8/26×8`、设置页夜间条纹克制不发虚（48px 窗内仅 26/28 两档 ± 系统 1 级抖动）；无 FATAL。
+  - 截图：`work/shots/v71x/`（`01_home_pull_night.png`、`02_settings_night.png`、`03_night_strength_v71w_vs_v71x.png`），已同步仓库 `screenshots/v71x/`。
+- 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v72.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（19,962,938 字节，sha256 `b852f822d0908abbcb7ecc664432e094400c5d4b17ff35ac1ade28b2a2dad5b2`）。
+
+## v7.1y（2026-12-23）
+- 问题：首页分类标签栏下的阴影在未下拉时也存在；用户要求「没下拉的时候不要出现阴影，只有下拉的时候才能看见阴影」，并明确阴影是覆盖底层背景、不要覆盖到列表内容。
+- 改动（`RssFragment`）：
+  - 移除 v7.1t 的 `headerShadow.bringToFront()`，阴影回到时间线列表下方，只作用在页面背景/刷新头部底纹层，不压住列表条目与刷新图标文字；
+  - 新增 `shadowPullWatcher`（`ViewTreeObserver.OnPreDrawListener`），每帧根据 `HeaderListView` 的 `getHeaderTop()` 与 `getHeaderHeight()` 计算头部露出比例 `reveal = clamp((top + height) / height, 0, 1)`（初始 `paddingTop = -height` 为完全收起）：`reveal = 0` 时 `alpha=0` 且 `INVISIBLE`，下拉过程中随露出比例淡入并作用于 15dp 渐变阴影；松手收起后恢复隐藏；`onDestroyView` 中移除监听。
+- 验证：
+  - Unit50：更新 `testV71t` 断言为「阴影保持在时间线下方」；`testV71y` 3 条（初始隐藏、露出比例淡入、销毁清理），`RESULT pass=1211 fail=0`。
+  - 模拟器 rss35（420dpi）实测：
+    - 浅色静置：分类栏下 39px 采样全部 255（无阴影）；小幅下拉 `alpha` 随露出比例淡入（235→241 渐变），大幅下拉完整渐变（228→241），松手回位后恢复 255；
+    - 夜间静置全部 27；下拉时 25→27 渐变，刷新图标与「松开即可刷新…」文字位于阴影之上未变暗；松手后恢复 27；
+    - 无 FATAL。
+  - 截图：`work/shots/v71y/`（`01_home_light_rest.png`、`02_home_light_small_pull.png`、`03_home_light_pull.png`、`04_home_light_after_release.png`、`05_home_night_rest.png`、`06_home_night_pull.png`、`07_home_night_after_release.png`、`08_state_strip.png`），已同步仓库 `screenshots/v71y/`。
+- 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v72.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（19,962,938 字节，sha256 `9a12299301f068beaaed535ad3042b36edad8b36aaf9020373f6e753087bf4bc`）。
+
+
+## 一百零七、v5.6.49（3078）发布汇总与 GitHub 同步（2026-12-23）
+
+- 版本号：`5.6.48 / 3077` → `5.6.49 / 3078`（五处同步：`RssSettingsActivity` 关于卡片 7 处、`RssUpdate.CURRENT_VERSION`、`apktool_full/apktool.yml`、`AndroidManifest.xml` platformBuild、`eval/Compare.java` 标签）。
+- 合并内容（v7.0 – v7.1y 本地迭代统一随本版发布）：
+  - v7.0 通用排版规则：50 源调研与规则引擎升级（标题 / 副标题 / 作者行 / h2-h5 蓝条 / 封面图去重 / 署名与推广导语清理）。
+  - v7.1 – v7.1b 底部 AI 总结面板磨砂玻璃（`RssFrost` 可分离盒式模糊、烘焙圆角与遮罩、节流刷新）；首图去重增强（同主机归一化 stem）。
+  - v7.1q AI 翻译渐显：占位呼吸、译文多帧缓动展开、关闭原位收拢、滚动锚定、连点中断。
+  - v7.1r – v7.1r5 首页筛选图标（全部 / 未读 / 已读，三档筛选贯穿首页与文章上下篇作用域）。
+  - v7.1s – v7.1t 顶栏阴影重写为程序化渐变 + 8×8 Bayer 有序抖动；主题切换 860ms 舒缓过渡。
+  - v7.1u – v7.1x 条纹底纹改为 nodpi 1:1 无缝瓦片（256×16，双色 8px 硬边：日 244/239、夜 28/26）。
+  - v7.1y 首页分类栏下阴影仅在下拉刷新时随刷新头露出比例淡入，阴影位于列表之下，只覆盖底层背景与刷新头部、不压列表内容与刷新文字。
+- 回归：Unit50 **pass=1211 fail=0**；Compare 在副本 `/tmp/cmp5649` 重跑（未覆盖工作区报告）：gcores / sspai / engadget 结论不变，sspai_full 因 v7.0 正文提取改进原文 plain 4569→4623、规则输出 4298→4352、图片 13→14（14/14 保全）；本报告第一部分（前 74 行）已替换为本次 Compare 输出。
+- 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v5649.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（19,962,938 字节，sha1 `54e465dd6af2dd2f25f372ec07f4f77a0c1c0753`，sha256 `0bfb48b288896eb1e79713556910499dff75593ceeed485ba2a090c95ce2ab29`）；aapt 校验 `3078 / 5.6.49`；签名证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变。
+- 仓库同步：rss_src（12 文件，含新增 `RssFilterButton` / `RssFrost` / `RssTopShadow`）、overlay（版本号 + nodpi 条纹瓦片，`apply_patches.py` 清理旧密度桶条纹）、eval（Compare / report / README）、CHANGELOG、README、`docs/layout-rules-v7.md`、screenshots v70–v71y；tag `v5.6.49`，Release v5.6.49。

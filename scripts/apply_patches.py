@@ -30,6 +30,30 @@ def copy_overlay(repo_root, target):
     return count
 
 
+def drop_legacy_resources(repo_root, target):
+    """Remove resources superseded by the overlay.
+
+    The original APK ships a low-resolution stripes_background.png in
+    res/drawable-xxhdpi/. The overlay replaces it with 1:1 pixel tiles in
+    res/drawable-nodpi/ and res/drawable-night-nodpi/; drop any density-bucketed
+    copies left over from the original decode so the nodpi tile is always used.
+    """
+    overlay = os.path.join(repo_root, "overlay")
+    if not os.path.isfile(os.path.join(overlay, "res/drawable-nodpi/stripes_background.png")):
+        return 0
+    removed = 0
+    res_dir = os.path.join(target, "res")
+    if os.path.isdir(res_dir):
+        for name in sorted(os.listdir(res_dir)):
+            if not name.startswith("drawable") or name in ("drawable-nodpi", "drawable-night-nodpi"):
+                continue
+            stale = os.path.join(res_dir, name, "stripes_background.png")
+            if os.path.isfile(stale):
+                os.remove(stale)
+                removed += 1
+    return removed
+
+
 def apply_patches(repo_root, target):
     patch_dir = os.path.join(repo_root, "patches")
     patches = sorted(f for f in os.listdir(patch_dir) if f.endswith(".patch"))
@@ -55,6 +79,9 @@ def main():
 
     n = copy_overlay(repo_root, target)
     print("  overlay: %d files copied" % n)
+    stale = drop_legacy_resources(repo_root, target)
+    if stale:
+        print("  removed legacy density-bucket resources: %d" % stale)
     patches = apply_patches(repo_root, target)
     print("  patches: %d applied" % len(patches))
 

@@ -25,6 +25,22 @@ public class RssStore extends SQLiteOpenHelper {
     public static final String DEFAULT_CATEGORY = "";
     public static final String DEFAULT_CATEGORY_LABEL = "未分类";
 
+    /** v7.1r: home list read-state filter values (全部 / 未读 / 已读). */
+    public static final int READ_FILTER_ALL = 0;
+    public static final int READ_FILTER_UNREAD = 1;
+    public static final int READ_FILTER_READ = 2;
+
+    /** v7.1r: SQL condition (without leading AND) matching a read-state filter, or null for 全部. */
+    private static String readFilterSql(int readFilter, boolean keepCurrent) {
+        if (readFilter == READ_FILTER_UNREAD) {
+            return keepCurrent ? "(IFNULL(a.read,0)=0 OR a.id=?) " : "IFNULL(a.read,0)=0 ";
+        }
+        if (readFilter == READ_FILTER_READ) {
+            return keepCurrent ? "(IFNULL(a.read,0)<>0 OR a.id=?) " : "IFNULL(a.read,0)<>0 ";
+        }
+        return null;
+    }
+
     public static synchronized RssStore get(Context context) {
         if (sInstance == null) {
             sInstance = new RssStore(context.getApplicationContext());
@@ -764,6 +780,15 @@ public class RssStore extends SQLiteOpenHelper {
      */
     public synchronized List<RssItem> getArticles(long feedId, String category, String keyword,
                                                   int limit, int offset, boolean unreadOnly) {
+        return getArticles(feedId, category, keyword, limit, offset,
+                unreadOnly ? READ_FILTER_UNREAD : READ_FILTER_ALL);
+    }
+
+    /**
+     * v7.1r: same as above with a three-way read-state filter (0 全部 / 1 未读 / 2 已读).
+     */
+    public synchronized List<RssItem> getArticles(long feedId, String category, String keyword,
+                                                  int limit, int offset, int readFilter) {
         if (offset < 0) offset = 0;
         List<RssItem> out = new ArrayList<>();
         StringBuilder where = new StringBuilder();
@@ -777,9 +802,10 @@ public class RssStore extends SQLiteOpenHelper {
             where.append("IFNULL(f.category,'')=? ");
             args.add(normalizeCategory(category));
         }
-        if (unreadOnly) {
+        String readCond = readFilterSql(readFilter, false);
+        if (readCond != null) {
             if (where.length() > 0) where.append("AND ");
-            where.append("IFNULL(a.read,0)=0 ");
+            where.append(readCond);
         }
         if (keyword != null && keyword.trim().length() > 0) {
             if (where.length() > 0) where.append("AND ");
@@ -821,6 +847,14 @@ public class RssStore extends SQLiteOpenHelper {
     public synchronized RssItem getAdjacentArticle(long currentId, long currentPubTime,
                                                    String category, String keyword,
                                                    boolean unreadOnly, boolean newer) {
+        return getAdjacentArticle(currentId, currentPubTime, category, keyword,
+                unreadOnly ? READ_FILTER_UNREAD : READ_FILTER_ALL, newer);
+    }
+
+    /** v7.1r: same as above with a three-way read-state filter (0 全部 / 1 未读 / 2 已读). */
+    public synchronized RssItem getAdjacentArticle(long currentId, long currentPubTime,
+                                                   String category, String keyword,
+                                                   int readFilter, boolean newer) {
         if (currentId <= 0) return null;
         List<String> args = new ArrayList<>();
         StringBuilder where = new StringBuilder();
@@ -828,11 +862,11 @@ public class RssStore extends SQLiteOpenHelper {
             where.append("IFNULL(f.category,'')=? ");
             args.add(normalizeCategory(category));
         }
-        if (unreadOnly) {
-            // the current article has already been marked read on open; keep it in its own
-            // ordering set so its unread neighbours are still the ones shown in the list
+        if (readFilter != READ_FILTER_ALL) {
+            // the current article may already have been marked read on open; keep it in its
+            // own ordering set so its neighbours are still the ones shown in the list
             if (where.length() > 0) where.append("AND ");
-            where.append("(IFNULL(a.read,0)=0 OR a.id=?) ");
+            where.append(readFilterSql(readFilter, true));
             args.add(String.valueOf(currentId));
         }
         if (keyword != null && keyword.trim().length() > 0) {
@@ -916,6 +950,13 @@ public class RssStore extends SQLiteOpenHelper {
      */
     public synchronized java.util.List<Long> getScopeArticleIds(String category, String keyword,
                                                                boolean unreadOnly, long includeId) {
+        return getScopeArticleIds(category, keyword,
+                unreadOnly ? READ_FILTER_UNREAD : READ_FILTER_ALL, includeId);
+    }
+
+    /** v7.1r: same as above with a three-way read-state filter (0 全部 / 1 未读 / 2 已读). */
+    public synchronized java.util.List<Long> getScopeArticleIds(String category, String keyword,
+                                                               int readFilter, long includeId) {
         java.util.List<Long> out = new java.util.ArrayList<>();
         List<String> args = new ArrayList<>();
         StringBuilder where = new StringBuilder();
@@ -923,13 +964,13 @@ public class RssStore extends SQLiteOpenHelper {
             where.append("IFNULL(f.category,'')=? ");
             args.add(normalizeCategory(category));
         }
-        if (unreadOnly) {
+        if (readFilter != READ_FILTER_ALL) {
             if (where.length() > 0) where.append("AND ");
             if (includeId > 0) {
-                where.append("(IFNULL(a.read,0)=0 OR a.id=?) ");
+                where.append(readFilterSql(readFilter, true));
                 args.add(String.valueOf(includeId));
             } else {
-                where.append("IFNULL(a.read,0)=0 ");
+                where.append(readFilterSql(readFilter, false));
             }
         }
         if (keyword != null && keyword.trim().length() > 0) {
@@ -961,6 +1002,13 @@ public class RssStore extends SQLiteOpenHelper {
      */
     public synchronized java.util.List<Long> getScopeArticleIdsForFeed(long feedId, String category,
                                                                       String keyword, boolean unreadOnly, long includeId) {
+        return getScopeArticleIdsForFeed(feedId, category, keyword,
+                unreadOnly ? READ_FILTER_UNREAD : READ_FILTER_ALL, includeId);
+    }
+
+    /** v7.1r: same as above with a three-way read-state filter (0 全部 / 1 未读 / 2 已读). */
+    public synchronized java.util.List<Long> getScopeArticleIdsForFeed(long feedId, String category,
+                                                                      String keyword, int readFilter, long includeId) {
         java.util.List<Long> out = new java.util.ArrayList<>();
         List<String> args = new ArrayList<>();
         StringBuilder where = new StringBuilder();
@@ -973,13 +1021,13 @@ public class RssStore extends SQLiteOpenHelper {
             where.append("IFNULL(f.category,'')=? ");
             args.add(normalizeCategory(category));
         }
-        if (unreadOnly) {
+        if (readFilter != READ_FILTER_ALL) {
             if (where.length() > 0) where.append("AND ");
             if (includeId > 0) {
-                where.append("(IFNULL(a.read,0)=0 OR a.id=?) ");
+                where.append(readFilterSql(readFilter, true));
                 args.add(String.valueOf(includeId));
             } else {
-                where.append("IFNULL(a.read,0)=0 ");
+                where.append(readFilterSql(readFilter, false));
             }
         }
         if (keyword != null && keyword.trim().length() > 0) {

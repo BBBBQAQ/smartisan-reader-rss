@@ -213,10 +213,9 @@ public class RssManageActivity extends BaseActivity implements RssBus.Listener {
 
         // v5.6.29: shadow + hairline drawn on top of the list (same drawable and position as
         // the removed placeholder), resolved through the current theme.
+        // v7.1s: programmatic soft shadow (restrained night density) instead of the night bitmap.
         View topShadow = new View(this);
-        Drawable shadowDrawable = RssTheme.drawable(this, R.drawable.title_bar_shadow);
-        if (shadowDrawable != null) topShadow.setBackgroundDrawable(shadowDrawable);
-        else topShadow.setBackgroundResource(R.drawable.title_bar_shadow);
+        topShadow.setBackground(new RssTopShadow(RssColors.isNight(this)));
         topShadow.setClickable(false);
         topShadow.setFocusable(false);
         RelativeLayout.LayoutParams lpTopShadow = new RelativeLayout.LayoutParams(
