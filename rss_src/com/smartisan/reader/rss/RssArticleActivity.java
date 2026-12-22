@@ -1072,7 +1072,7 @@ public class RssArticleActivity extends BaseActivity {
             sb.append(".rss-wrapper .content .rss-tr{color:#c2c2c2 !important;background:#22262e !important;border-left-color:#4b6cb0 !important;}");
             sb.append(".rss-wrapper .content .rss-tr p{color:#c2c2c2 !important;}");
             sb.append(".rss-wrapper .content .rss-tr.rss-tr-pending{color:#9a9a9a !important;}");
-            sb.append(".rss-wrapper .content .rss-tr.rss-tr-error{color:#e57373 !important;}");
+            sb.append(".rss-wrapper .content .rss-tr.rss-tr-error{color:#b98f89 !important;}");
             sb.append(".rss-wrapper .footer{border-top-color:#333 !important;color:#a0a0a0 !important;}");
             sb.append(".rss-wrapper .footer h6{color:#a0a0a0 !important;}");
             sb.append(".rss-wrapper .footer a{color:#7fa3f0 !important;}");
@@ -1115,6 +1115,16 @@ public class RssArticleActivity extends BaseActivity {
         sb.append("document.addEventListener('DOMContentLoaded',rep,false);");
         sb.append("document.addEventListener('load',rep,true);");
         sb.append("if(window.ResizeObserver){try{new ResizeObserver(rep).observe(document.body);}catch(e){}}");
+        // v5.6.47: tapping a failed translation block asks the app to retry the failed paragraphs.
+        // Delegated on document so blocks injected later need no per-element handler.
+        sb.append("document.addEventListener('click',function(e){try{");
+        sb.append("var el=e.target;");
+        sb.append("while(el&&el!==document){");
+        sb.append("if(typeof el.className==='string'&&(' '+el.className+' ').indexOf(' rss-tr-error ')>=0){");
+        sb.append("var i=parseInt(el.getAttribute('data-tr-for'),10);");
+        sb.append("if(!isNaN(i)&&window.RssScrollBridge&&window.RssScrollBridge.retryTranslate){window.RssScrollBridge.retryTranslate(i);}");
+        sb.append("e.preventDefault();e.stopPropagation();return;}");
+        sb.append("el=el.parentNode;}}catch(err){}},false);");
         sb.append("rep();})();</script>");
         sb.append("</div></body></html>");
         return sb.toString();
@@ -1372,7 +1382,7 @@ public class RssArticleActivity extends BaseActivity {
 
     private void markTranslationError(int idx) {
         if (webView == null) return;
-        String js = buildInjectJs(idx, "翻译失败，点击右上角按钮重试", true);
+        String js = buildInjectJs(idx, "翻译失败，点击重试", true);
         try {
             if (Build.VERSION.SDK_INT >= 19) webView.evaluateJavascript(js, null);
             else webView.loadUrl("javascript:" + js);
@@ -2137,6 +2147,44 @@ public class RssArticleActivity extends BaseActivity {
         public void update(int y, int max) {
             onPageScrollReported(owner, y, max);
         }
+
+        /** v5.6.47: a failed translation block was tapped; retry the failed paragraphs. */
+        @JavascriptInterface
+        public void retryTranslate(int idx) {
+            onRetryTranslateRequested(owner, idx);
+        }
+    }
+
+    /**
+     * v5.6.47: bridge callback for tapping a failed translation block (arrives on the JS bridge
+     * thread). Reports from a hidden staging page are ignored; the retry runs on the UI thread.
+     */
+    private void onRetryTranslateRequested(WebView owner, final int idx) {
+        if (owner == null || owner != webView) return;
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (isFinishing() || isDestroyed()) return;
+                retryFailedTranslation(idx);
+            }
+        });
+    }
+
+    /**
+     * v5.6.47: retries only the paragraphs that are still missing (i.e. failed) — paragraphs
+     * already translated stay untouched. Ignores taps on blocks that are not failed and taps
+     * while another translation / retry request is already running.
+     */
+    private void retryFailedTranslation(int idx) {
+        if (!trOn || trBusy || trReq != null || pageLoading) return;
+        if (idx < 0 || idx >= trParas.size()) return;
+        String done = trMap.get(idx);
+        if (done != null && done.trim().length() > 0) return;
+        if (!RssAi.isTranslateConfigured(this)) {
+            Toast.makeText(this, "请先在设置中配置 AI 翻译", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        startTranslate();
     }
 
     private void onPageScrollReported(WebView owner, int y, int max) {

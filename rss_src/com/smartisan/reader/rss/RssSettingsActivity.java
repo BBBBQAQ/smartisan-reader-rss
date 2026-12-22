@@ -129,9 +129,13 @@ public class RssSettingsActivity extends BaseActivity {
     private static final float RADIUS_CONTROL = 8f;  // selected segment pill, thumbnails
     private static final float CARD_PAD = 12f;       // inner padding on all four card sides
     private static final float CARD_ROW_PAD_V = 12f; // row vertical padding, same 12dp as the card
-    private static final float CARD_SHADOW_RADIUS = 12f;  // soft halo spread around each card
-    private static final float CARD_SHADOW_DY = 2f;       // slight downward bias
+    // v5.6.47: 14dp blur keeps the whole halo inside the 16dp page gutter (at the screen
+    // edge the tail is below half an 8-bit level), so the halo fades out completely before
+    // any boundary and is never clipped — not by the wrapper, the bitmap or the screen edge.
+    private static final float CARD_SHADOW_RADIUS = 14f;  // soft halo spread around each card
+    private static final float CARD_SHADOW_DY = 3f;       // slight downward bias
     private static final float CARD_SHADOW_PAD = 12f;     // dp reserved inside the card wrapper for the halo
+    private static final float CARD_SHADOW_BLEED = 20f;   // extra bitmap margin outside the wrapper
     private static final int CARD_SHADOW_LIGHT = 0x0f000000;  // light theme halo (6% black)
     private static final int CARD_SHADOW_DARK = 0x40000000;   // night theme halo (25% black)
 
@@ -194,7 +198,7 @@ public class RssSettingsActivity extends BaseActivity {
     private void showPage(int restoreY, boolean applyBars) {
         View built = buildPage(restoreY);
         setContentView(built);
-        if (applyBars) RssSystemBars.apply(this, RssColors.settingsBg(this));
+        if (applyBars) RssSystemBars.apply(this, RssColors.pageBg(this));
     }
 
     /**
@@ -232,7 +236,7 @@ public class RssSettingsActivity extends BaseActivity {
         }, new Runnable() {
             @Override
             public void run() {
-                RssSystemBars.apply(RssSettingsActivity.this, RssColors.settingsBg(RssSettingsActivity.this));
+                RssSystemBars.apply(RssSettingsActivity.this, RssColors.pageBg(RssSettingsActivity.this));
             }
         });
     }
@@ -289,7 +293,10 @@ public class RssSettingsActivity extends BaseActivity {
 
     private View buildPage(final int restoreY) {
         final RelativeLayout root = new RelativeLayout(this);
-        root.setBackgroundColor(RssColors.settingsBg(this));
+        // v5.6.47: the settings canvas carries the same tiled stripe texture as the home page.
+        Drawable pageTexture = RssTheme.drawable(this, R.drawable.activity_content_background);
+        if (pageTexture != null) root.setBackgroundDrawable(pageTexture);
+        else root.setBackgroundColor(RssColors.settingsBg(this));
         root.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -343,7 +350,11 @@ public class RssSettingsActivity extends BaseActivity {
         // v5.6.17: let the page background run under the transparent navigation bar; the
         // bottom inset is consumed as padding so the last card still clears the gesture bar.
         scroll.setClipToPadding(false);
-        scroll.setBackgroundColor(RssColors.settingsBg(this));
+        // v5.6.47: card halos are drawn past their wrapper bounds (CARD_SHADOW_BLEED) so the
+        // blur tail fades to zero; let the scrolling content spill into that margin too.
+        scroll.setClipChildren(false);
+        // v5.6.47: transparent so the fixed stripe texture on root shows through while cards scroll.
+        scroll.setBackgroundColor(0x00000000);
         // v5.6.29: the shadow overlay now sits above the page, so reserve its height as top
         // padding (content still draws into it while scrolling thanks to clipToPadding=false).
         final int shadowH = getResources().getDimensionPixelSize(R.dimen.title_bar_shadow_height);
@@ -380,7 +391,8 @@ public class RssSettingsActivity extends BaseActivity {
 
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setBackgroundColor(RssColors.settingsBg(this));
+        content.setBackgroundColor(0x00000000);
+        content.setClipChildren(false);   // v5.6.47: card halo bleed is drawn outside the wrapper
         scroll.addView(content, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -1166,7 +1178,7 @@ public class RssSettingsActivity extends BaseActivity {
         aboutBox.addView(aboutName, lpName);
 
         final TextView aboutVersion = new TextView(this);
-        aboutVersion.setText("版本 5.6.47");
+        aboutVersion.setText("版本 5.6.48");
         aboutVersion.setTextSize(12.5f);
         // v5.6.45: tapping the version line checks for updates; a pressed-state colour gives
         // quiet tactile feedback without adding a button outline to the About card.
@@ -1175,7 +1187,7 @@ public class RssSettingsActivity extends BaseActivity {
         aboutVersion.setPadding(dp(10), dp(4), dp(10), dp(4));
         aboutVersion.setClickable(true);
         aboutVersion.setFocusable(true);
-        aboutVersion.setContentDescription("版本 5.6.47，点击检查更新");
+        aboutVersion.setContentDescription("版本 5.6.48，点击检查更新");
         LinearLayout.LayoutParams lpVersion = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lpVersion.topMargin = dp(2);
@@ -1188,7 +1200,7 @@ public class RssSettingsActivity extends BaseActivity {
             public void run() {
                 if (versionCheckBusy) return;
                 versionCheckBusy = true;
-                aboutVersion.setText("版本 5.6.47 · 检查中…");
+                aboutVersion.setText("版本 5.6.48 · 检查中…");
                 aboutVersion.setContentDescription("正在检查更新");
                 RssUpdate.checkNow(RssSettingsActivity.this, new RssUpdate.CheckCallback() {
                     @Override
@@ -1302,12 +1314,12 @@ public class RssSettingsActivity extends BaseActivity {
 
     /**
      * v5.6.46: turns the version line itself into the "new version" hint
-     * ("版本 5.6.47 · 发现新版本 vX.Y.Z", accent coloured) and wires a tap to the release
+     * ("版本 5.6.48 · 发现新版本 vX.Y.Z", accent coloured) and wires a tap to the release
      * page. Shared by the cached background check and the manual version-line check.
      */
     private void applyUpdateHint(final TextView aboutVersion, final String tag, final String url) {
         if (aboutVersion == null || tag == null || url == null) return;
-        aboutVersion.setText("版本 5.6.47 · 发现新版本 " + tag);
+        aboutVersion.setText("版本 5.6.48 · 发现新版本 " + tag);
         aboutVersion.setTextColor(versionLineColors(true));
         aboutVersion.setContentDescription("发现新版本 " + tag + "，点击查看");
         aboutVersion.setOnClickListener(new View.OnClickListener() {
@@ -1324,9 +1336,9 @@ public class RssSettingsActivity extends BaseActivity {
     /** v5.6.46: restores the plain version line and its "check now" tap action. */
     private void clearUpdateHint(final TextView aboutVersion) {
         if (aboutVersion == null) return;
-        aboutVersion.setText("版本 5.6.47");
+        aboutVersion.setText("版本 5.6.48");
         aboutVersion.setTextColor(versionLineColors(false));
-        aboutVersion.setContentDescription("版本 5.6.47，点击检查更新");
+        aboutVersion.setContentDescription("版本 5.6.48，点击检查更新");
         final Runnable action = versionCheckAction;
         aboutVersion.setOnClickListener(action == null ? null : new View.OnClickListener() {
             @Override
@@ -1766,17 +1778,28 @@ public class RssSettingsActivity extends BaseActivity {
      *  full-view software layer dropped any card taller than one screen — the font
      *  settings card needs ~12.7 MB of layer pixels while the limit is ~9.3 MB — so the
      *  card disappeared entirely. A bitmap has no such limit and the blurred halo loses
-     *  nothing at half resolution. */
+     *  nothing at half resolution.
+     *  v5.6.47: the bitmap extends CARD_SHADOW_BLEED outside the wrapper so the shadow's
+     *  Gaussian tail reaches zero before the bitmap edge (no hard halo cut-off); the page
+     *  draws with clipChildren=false so that bleed is not clipped by the parent either.
+     *  v5.6.47: the halo is evaluated analytically at full resolution (float alpha from the
+     *  signed distance to the rounded rect) and ordered-dithered (8x8 Bayer, amplitude =
+     *  one output level) before quantising, so the 1/255 steps no longer show as
+     *  concentric bands (断层) on the flat night background; the dithered bitmap is drawn
+     *  1:1 (no resampling) so the dither survives. */
     private final class CardBox extends LinearLayout {
         private final Paint surfacePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint haloPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private final Paint haloPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
         private final float radius;
         private final float inset;
+        private final float bleed;
+        private final int bleedPx;
         private final int surfaceColor;
         private final int shadowColor;
         private final float blur;
         private final float drop;
+        private final float dither;   // alpha span of half an 8-bit output level
         private Bitmap haloCache;
         private int cacheW, cacheH;
 
@@ -1784,29 +1807,90 @@ public class RssSettingsActivity extends BaseActivity {
             super(ctx);
             radius = dp(RADIUS_CARD);
             inset = dp(CARD_SHADOW_PAD);
+            bleed = dp(CARD_SHADOW_BLEED);
+            bleedPx = Math.round(bleed);
             surfaceColor = RssColors.cardBg(ctx);
             surfacePaint.setColor(surfaceColor);
             shadowColor = RssColors.isNight(ctx) ? CARD_SHADOW_DARK : CARD_SHADOW_LIGHT;
             blur = dp(CARD_SHADOW_RADIUS);
             drop = dp(CARD_SHADOW_DY);
+            // v5.6.47: banding is an 8-bit output effect — over the night page (#1b1b1b) one
+            // output level is ~9.4 alpha steps, over the light page it is ~1. The dither
+            // span is exactly one such output level, so neighbouring pixels trade whole
+            // 1/255 steps and the eye integrates the missing intermediate tones.
+            int pbg = RssColors.pageBg(ctx);
+            float luma = (((pbg >> 16) & 0xff) + ((pbg >> 8) & 0xff) + (pbg & 0xff)) / 3f;
+            dither = luma > 1f ? (255f / luma) : 2f;
             setWillNotDraw(false);
             setClipChildren(false);
             setClipToPadding(false);
         }
 
+        // v5.6.47: ordered 8x8 Bayer thresholds (0..63) for dithering the halo alpha.
+        private final int[] bayer = {
+                0, 32, 8, 40, 2, 34, 10, 42,
+                48, 16, 56, 24, 50, 18, 58, 26,
+                12, 44, 4, 36, 14, 46, 6, 38,
+                60, 28, 52, 20, 62, 30, 54, 22,
+                3, 35, 11, 43, 1, 33, 9, 41,
+                51, 19, 59, 27, 49, 17, 57, 25,
+                15, 47, 7, 39, 13, 45, 5, 37,
+                63, 31, 55, 23, 61, 29, 53, 21};
+
+        /** v5.6.47: complementary error function, Abramowitz & Stegun 7.1.26 (|err| < 1.5e-7). */
+        private float erfc(float x) {
+            float ax = x < 0f ? -x : x;
+            float t = 1f / (1f + 0.3275911f * ax);
+            float poly = t * (0.254829592f + t * (-0.284496736f + t * (1.421413741f
+                    + t * (-1.453152027f + t * 1.061405429f))));
+            float e = poly * (float) Math.exp(-ax * ax);
+            return x < 0f ? 2f - e : e;
+        }
+
         private Bitmap buildHalo(int w, int h) {
-            float s = 0.5f;
-            int bw = Math.max(1, (int) Math.ceil(w * s));
-            int bh = Math.max(1, (int) Math.ceil(h * s));
+            // v5.6.47: analytic soft shadow of the rounded card rect at full resolution.
+            // setShadowLayer only produces 8-bit levels, so on the near-black night
+            // background the halo showed visible stepped rings (断层). Here the shadow
+            // alpha is evaluated in float from the signed distance to the rounded rect
+            // (half-plane Gaussian tail, sigma from the blur radius) and ordered-dithered
+            // (8x8 Bayer, amplitude = one output level) before quantising, so neighbouring
+            // pixels trade whole 1/255 steps. The bitmap is bleed px larger than the
+            // wrapper on every side and is drawn 1:1 at (-bleedPx, -bleedPx) so neither
+            // resampling nor a boundary can clip or soften the dither away.
+            int m = bleedPx;
+            int bw = w + m * 2, bh = h + m * 2;
+            float cx = w * 0.5f, cy = h * 0.5f;
+            float hx = cx - inset, hy = cy - inset;
+            float sigma = 0.57735f * blur + 0.5f;   // Skia radius -> gaussian sigma
+            float inv = 1f / (sigma * 1.41421356f);
+            float maxA = (shadowColor >>> 24) & 0xff;
+            float cut = sigma * 3f;
+            int[] px = new int[bw * bh];
+            for (int y = 0; y < bh; y++) {
+                float vy = (y + 0.5f) - m - drop;
+                float qy = Math.abs(vy - cy) - (hy - radius);
+                int rowBase = (y & 7) << 3;
+                for (int x = 0; x < bw; x++) {
+                    float vx = (x + 0.5f) - m;
+                    float qx = Math.abs(vx - cx) - (hx - radius);
+                    float ax = qx > 0f ? qx : 0f;
+                    float ay = qy > 0f ? qy : 0f;
+                    float d = (float) Math.sqrt(ax * ax + ay * ay)
+                            + Math.min(qx > qy ? qx : qy, 0f) - radius;
+                    float a;
+                    if (d >= cut) a = 0f;
+                    else if (d <= -cut) a = maxA;
+                    else a = maxA * 0.5f * erfc(d * inv);
+                    int th = bayer[rowBase | (x & 7)];
+                    float u = ((th + 0.5f) / 64f - 0.5f) * dither;
+                    int ai = (int) Math.floor(a + u + 0.5f);
+                    if (ai < 0) ai = 0;
+                    else if (ai > 255) ai = 255;
+                    px[y * bw + x] = ai << 24;
+                }
+            }
             Bitmap bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
-            Canvas c = new Canvas(bmp);
-            c.scale(bw / (float) w, bh / (float) h);
-            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-            p.setColor(surfaceColor);
-            // v5.6.41: software Canvas — setShadowLayer works on every API level, so no 21 guard.
-            p.setShadowLayer(blur, 0f, drop, shadowColor);
-            rect.set(inset, inset, w - inset, h - inset);
-            c.drawRoundRect(rect, radius, radius, p);
+            bmp.setPixels(px, 0, bw, 0, 0, bw, bh);
             return bmp;
         }
 
@@ -1830,7 +1914,7 @@ public class RssSettingsActivity extends BaseActivity {
                 cacheW = w;
                 cacheH = h;
             }
-            c.drawBitmap(haloCache, null, new RectF(0, 0, w, h), haloPaint);
+            c.drawBitmap(haloCache, -bleedPx, -bleedPx, haloPaint);
             rect.set(inset, inset, w - inset, h - inset);
             c.drawRoundRect(rect, radius, radius, surfacePaint);
         }

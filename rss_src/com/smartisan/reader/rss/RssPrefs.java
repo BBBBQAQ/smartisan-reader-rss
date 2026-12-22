@@ -879,10 +879,9 @@ public final class RssPrefs {
         try {
             Window window = activity.getWindow();
             if (window == null) return;
-            // v5.6.27: the settings page sits on the light-gray / near-black settings canvas.
-            int color = (activity instanceof RssSettingsActivity)
-                    ? RssColors.settingsBg(activity) : RssColors.pageBg(activity);
-            window.setBackgroundDrawable(new ColorDrawable(color));
+            // v5.6.47: the settings page now shares the home page's tiled stripe texture, so the
+            // window behind it matches the texture base colour on both pages.
+            window.setBackgroundDrawable(new ColorDrawable(RssColors.pageBg(activity)));
         } catch (Throwable ignored) {
         }
     }

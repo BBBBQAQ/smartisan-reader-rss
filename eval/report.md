@@ -1,19 +1,19 @@
-# v4.7 → v5.6.45 重排版验收报告（规则引擎，统一排版风格）
+# v4.7 → v5.6.48 重排版验收报告（规则引擎，统一排版风格）
 
-同一份冻结 RSS 原文（eval/corpus）分别跑 v4.7 基线代码与 v5.6.45 当前代码（仅规则方案）。
+同一份冻结 RSS 原文（eval/corpus）分别跑 v4.7 基线代码与 v5.6.48 当前代码（仅规则方案）。
 
 ## 一、汇总对比
 
 | 源 | 版本 | 空正文/危险残留 | 文本保留(默认/规则) | 图片 原文→默认/规则 | 噪音 原文→清理后 | 方案类型 |
 |---|---|---|---|---|---|---|
 | gcores | v4.7 | — | 96% / 96% | 132 → 132/107 | 1 → 0 | 规则
-| gcores | **v5.6.45** | 0 / 0 | 96% / 96% | 132 → 132/132 | 1 → 0 | 规则 + article
+| gcores | **v5.6.48** | 0 / 0 | 96% / 96% | 132 → 132/132 | 1 → 0 | 规则 + article
 | sspai | v4.7 | — | 90% / 90% | 0 → 0/0 | 11 → 1 | 规则
-| sspai | **v5.6.45** | 0 / 0 | 77% / 77% | 0 → 0/0 | 11 → 0 | 规则 + news
+| sspai | **v5.6.48** | 0 / 0 | 77% / 77% | 0 → 0/0 | 11 → 0 | 规则 + news
 | engadget | v4.7 | — | 100% / 100% | 20 → 19/0 | 0 → 0 | 规则
-| engadget | **v5.6.45** | 0 / 0 | 100% / 100% | 20 → 19/19 | 0 → 0 | 规则 + news
+| engadget | **v5.6.48** | 0 / 0 | 100% / 100% | 20 → 19/19 | 0 → 0 | 规则 + news
 | sspai_full | v4.7 | — | 94% | 13 → 13/13 | 4 → 0 | 规则
-| sspai_full | **v5.6.45** | 0 | 94% / 94% | 13 → 13/13 | 4 → 0 | 规则 + article
+| sspai_full | **v5.6.48** | 0 | 94% / 94% | 13 → 13/13 | 4 → 0 | 规则 + article
 
 
 > sspai 有 2 条为纯平台导语摘要（整条 description 即 Matrix 平台固定导语，RSS 未提供正文）；裁掉导语句并保留剩余摘要文本（不白屏、无导语噪音）。剔除这 2 条后文本保留率：默认 89% / 规则 89%。空正文=0。
@@ -32,7 +32,7 @@
 
 ## 四、验收对照
 
-| 指标 | 目标 | v5.6.45 实测 | 结论 |
+| 指标 | 目标 | v5.6.48 实测 | 结论 |
 |---|---|---|---|
 | gcores 图片保全 | 132/132 | 132 | ✅ |
 | sspai_full 图片保全 | 13/13 | 13 | ✅ |
@@ -64,14 +64,14 @@
 - 图注净增（清理后 − 原文）：0
 
 ### sspai_full（extractArticle 全文 + 单篇 apply）
-- 原文 plain=4569 → v5.6.45 默认 4298 / 规则 4298（v4.7 默认 4298 / 规则 4298）
+- 原文 plain=4569 → v5.6.48 默认 4298 / 规则 4298（v4.7 默认 4298 / 规则 4298）
 - 图片 13 → 默认 13 / 规则 13；图注 0 → 0
 - 开头残留分隔线：否；表格横滚容器：无；代码块横滚容器：无
 - 内容类型识别：article（普通文章）
 
 ## 六、原始数据
 
-- `v50/<feed>.jsonl`：v5.6.45 逐条结果（与 baseline 同结构，便于逐篇 diff）
+- `v50/<feed>.jsonl`：v5.6.48 逐条结果（与 baseline 同结构，便于逐篇 diff）
 
 
 ### 改了什么
@@ -2138,3 +2138,54 @@
 - 构建产物：`build/rss_signed_v5647.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3076 / versionName 5.6.47`，19,939,009 字节，证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变；sha1 `14674ff35c91d1a4de0be67ecb5fdfdccad73e9e`，sha256 `8642337cf32a25d7907d5b0ed19ce770222ae512ef15122937e0d4e52c17fd6d`）。
 - GitHub 同步：仓库 `smartisan-reader-rss` 提交 release 并打 tag `v5.6.47`、发布 Release v5.6.47（资产 `smartisan-reader-rss-5.6.47.apk`，与上述 APK 同哈希），随后提交 docs 记录本节。
 - 已发布：Release https://github.com/BBBBQAQ/smartisan-reader-rss/releases/tag/v5.6.47 （Latest；资产 `smartisan-reader-rss-5.6.47.apk`，19,939,009 字节，sha256 `8642337cf32a25d7907d5b0ed19ce770222ae512ef15122937e0d4e52c17fd6d`，与本地构建一致）；release 提交 `dddaa7b`（tag `v5.6.47`），docs 提交记录本节。
+
+
+## 九十八、v5.6.47 翻译失败块点击重试与低调失败配色（本地构建，未提交，未传 GitHub）（2026-12-22）
+
+- 文章页段落翻译失败后，失败块文案改为「翻译失败，点击重试」，整块可点击重试缺失段落：
+  - `RssArticleActivity`：页面脚本增加 document 级 click 委托，命中 `.rss-tr-error` 时取 `data-tr-for` 调用 `RssScrollBridge.retryTranslate(i)`；`ScrollBridge` 新增 `@JavascriptInterface retryTranslate(int idx)` → `onRetryTranslateRequested(owner, idx)`（仅活跃 WebView，切 UI 线程）→ `retryFailedTranslation(idx)`（校验 trOn / trBusy / trReq / pageLoading / 序号 / 该段未译 / 已配置后调用 `startTranslate`，只请求缺失段落）。
+  - `RssLayout`：`.rss-tr.rss-tr-error` 增加 `cursor:pointer`、tap-highlight 透明、`:active{opacity:.6}`。
+- 失败配色降低存在感：日间 `#c0392b` → `#9c6259`，夜间 `#e57373` → `#b98f89`（`RssArticleActivity` 夜间覆盖同步），对比度 4.51:1 / 5.31:1，仍满足 WCAG AA。
+- 验证：Unit50 新增 `testV5647b`、配色断言，pass=1087 fail=0；Compare 指标与上版一致；模拟器实测：mock 前 2 次成功、第 3~5 次 500 → 标题 / 第一段译文、第二 / 三段失败块；点击第二段失败块仅新增第 6、7 次请求并显示译文，缓存完整；点击成功块无新请求；截图 `shots/v5647/retry_failed_blocks.png`、`retry_failed_muted.png`、`retry_success.png`。
+
+## 九十九、v5.6.47 设置页背景改用与主页相同的底纹（本地构建，未提交，未传 GitHub）（2026-12-22）
+
+- `RssSettingsActivity`：buildPage 根布局背景改用 `RssTheme.drawable(this, R.drawable.activity_content_background)`（日 / 夜条纹平铺位图），失败时回退 `settingsBg`；scroll / content 背景透明让底纹固定透出；`showPage` 与主题过渡结束的 `RssSystemBars.apply` 改用 `pageBg`。
+- `RssPrefs.applyWindowBg` 统一使用 `pageBg`，不再为设置页单独使用 `settingsBg`。
+- 验证：Unit50 新增 `testV5647c` 并更新 v5.6.27 / v5.6.45 旧断言，pass=1090 fail=0；Compare 与上版 `v50` 一致；模拟器浅 / 深色设置页截图 `shots/v5647/settings_tex_light.png`、`settings_tex_dark.png`、`home_tex_ref.png`；深浅切换正常无 FATAL。
+
+## 一百、v5.6.47 夜间顶栏三盏灯尝试与移除（本地构建，未提交，未传 GitHub）（2026-12-22）
+
+- 尝试新增 `RssTopLights`（夜间标题栏下方三盏暖白射灯多层光效，接入主页 / 文章 / 设置 / 订阅管理页），随后按反馈移除：删除 `RssTopLights.java` 及全部接入点，恢复原顶栏样式（夜间仅保留顶栏下方暗影）。
+- 该功能未进入发布版本，本版本不包含任何灯光效代码。
+
+## 一百零一、v5.6.47 夜间顶栏下方阴影改为柔和暗影（本地构建，未提交，未传 GitHub）（2026-12-22）
+
+- 原因：夜间 `drawable-night*/title_bar_shadow.png` 原为白色渐变（顶部 α22/255），在 #1b1b1b 上把标题栏下方提亮到 #2d2d2d，像光晕不像阴影。
+- 改动：重制 `drawable-night/title_bar_shadow.png`、`drawable-night-xxhdpi/title_bar_shadow.png` 为纯黑柔和阴影（12×45 ARGB，顶部 α56/255≈22%，按 `(1-y/44)^1.7` 衰减到 0，15dp）；日间 PNG 保持不变；资源级替换同时覆盖文章 / 设置 / 订阅管理页 topShadow 与主页 fragment_explorer 阴影 View，无 Java 改动。
+- 验证：Unit50 新增 `testV5647e`（3 条 PNG 断言，α 30–70），pass=1093 fail=0；模拟器深色设置 / 文章 / 主页截图 `shots/v5647/night_shadow_lighter_*.png`、`night_shadow_settings_light.png`，标题栏下沿 #151515，约 10dp 回到底色 #1b1b1b，浅色不变，无 FATAL。
+
+## 一百零二、v5.6.47 设置页卡片晕影重做（本地构建，未提交，未传 GitHub）（2026-12-22）
+
+- 现象：设置页卡片晕影外圈有被裁切感；首版（18dp + bleed 20dp + clipChildren=false）仍出现同心断层、不够自然；第二版（半分辨率 + 4×4 Bayer）浅色近卡片仍有台阶且 16dp 边距处残留被屏幕边缘截断。
+- 最终实现（`RssSettingsActivity.CardBox`）：全分辨率解析式软阴影 + 8×8 Bayer 量化感知抖动：
+  - `buildHalo(w,h)` 直接生成 `bw=w+2*bleedPx`、`bh=h+2*bleedPx` 位图（无缩放）；用圆角矩形 SDF 计算半平面高斯尾部 `a = maxA*0.5*erfc(d/(σ√2))`，`σ=0.57735*blur+0.5`，自带 `erfc` 实现（A&S 7.1.26），`d >= 3σ` 处截为 0。
+  - 8×8 Bayer 抖动（64 级）：`u=((th+0.5)/64-0.5)*dither`，`dither=255/luma`（夜间≈9.44、日间≈1.0，恰好一个输出灰阶），`ai=floor(a+u+0.5)`，写 `ai<<24`。
+  - `CARD_SHADOW_RADIUS 14dp`（σ≈8.58dp，16dp 边距处尾部残差夜 0.18 级 / 日 0.38 级 < 0.5，在屏幕边缘前归零，无裁切）；`DY 3dp`、`BLEED 20dp`、颜色令牌 `0x0f000000` / `0x40000000` 不变；`onDraw` 1:1 绘制 `c.drawBitmap(haloCache, -bleedPx, -bleedPx, haloPaint)`（去掉 FILTER_BITMAP_FLAG）；`scroll` / `content` 设 `setClipChildren(false)`。
+- 验证：Unit50 更新并新增断言（解析式 + 抖动、全分辨率 1:1、16dp 边距内衰减为零），pass=1100 fail=0（备份 `Unit50.java.bak5647l`）；Compare `/tmp/cmp5647j` SAME_V50；模拟器深 / 浅色剖面逐像素抖动、拉伸图连续无断层、5× 放大细腻无网纹、屏幕边缘无截断，PSS≈99.6MB，无 FATAL；截图 `shots/v5647/card_halo_*`（含 `_stretch` / `_zoom` 与改动前对照 `card_halo_before_*_stretch.png`）。
+
+## 一百零三、升级 v5.6.48（3077），同步 GitHub 并发布 Release v5.6.48（2026-12-22）
+
+- 版本升级（五处同步）：`RssSettingsActivity` 关于卡片与检查更新文案「版本 5.6.48」（普通 / 检查中 / 发现新版本提示 / 清除提示 / contentDescription）、`RssUpdate.CURRENT_VERSION = "5.6.48"`、`apktool_full/apktool.yml`（`versionCode: 3077`、`versionName: 5.6.48`）、`apktool_full/AndroidManifest.xml`（`platformBuildVersionCode="3077"`、`platformBuildVersionName="5.6.48"`）、`eval/Compare.java` 标签 `v5.6.48`。
+- 本版本包含的改动（v5.6.47 Release 之后的本地迭代）：
+  - 设置页背景改用与主页相同的条纹底纹（第九十九节）。
+  - 夜间顶栏下方阴影改为柔和暗影（纯黑渐变，顶部 α56≈22%，15dp 内衰减为零）（第一百零一节）。
+  - 段落翻译失败块可点击重试缺失段落，失败文案与配色更低调（第九十八节）。
+  - 设置页卡片晕影重做：全分辨率解析式高斯阴影 + 8×8 Bayer 抖动，14dp 模糊在 16dp 边距内衰减为零，柔和细腻无断层无裁切（第一百零二节）。
+- 验证：
+  - Unit50：版本相关断言全面更新为 3077 / 5.6.48（含 `isNewer` 用例改为 v5.6.49），新增「v5.6.48 release version 3077 / 5.6.48」；RESULT pass=1100 fail=0（备份 `Unit50.java.bak5648a`）。
+  - Compare：`/tmp/cmp5648a` 重编译运行，`v50/*.jsonl` 与上一版逐字节一致（SAME_V50），报告标签为 v5.6.48。
+  - 构建校验：`aapt dump badging` 显示 `versionCode='3077' versionName='5.6.48'`；签名证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变。
+  - 模拟器实测（重装新包）：设置页关于卡片显示「版本 5.6.48」且晕影完整（截图 `shots/v5648/about_version_5648_dark.png`）；点击版本号弹出「已是最新版本」（截图 `about_check_latest_5648.png`）；无 FATAL 日志，测后已关闭模拟器。
+- 构建产物：`build/rss_signed_v5648.apk` = `../锤子阅读-RSS版.apk`（`versionCode 3077 / versionName 5.6.48`，19,926,076 字节，证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变；sha1 `9583ca5d3899977fedc943cc04224933ec1e436f`，sha256 `242dda7f90a348fef58efe4ed247a4f47b22973c362eb61f45e0f3d8f23d4962`）。
+- GitHub 同步：仓库 `smartisan-reader-rss` 提交 release 并打 tag `v5.6.48`、发布 Release v5.6.48（资产 `smartisan-reader-rss-5.6.48.apk`，与上述 APK 同哈希），随后提交 docs 记录本节。

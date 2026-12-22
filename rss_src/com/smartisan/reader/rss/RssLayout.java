@@ -2345,7 +2345,8 @@ public final class RssLayout {
                 .append(" !important;background:").append(trBg).append(" !important;border-radius:0 6px 6px 0 !important;")
                 .append("text-align:left !important;text-indent:0 !important;}")
                 .append(".rss-wrapper .content .rss-tr.rss-tr-pending{color:").append(faint).append(" !important;}")
-                .append(".rss-wrapper .content .rss-tr.rss-tr-error{color:").append(night ? "#e57373" : "#c0392b").append(" !important;}")
+                .append(".rss-wrapper .content .rss-tr.rss-tr-error{color:").append(night ? "#b98f89" : "#9c6259").append(" !important;cursor:pointer !important;-webkit-tap-highlight-color:transparent !important;}")
+                .append(".rss-wrapper .content .rss-tr.rss-tr-error:active{opacity:.6 !important;}")
                 .append(".rss-wrapper .content .rss-tr p{margin:0 !important;padding:0 !important;font-size:")
                 .append(px(Math.max(13f, p - 1f))).append("px !important;line-height:")
                 .append(px(Math.max(22f, lh - 2f))).append("px !important;color:").append(trText).append(" !important;}");
