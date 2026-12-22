@@ -578,16 +578,28 @@ public class RssParser {
         }
     }
 
+    private static final ThreadLocal<SimpleDateFormat[]> DATE_FORMATS = new ThreadLocal<SimpleDateFormat[]>() {
+        @Override
+        protected SimpleDateFormat[] initialValue() {
+            SimpleDateFormat[] arr = new SimpleDateFormat[DATE_PATTERNS.length];
+            for (int i = 0; i < DATE_PATTERNS.length; i++) {
+                SimpleDateFormat f = new SimpleDateFormat(DATE_PATTERNS[i], Locale.US);
+                f.setLenient(true);
+                arr[i] = f;
+            }
+            return arr;
+        }
+    };
+
     public static long parseDate(String s) {
         if (s == null) return 0L;
         s = s.trim();
         if (s.length() == 0) return 0L;
         // Normalize: collapse multiple spaces
         s = s.replaceAll("\\s+", " ");
-        for (String p : DATE_PATTERNS) {
+        SimpleDateFormat[] formats = DATE_FORMATS.get();
+        for (SimpleDateFormat f : formats) {
             try {
-                SimpleDateFormat f = new SimpleDateFormat(p, Locale.US);
-                f.setLenient(true);
                 Date d = f.parse(s);
                 if (d != null) return d.getTime();
             } catch (Exception ignored) {

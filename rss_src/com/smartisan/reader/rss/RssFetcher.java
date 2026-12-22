@@ -230,20 +230,27 @@ public class RssFetcher {
         }
     }
 
+    private static final Pattern CHARSET_HEADER_RE = Pattern.compile(
+            "charset\\s*=\\s*[\"']?([A-Za-z0-9_\\-]+)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern CHARSET_XML_RE = Pattern.compile(
+            "<\\?xml[^>]*encoding\\s*=\\s*[\"']([A-Za-z0-9_\\-]+)[\"']", Pattern.CASE_INSENSITIVE);
+    private static final Pattern CHARSET_META_RE = Pattern.compile(
+            "<meta[^>]*charset\\s*=\\s*[\"']?([A-Za-z0-9_\\-]+)", Pattern.CASE_INSENSITIVE);
+
     public static String decode(byte[] data, String contentType) {
         if (data == null) return "";
         String cs = null;
         if (contentType != null) {
-            Matcher m = Pattern.compile("charset\\s*=\\s*[\"']?([A-Za-z0-9_\\-]+)", Pattern.CASE_INSENSITIVE).matcher(contentType);
+            Matcher m = CHARSET_HEADER_RE.matcher(contentType);
             if (m.find()) cs = m.group(1);
         }
         if (cs == null) {
             int n = Math.min(data.length, 4096);
             String head = new String(data, 0, n, Charset.forName("ISO-8859-1"));
-            Matcher m = Pattern.compile("<\\?xml[^>]*encoding\\s*=\\s*[\"']([A-Za-z0-9_\\-]+)[\"']", Pattern.CASE_INSENSITIVE).matcher(head);
+            Matcher m = CHARSET_XML_RE.matcher(head);
             if (m.find()) cs = m.group(1);
             if (cs == null) {
-                m = Pattern.compile("<meta[^>]*charset\\s*=\\s*[\"']?([A-Za-z0-9_\\-]+)", Pattern.CASE_INSENSITIVE).matcher(head);
+                m = CHARSET_META_RE.matcher(head);
                 if (m.find()) cs = m.group(1);
             }
         }

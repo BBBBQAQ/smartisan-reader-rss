@@ -3209,26 +3209,28 @@ public class RssArticleActivity extends BaseActivity {
             hintFadeRunnable = null;
         }
         hintToken++;
-        if (incomingWeb != null) {
-            try {
-                incomingWeb.stopLoading();
-                incomingWeb.setWebViewClient(new WebViewClient());
-                incomingWeb.removeAllViews();
-                incomingWeb.destroy();
-            } catch (Exception ignored) {
-            }
-            incomingWeb = null;
-        }
-        if (webView != null) {
-            try {
-                webView.stopLoading();
-                webView.setWebViewClient(new WebViewClient());
-                webView.removeAllViews();
-                webView.destroy();
-            } catch (Exception ignored) {
-            }
-            webView = null;
-        }
+        destroyWebView(incomingWeb);
+        incomingWeb = null;
+        destroyWebView(webView);
+        webView = null;
         super.onDestroy();
+    }
+
+    /** Detaches the WebView and unregisters JS bridges before destroy() to avoid Activity leaks. */
+    private static void destroyWebView(WebView wv) {
+        if (wv == null) return;
+        try {
+            wv.stopLoading();
+            wv.removeJavascriptInterface("RssScrollBridge");
+            wv.setWebChromeClient(null);
+            wv.setWebViewClient(new WebViewClient());
+            android.view.ViewParent p = wv.getParent();
+            if (p instanceof ViewGroup) {
+                ((ViewGroup) p).removeView(wv);
+            }
+            wv.removeAllViews();
+            wv.destroy();
+        } catch (Throwable ignored) {
+        }
     }
 }

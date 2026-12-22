@@ -104,7 +104,10 @@ public class RssAdapter extends BaseAdapter {
         h.title.setTextColor(it.read ? RssColors.titleRead(context) : RssColors.title(context));
 
         String sum = it.summary == null ? "" : it.summary.trim();
-        if (sum.length() == 0) sum = RssParser.summaryFrom(it.content);
+        if (sum.length() == 0 && !TextUtils.isEmpty(it.content)) {
+            sum = RssParser.summaryFrom(it.content);
+            it.summary = sum;
+        }
         h.summary.setText(sum);
         h.summary.setVisibility(sum.length() > 0 ? View.VISIBLE : View.GONE);
 
@@ -262,6 +265,24 @@ public class RssAdapter extends BaseAdapter {
         return (int) (context.getResources().getDisplayMetrics().density * v + 0.5f);
     }
 
+    private static final ThreadLocal<SimpleDateFormat[]> TIME_FORMATS = new ThreadLocal<SimpleDateFormat[]>() {
+        @Override
+        protected SimpleDateFormat[] initialValue() {
+            return new SimpleDateFormat[]{
+                    new SimpleDateFormat("HH:mm", Locale.CHINA),
+                    new SimpleDateFormat("MM-dd HH:mm", Locale.CHINA),
+                    new SimpleDateFormat("yyyy-MM-dd", Locale.CHINA)
+            };
+        }
+    };
+
+    private static final ThreadLocal<Calendar[]> CAL_PAIR = new ThreadLocal<Calendar[]>() {
+        @Override
+        protected Calendar[] initialValue() {
+            return new Calendar[]{Calendar.getInstance(), Calendar.getInstance()};
+        }
+    };
+
     public static String formatTime(long t) {
         return formatTime(t, System.currentTimeMillis());
     }
@@ -274,25 +295,19 @@ public class RssAdapter extends BaseAdapter {
         long min = diff / 60000L;
         if (min < 1) return "刚刚";
         if (min < 60) return min + "分钟前";
-        long hour = min / 60;
-        if (hour < 24 && sameDay(now, t)) return hour + "小时前";
-        if (sameDay(now, t)) return new SimpleDateFormat("HH:mm", Locale.CHINA).format(new Date(t));
-        Calendar c1 = Calendar.getInstance();
+        Calendar[] cals = CAL_PAIR.get();
+        Calendar c1 = cals[0];
+        Calendar c2 = cals[1];
         c1.setTimeInMillis(now);
-        Calendar c2 = Calendar.getInstance();
         c2.setTimeInMillis(t);
-        if (c1.get(Calendar.YEAR) == c2.get(Calendar.YEAR)) {
-            return new SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(new Date(t));
-        }
-        return new SimpleDateFormat("yyyy-MM-dd", Locale.CHINA).format(new Date(t));
-    }
-
-    private static boolean sameDay(long a, long b) {
-        Calendar c1 = Calendar.getInstance();
-        c1.setTimeInMillis(a);
-        Calendar c2 = Calendar.getInstance();
-        c2.setTimeInMillis(b);
-        return c1.get(Calendar.YEAR) == c2.get(Calendar.YEAR)
-                && c1.get(Calendar.DAY_OF_YEAR) == c2.get(Calendar.DAY_OF_YEAR);
+        boolean sameYear = c1.get(Calendar.YEAR) == c2.get(Calendar.YEAR);
+        boolean isSameDay = sameYear && c1.get(Calendar.DAY_OF_YEAR) == c2.get(Calendar.DAY_OF_YEAR);
+        long hour = min / 60;
+        if (hour < 24 && isSameDay) return hour + "小时前";
+        SimpleDateFormat[] fmts = TIME_FORMATS.get();
+        Date d = new Date(t);
+        if (isSameDay) return fmts[0].format(d);
+        if (sameYear) return fmts[1].format(d);
+        return fmts[2].format(d);
     }
 }
