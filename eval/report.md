@@ -2695,6 +2695,8 @@
 - 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v72.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（19,962,938 字节，sha1 `74d8b5b5bd61fe814c4094ab61037cc07c948059`，sha256 `3197e82a882634d6c2f4f4b9b00cf132d3569a0ac71f243a600ee18bc704758a`）；aapt 校验 `3079 / 5.6.50`；签名证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变。
 - 仓库同步：`rss_src`（`RssFragment` / `RssSystemBars` / `RssTopShadow` / `RssSettingsActivity` / `RssManageActivity` / `RssArticleActivity` / `RssUpdate` 等版本与阴影改动）、overlay（`apktool.yml` / `AndroidManifest.xml` 版本号、`drawable-nodpi` / `drawable-night-nodpi` 底纹）、eval（`Compare` 标签、`README`、`report`）、`CHANGELOG`、`README`、`screenshots/v71z`–`v71af`、`screenshots/v71ad_check`；tag `v5.6.50`，Release v5.6.50。
 
+- GitHub 同步：release 提交 `2e248d8`（tag `v5.6.50`）已推送；Release https://github.com/BBBBQAQ/smartisan-reader-rss/releases/tag/v5.6.50 （Latest，资产 `smartisan-reader-rss-5.6.50.apk`，19,962,938 字节，sha256 `3197e82a…` 与本地一致）；docs 提交记录本节。
+
 ## 一百零七、v5.6.49（3078）发布汇总与 GitHub 同步（2026-12-23）
 
 - 版本号：`5.6.48 / 3077` → `5.6.49 / 3078`（五处同步：`RssSettingsActivity` 关于卡片 7 处、`RssUpdate.CURRENT_VERSION`、`apktool_full/apktool.yml`、`AndroidManifest.xml` platformBuild、`eval/Compare.java` 标签）。
