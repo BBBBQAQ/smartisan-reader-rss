@@ -61,15 +61,7 @@ public class RssFragment extends a implements RssBus.Listener {
     private int readFilter;
     /** v7.1s: soft bar shadow under the category bar (programmatic, refreshed with the theme). */
     private View headerShadow;
-    /** v7.1y: the bar shadow only shows while the pull-to-refresh header is exposed. */
-    private final android.view.ViewTreeObserver.OnPreDrawListener shadowPullWatcher =
-            new android.view.ViewTreeObserver.OnPreDrawListener() {
-                @Override
-                public boolean onPreDraw() {
-                    updateHeaderShadowReveal();
-                    return true;
-                }
-            };
+    /** v7.1aa: the band stays under the timeline at full strength; the list hides it at rest. */
 
     private final List<RssFeed> feeds = new ArrayList<>();
     /** v5.5.7: unread counts per normalized category ("" = 未分类) and total unread, shown on tabs. */
@@ -216,38 +208,6 @@ public class RssFragment extends a implements RssBus.Listener {
     }
 
     /**
-     * v7.1y: no shadow while the list rests at the top; it fades in with the pull-down header
-     * and fades back out as the header retracts.
-     */
-    private void updateHeaderShadowReveal() {
-        if (headerShadow == null || listView == null) return;
-        int top = 0;
-        int height = 0;
-        try {
-            com.smartisan.pullToRefresh.HeaderListView lv = listView.getRefreshableView();
-            if (lv != null) {
-                top = lv.getHeaderTop();
-                height = lv.getHeaderHeight();
-            }
-        } catch (Throwable ignored) {
-        }
-        // The refresh header rests at paddingTop = -height (fully retracted); as the pull
-        // grows, top rises towards 0 and the exposed fraction goes 0 -> 1.
-        float reveal = 0f;
-        if (height > 0) {
-            float exposed = top + height;
-            if (exposed > 0f) reveal = Math.min(1f, exposed / height);
-        }
-        if (reveal <= 0f) {
-            headerShadow.setAlpha(0f);
-            if (headerShadow.getVisibility() != View.INVISIBLE) headerShadow.setVisibility(View.INVISIBLE);
-        } else {
-            if (headerShadow.getVisibility() != View.VISIBLE) headerShadow.setVisibility(View.VISIBLE);
-            headerShadow.setAlpha(reveal);
-        }
-    }
-
-    /**
      * v5.6.27: re-applies the current theme to the existing home list without rebuilding the
      * view tree, so the theme switch keeps the list scroll position and loaded pages.
      */
@@ -326,12 +286,13 @@ public class RssFragment extends a implements RssBus.Listener {
         // top of the layout's shadow band and slice it mid-fade while pulling to refresh.
         // Move the band after the timeline so the whole soft fade is drawn over the content.
         if (headerShadow != null) {
-            // v7.1y: keep the band under the timeline (it shades the page background only,
-            // never the list content); start hidden and let the pre-draw watcher reveal it
-            // only while the pull-down header is exposed.
-            headerShadow.setAlpha(0f);
-            headerShadow.setVisibility(View.INVISIBLE);
-            if (root != null) root.getViewTreeObserver().addOnPreDrawListener(shadowPullWatcher);
+            // v7.1t/v7.1aa: the band is drawn under the timeline (never over list rows or the
+            // refresh label) and stays a fixed, full-strength layer — no alpha fade in or out.
+            // With subscriptions the opaque list covers it at rest and the pull-down header
+            // expands downward to uncover it; with no subscriptions the transparent empty
+            // state keeps it visible under the category bar all the time.
+            headerShadow.setAlpha(1f);
+            headerShadow.setVisibility(View.VISIBLE);
         }
         // fragment_explorer ships its own StateView_ as the last child of the root layout;
         // it covers the whole page and swallows touch events, so hide it and rely on the
@@ -520,13 +481,6 @@ public class RssFragment extends a implements RssBus.Listener {
     public void onDestroyView() {
         viewDestroyed = true;
         RssBus.clear(this);
-        if (root != null) {
-            try {
-                android.view.ViewTreeObserver vto = root.getViewTreeObserver();
-                if (vto.isAlive()) vto.removeOnPreDrawListener(shadowPullWatcher);
-            } catch (Throwable ignored) {
-            }
-        }
         try {
             handler.removeCallbacksAndMessages(null);
         } catch (Throwable ignored) {

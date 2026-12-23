@@ -71,6 +71,15 @@ public final class RssSystemBars {
     private static void applyShell(final Activity activity, final View titleBar) {
         final int pageBg = RssColors.pageBg(activity);
         apply(activity, pageBg);
+        // v7.1ad: solid title bar surface; v7.1ae: the home title bar keeps its 2px
+        // TitleBar hairline above the category bar (the line the user wants preserved).
+        // Only the tab-bar bottom and the settings / manage / article top bars drop theirs.
+        titleBar.setBackgroundColor(RssColors.titleBarBg(activity));
+        try {
+            View tbHairline = titleBar.findViewById(com.smartisan.reader.R.id.shadow_divider);
+            if (tbHairline != null) tbHairline.setVisibility(View.VISIBLE);
+        } catch (Throwable ignored) {
+        }
         final View fakeBar = activity.findViewById(R.id.fake_radiogroup);
         View aboveLine = activity.findViewById(R.id.line_above_titlebar);
         if (aboveLine != null) aboveLine.setVisibility(View.GONE);

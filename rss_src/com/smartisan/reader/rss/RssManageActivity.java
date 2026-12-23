@@ -114,6 +114,11 @@ public class RssManageActivity extends BaseActivity implements RssBus.Listener {
             ((ViewGroup) shadowSlot.getParent()).removeView(shadowSlot);
         }
         TitleBar tb = (TitleBar) titleRoot.findViewById(R.id.title_bar);
+        // v7.1af: solid bar surface; the 2px hairline is drawn again as a top overlay
+        // (after the soft shadow) so the bar edge keeps the same line as the home title bar.
+        tb.setBackgroundColor(RssColors.titleBarBg(this));
+        View tbHairline = tb.findViewById(com.smartisan.reader.R.id.shadow_divider);
+        if (tbHairline != null) tbHairline.setVisibility(View.GONE);
         tb.setCenterText("订阅管理");
         tb.setShadowVisible(false);
         ImageView back = tb.a(R.drawable.back);
@@ -222,6 +227,7 @@ public class RssManageActivity extends BaseActivity implements RssBus.Listener {
                 ViewGroup.LayoutParams.MATCH_PARENT, shadowH);
         lpTopShadow.addRule(RelativeLayout.BELOW, titleRoot.getId());
         root.addView(topShadow, lpTopShadow);
+        // v7.1af: 2px hairline over the shadow at the top bar bottom edge.
         View topDivider = new View(this);
         Drawable dividerDrawable = RssTheme.drawable(this, R.drawable.divider_bg);
         if (dividerDrawable != null) topDivider.setBackgroundDrawable(dividerDrawable);

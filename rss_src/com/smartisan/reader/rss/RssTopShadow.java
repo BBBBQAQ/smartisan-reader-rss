@@ -25,10 +25,10 @@ import android.graphics.drawable.Drawable;
  */
 public class RssTopShadow extends Drawable {
 
-    /** Peak alpha for the day palette (matches the original 14/255 bitmap). */
-    static final float DAY_PEAK = 0.055f;
-    /** Peak alpha for the night palette — restrained so dark pages do not get a black band. */
-    static final float NIGHT_PEAK = 0.085f;
+    /** v7.1ab: peak alpha nudged up a touch so the top edge of the band reads more clearly. */
+    static final float DAY_PEAK = 0.075f;
+    /** v7.1ab: night peak raised in step with the day palette. */
+    static final float NIGHT_PEAK = 0.115f;
     /** Page luminance the dither targets are calibrated against (day page / night page). */
     private static final float DAY_BASE = 242f;
     private static final float NIGHT_BASE = 27.5f;

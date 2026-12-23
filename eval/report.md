@@ -2582,6 +2582,119 @@
 - 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v72.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（19,962,938 字节，sha256 `9a12299301f068beaaed535ad3042b36edad8b36aaf9020373f6e753087bf4bc`）。
 
 
+## v7.1z（2026-12-23）
+- 问题：1）主页与设置底层背景竖纹还可以再淡一档；2）首页在没有任何订阅时没有列表可下拉，v7.1y 按下拉露出比例淡入导致空态完全看不到分类栏下阴影，用户要求无订阅时阴影固定常显、不是动态的。
+- 改动：
+  - 背景底纹（`drawable-nodpi/stripes_background.png`、`drawable-night-nodpi/stripes_background.png`，同步 `apktool_full` / `apktool_src` / 仓库 `overlay`）：日间 `244/239` → `243/240`（对比 5→3，均值 241.5 不变），夜间 `28/26` → `28/27`（对比 2→1，均值 27.5）；保持 256×16 纯双色 8px 硬边无缝瓦片、nodpi 1:1。
+  - `RssFragment`：新增 `fixedHeaderShadow` 字段，`loadData()` 回调以 `loaded.isEmpty() && loadedFeeds.isEmpty()` 维护「无任何订阅」状态；`updateHeaderShadowReveal()` 在该状态下直接将 `headerShadow` 置为 `VISIBLE` 且 `alpha = 1f`，形成分类栏下的固定阴影（阴影位于时间线之下，只压底层底纹、不压空态文字与按钮）；有订阅时仍沿用 v7.1y 按下拉露出比例淡入。
+- 验证：
+  - Unit50：条纹断言更新为 `243/240` 与 `28/27`，新增 `testV71z` 2 条，`RESULT pass=1213 fail=0`。
+  - 模拟器 rss35（420dpi）：
+    - 无订阅浅色：分类栏下 39px 阴影全段渐变 228.6 → 241.5（条纹背景均值），固定存在、无需下拉，空态文字/按钮未被压暗；夜间 25.25 → 27.5，同样固定存在；
+    - 有订阅浅色：静置分类栏下无阴影（列表正常显示），下拉时阴影 230 → 241.5 淡入，松手恢复；
+    - 设置页浅色条纹精确 `243×8/240×8`、夜间精确 `28×8/27×8`（256×16、X 周期 16、各行一致）；无 FATAL。
+  - 截图：`work/shots/v71z/`（`01_home_nofeed_light.png`、`02_home_nofeed_night.png`、`03_home_feeds_light_rest.png`、`04_home_feeds_light_pull.png`、`05_home_feeds_light_after_release.png`、`06_settings_light.png`、`07_settings_night.png`、`08_stripes_contrast_v71y_vs_v71z.png`），已同步仓库 `screenshots/v71z/`。
+- 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v72.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（19,962,938 字节，sha256 `8995ec53f71fdc4496d0b015c0cb13e474aa3dbca0d75cee3c214e7bad215192`）；签名证书 SHA-1 `2c957481…` 不变；未升版本、未提交、未推送。
+
+## v7.1aa（2026-12-23）
+- 反馈：v7.1z 的下拉淡入仍是动态的；要求无论有没有订阅，首页分类栏下阴影固定常显、不要淡入；有订阅时阴影不得覆盖订阅列表，只有下拉展开刷新头部时才能看见阴影，呈现「展开」的感觉。
+- 改动（`RssFragment`）：
+  - 移除 `shadowPullWatcher`、`updateHeaderShadowReveal()`、`fixedHeaderShadow` 及 `onDestroyView` 中的监听注销；在创建时直接设置 `headerShadow.setAlpha(1f)` 与 `setVisibility(View.VISIBLE)`，阴影成为不随下拉 / 松手改变透明度的固定层。
+  - 阴影仍位于时间线列表之下（无 `bringToFront`）：有订阅时列表不透明内容在静置时自然盖住阴影，下拉刷新头部向下展开时露出固定的阴影带；无订阅时空态透明，阴影常驻分类栏下。
+- 验证：
+  - Unit50：以 `testV71aa` 3 条（无 fade watcher、固定 `alpha=1` 可见、阴影保持在 timeline 之下）替换 v7.1y / v7.1z 旧断言，`RESULT pass=1211 fail=0`。
+  - 模拟器 rss35（420dpi）：
+    - 无订阅：浅色分类栏下 39px 阴影恒为 `228.62 → 241.5`（背景条纹均值），夜间 `25.25 → 27.5`，常显且不依赖下拉；
+    - 有订阅浅色：静置分类栏下 `255`（列表盖住阴影，未覆盖列表），下拉（小幅即完整露出）阴影恒为 `228.62 → 241.5`、刷新图标与「松开即可刷新…」不压暗，松手恢复 `255`；夜间静置 `27`、下拉 `25.25 → 27.5`；
+    - 无 FATAL。
+  - 截图：`work/shots/v71aa/`（`01_home_nofeed_light.png`、`02_home_nofeed_night.png`、`03_home_feeds_light_rest.png`、`04_home_feeds_light_pull.png`、`05_home_feeds_light_after_release.png`、`06_home_feeds_light_smallpull.png`、`07_home_feeds_night_rest.png`、`08_home_feeds_night_pull.png`、`09_pull_expand_crop.png`），已同步仓库 `screenshots/v71aa/`。
+- 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v72.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（19,962,938 字节，sha256 `ac25a3e1459f045228573861ab5e076109336950a63dccc6931bbeb956938619`）；签名证书 SHA-1 `2c957481…` 不变；未升版本、未提交、未推送。
+
+## v7.1ab（2026-12-23）
+- 反馈：几处顶栏阴影再调浓一丢丢，现在边缘不够清晰。
+- 改动（`RssTopShadow`，首页分类栏 / 订阅管理页 / 设置页共用的抖动阴影）：日间峰值 `DAY_PEAK` `0.055` → `0.075`，夜间 `NIGHT_PEAK` `0.085` → `0.115`；衰减曲线（`fall^2`）、`8×8 Bayer` 抖动与 15dp 高度不变，三条顶栏同步生效。
+- 验证：
+  - Unit50：`testV71s` 峰值断言更新为 `0.075f` / `0.115f`，新增 `testV71ab` 2 条，`RESULT pass=1213 fail=0`。
+  - 模拟器 rss35（420dpi）：
+    - 首页浅色无订阅固定阴影：首行均值 `228.62 → 224.0`，末行仍衔接底纹 `241.5`（15dp 全段渐隐、无台阶）；下拉时与固定阴影同值，松手恢复正常；
+    - 首页夜间：首行 `25 → 24.75/25`，末行 `27.5`；
+    - 设置页浅色：阴影首行约 `224 → 226` 起、末行 `241.5`；设置页夜间 / 订阅管理页夜间：首行 `23.5 / 24`、末行 `27.5`，顶栏下缘对比更清晰且不显厚重；
+    - 无 FATAL。
+  - 截图：`work/shots/v71ab/`（`01_home_nofeed_light.png`、`02_home_nofeed_night.png`、`03_home_feeds_light_pull.png`、`04_home_feeds_light_rest.png`、`05_settings_light.png`、`06_settings_night.png`、`07_manage_night.png`、`08_shadow_strength_v71aa_vs_v71ab.png`），已同步仓库 `screenshots/v71ab/`。
+- 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v72.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（19,962,938 字节，sha256 `2fabcb4be0b259f8a25433ae1b42dcced158a3814693a41eea69408aced270bf`）；签名证书 SHA-1 `2c957481…` 不变；未升版本、未提交、未推送。
+
+## v7.1ac（2026-12-23）
+- 反馈：底层条纹背景好像又动了、变明显了，要求再调淡一点。
+- 改动：`stripes_background.png`（`apktool_full` / `apktool_src` / 仓库 `overlay` 三处同步，`nodpi` 256×16 纯双色 8px 硬边无缝瓦片）—— 日间 `243/240` → `242/241`（对比 3 → 1，均值 241.5 不变），夜间 `28/27` → `27/26`（对比维持 1，亮条再降 1 档，均值 27.5 → 26.5）；无代码逻辑改动。
+- 验证：
+  - Unit50：`testV71v` 条纹断言更新为 242/241 与 27/26，新增 `testV71ac` 2 条，`RESULT pass=1215 fail=0`。
+  - 模拟器 rss35（420dpi）：无订阅首页浅色精确 `242×8/241×8`、夜间精确 `27×8/26×8`；首页固定阴影仍完整（浅色 229 → 241.5、夜间 25 → 26.5，首行未变）；设置页底纹同步更淡；无 FATAL。
+  - 截图：`work/shots/v71ac/`（`01_home_nofeed_light.png`、`02_home_nofeed_night.png`、`03_settings_light.png`、`04_settings_night.png`、`05_stripes_contrast_v71z_vs_v71ac.png`），已同步仓库 `screenshots/v71ac/`。
+- 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v72.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（19,962,938 字节，sha256 `c0ee0caa606bf15a804259d0927cbe1a965fbc7a66f7ed5406b33da7837add24`）；签名证书 SHA-1 `2c957481…` 不变；未升版本、未提交、未推送。
+
+## v7.1ad（2026-12-23）
+- 背景：用户装错版本，要求撤回 v7.1ac 的底纹调整；同时反馈顶栏边缘像被人为加了一条线，明确「要的是阴影的质感来体现边缘，而不是直接加线」。
+- 改动：
+  - 底纹回退：`stripes_background.png` 恢复 v7.1z 数值（日间 `243/240`、夜间 `28/27`，`apktool_full` / `apktool_src` / 仓库 `overlay` 三处同步）。
+  - 去掉硬线：`RssSettingsActivity` / `RssManageActivity` / `RssArticleActivity` 移除 `topDivider`（`divider_bg` 叠加发丝线）与 `bar_divider_height` 视图；四处顶栏（首页 `title_bar_normal`、设置、订阅管理、文章页）统一 `setBackgroundColor(RssColors.titleBarBg(...))` 改用纯色表面（去掉 9-patch `title_bar_divider_bg` 自带底边线），并隐藏 TitleBar 内部装饰子视图 `R.id.shadow_divider`（`divider_bg` 2px 发丝线），让 15dp 软阴影单独承担边缘层次。
+- 验证：
+  - Unit50：`testV5628` 断言改为「仅软阴影、无 topDivider、顶栏纯色」；新增 `testV71ad` 3 条，`RESULT pass=1218 fail=0`。
+  - 模拟器 rss35（420dpi）：首页浅/夜顶栏下缘（y189–190）由 `240/25` 发丝线恢复为 `255/27`，分类栏下阴影仍在（首行 224.5 / 24.5 渐隐至 241.5 / 27）；设置页阴影自 y189 起 `224 → 241.5`、夜间 `24.5 → 27`，原 `211/23` 发丝线消失；订阅管理页浅色 `236.5 → 255` 平滑；文章页 `242 → 255` 平滑；底纹精确回到 `243×8/240×8` 与 `28×8/27×8`；无 FATAL。
+  - 截图：`work/shots/v71ad/`（6 张实测 + `07_bar_edge_before_after.png` 设置页顶栏前后对比），已同步仓库 `screenshots/v71ad/`。
+- 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v72.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（19,962,938 字节，sha256 `32cfb7920ed0606335ae213298b2741f7e9c54676af85f6263f51f16662fa92a`）；签名证书 SHA-1 `2c957481…` 不变；未升版本、未提交、未推送。
+
+## v7.1ad 复检：顶栏发丝线全量核查（2026-12-23）
+- 触发：用户要求复查顶栏底部发丝线是否全部去掉。
+- 源码 / APK 核查：四处顶栏（首页 `title_bar_normal`、设置、订阅管理、文章页）均为纯色 `RssColors.titleBarBg` + `shadow_divider` 隐藏；首页 `line_above_titlebar` / `line_below_radiogroup` 隐藏；设置 / 管理 / 文章无 `topDivider`。`TitleBar` 的 `BarsHelper` 仅在构造时加入一次 `shadow_divider`（`divider_bg` 2px）与阴影视图，`setShadowVisible()` 只切换阴影视图、不会恢复发丝线；`RssTheme.rethemeTitleBar` 只更新背景色与图标，不会恢复 9-patch `title_bar_divider_bg`；`ComponentActivity` 中的 `setShadowVisible` 调用仅影响阴影视图。
+- 模拟器 rss35 复测（安装 `build/v50test/signed.apk`，sha256 `32cfb792…`）：
+  - 首页无订阅浅色：标题栏底直接 255，分类栏下仅 15dp 固定阴影（首行 223 起逐行过渡至底纹 243/240），逐行中值无尖峰；
+  - 首页有订阅浅色：标题栏、分类栏至列表首行全段 255（静置阴影被列表盖住属设计），无发丝线；下拉展开后阴影带平滑渐隐、底部列表行无描边；
+  - 首页有订阅深色、设置浅/深、订阅管理浅/深、文章浅/深：逐行中值尖峰检测（`>=2.5` 的单行凸起/凹陷）全部为空，边界只剩平滑阴影（首页/设置/管理 15dp 抖动阴影，文章页 15dp 渐变阴影）；
+  - 全程 `FATAL EXCEPTION` 计数 0。
+- 结论：页面级顶栏发丝线已清零。其余细线属于非顶栏的既有设计（对话框卡片描边与行分隔、单订阅面板头部分隔、AI 面板标题分隔），不在本次范围。
+- 截图：`work/shots/v71ad_check/`（10 张：`01_home_nofeed_light`、`02_home_feeds_light`、`03_settings_light`、`04_manage_light`、`05_home_feeds_dark`、`06_settings_dark`、`07_manage_dark`、`08_article_dark`、`09_article_light`、`10_home_pull_light`），已同步仓库 `screenshots/v71ad_check/`。
+- 本轮无代码改动，APK 保持 19,962,938 字节，sha256 `32cfb7920ed0606335ae213298b2741f7e9c54676af85f6263f51f16662fa92a`；未升版本、未提交、未推送。
+
+## v7.1ae：恢复首页标签栏上方发丝线，其余顶栏底部保持无发丝线（2026-12-23）
+- 需求：首页标签栏（分类栏）**上方**、即首页顶栏底部的发丝线保留；需要去掉发丝线的是首页标签栏底部、订阅管理页顶栏底部、设置页顶栏底部、文章页顶栏底部。
+- 代码：`RssSystemBars.applyShell` 中首页 `title_bar_normal` 的 `R.id.shadow_divider` 由 `GONE` 改回 `VISIBLE`（`TitleBar` 自带 `divider_bg` 2px 发丝线，背景仍为纯色 `RssColors.titleBarBg`）；设置 / 订阅管理 / 文章页仍保持纯色背景 + `shadow_divider` `GONE`；首页标签栏底部 `line_below_radiogroup` 仍 `GONE`，下方为 `RssTopShadow` 固定阴影。备份：`/tmp/diag/bak_v71ae_RssSystemBars.java`。
+- 单测：`/tmp/diag/Unit50.java` 新增 `testV71ae`（5 条断言），`pass=1223 fail=0`。
+- 模拟器 rss35（APK 19,962,938 B，sha256 `d2c24138…`）：
+  - 首页浅色（无订阅 / 有订阅）：y189–190 恢复 2px 发丝线（255 → 240 → 255）；深色有订阅 y189–190 为 25（背景 27）；无订阅标签栏底部 y315 起直接为阴影 223，无发丝线；
+  - 设置浅/深：y189 起为阴影（223 / 24.5），无 2px 线；
+  - 订阅管理浅/深：y189 起阴影（236.5 / 24.5），无 2px 线；
+  - 文章浅/深：y189 起渐变阴影（241 / 21），无 2px 线；
+  - 全程 `FATAL EXCEPTION` 0。
+- 截图：`work/shots/v71ae/`（9 张：首页无订阅浅色、首页有订阅浅色、设置浅色、管理浅色、文章浅色、首页有订阅深色、设置深色、管理深色、文章深色），已同步仓库 `screenshots/v71ae/`。
+- APK 三处同步：`work/build/v50test/signed.apk` = `work/build/rss_signed_v72.apk` = 顶层 `锤子阅读-RSS版.apk`（19,962,938 B，sha256 `d2c24138cafb0d8e27fcf26dd07bbb45f6c477e2a40f1ab80aee23f5439736f6`）；未升版本、未提交、未推送。
+
+## v7.1af：四处顶栏底部统一恢复 2px 发丝线（2026-12-23）
+- 需求：用户对比后希望顶栏底部有发丝线，在 v7.1ae 基础上把设置、订阅管理、文章页顶栏底部的发丝线也加回。
+- 代码：首页 `RssSystemBars.applyShell` 保持 `shadow_divider` `VISIBLE`（首页顶栏自带发丝线）；设置 / 订阅管理 / 文章页在 `RssTopShadow` 之上重新叠加 `topDivider`（`divider_bg`，高 `R.dimen.bar_divider_height`，`BELOW titleRoot`），`TitleBar` 内部 `shadow_divider` 仍 `GONE` 避免重复。首页标签栏底部 `line_below_radiogroup` 仍 `GONE`。备份：`/tmp/diag/bak_v71af_*`。
+- 单测：`/tmp/diag/Unit50.java` 的 `testV71af` 改为断言三页 `topDivider` 叠加存在、首页 `shadow_divider` 可见、标签栏底部仍隐藏；旧断言 `v5.6.28/v7.1ad … no hairline` 同步更新为含 `topDivider`。结果 `pass=1223 fail=0`。
+- 模拟器 rss35（APK 19,962,938 B，sha256 `de75a15f…`）顶栏底 y189–190 实测（2px）：
+  - 首页：浅色 240（底 255），深色 25（底 27）；
+  - 设置：浅色 210（阴影首行 223），深色 23.5（阴影 24.5）；
+  - 订阅管理：浅色 222.5/223，深色 23.5；
+  - 文章页：浅色 227/228，深色 20（阴影 22）；
+  - 四页发丝线下方均保留原平滑阴影；`FATAL EXCEPTION` 0。
+- 截图：`work/shots/v71af/`（8 张，四页 × 浅/深），已同步仓库 `screenshots/v71af/`。
+- APK 三处同步，sha256 `de75a15fb41175237e036e354fefa8663559c14aa4c1a58b15881390f7da3fa2`；未升版本、未提交、未推送。
+
+## 一百零八、v5.6.50（3079）发布汇总与 GitHub 同步（2026-12-23）
+
+- 版本号：`5.6.49 / 3078` → `5.6.50 / 3079`（五处同步：`RssSettingsActivity` 关于卡片 7 处、`RssUpdate.CURRENT_VERSION`、`apktool_full/apktool.yml`、`AndroidManifest.xml` platformBuild、`eval/Compare.java` 标签）。
+- 合并内容（v7.1z – v7.1af 本地迭代统一随本版发布）：
+  - v7.1z / v7.1ad 背景条纹底纹再调淡：`drawable-nodpi` / `drawable-night-nodpi` 256×16 双色 8px 硬边无缝瓦片，日 `243/240`、夜 `28/27`。
+  - v7.1aa 首页分类栏阴影固定满强度常显，不再淡入；阴影层位于时间线之下，有订阅时静置被列表遮住、下拉刷新头展开才露出，无订阅空态直接可见，不压列表文字与图标。
+  - v7.1ab 顶栏阴影浓度：`RssTopShadow` 峰值日 `0.055 → 0.075`、夜 `0.085 → 0.115`，边缘更清晰且无台阶。
+  - v7.1ad 顶栏去硬线：移除设置 / 订阅管理 / 文章页 `topDivider`，四处顶栏改纯色 `RssColors.titleBarBg` + 隐藏 `TitleBar` 内部 `shadow_divider`（含 9-patch 底边线），边缘暂由阴影体现。
+  - v7.1ae 恢复首页顶栏底部（标签栏上方）2px 发丝线（`shadow_divider` `VISIBLE`）；首页标签栏底部 `line_below_radiogroup` 仍 `GONE`。
+  - v7.1af 设置 / 订阅管理 / 文章页在 `RssTopShadow` 之上重新叠加 `topDivider`（`divider_bg`，高 `bar_divider_height`），四处顶栏底部统一 2px 发丝线。
+- 回归：Unit50 **pass=1223 fail=0**（新增 `testV71ae` / `testV71af` 等；版本断言同步至 `5.6.50 / 3079`）。模拟器 rss35 浅 / 深两套主题实测：首页、设置、订阅管理、文章页顶栏底 y189–190 均为 2px 发丝线（首页浅 240 / 深 25；设置 210 / 23.5；订阅管理 222.5 / 23.5；文章 227 / 20），发丝线下保留原平滑阴影；首页标签栏底部无发丝线；`FATAL EXCEPTION` 0。
+- 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v72.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（19,962,938 字节，sha1 `74d8b5b5bd61fe814c4094ab61037cc07c948059`，sha256 `3197e82a882634d6c2f4f4b9b00cf132d3569a0ac71f243a600ee18bc704758a`）；aapt 校验 `3079 / 5.6.50`；签名证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变。
+- 仓库同步：`rss_src`（`RssFragment` / `RssSystemBars` / `RssTopShadow` / `RssSettingsActivity` / `RssManageActivity` / `RssArticleActivity` / `RssUpdate` 等版本与阴影改动）、overlay（`apktool.yml` / `AndroidManifest.xml` 版本号、`drawable-nodpi` / `drawable-night-nodpi` 底纹）、eval（`Compare` 标签、`README`、`report`）、`CHANGELOG`、`README`、`screenshots/v71z`–`v71af`、`screenshots/v71ad_check`；tag `v5.6.50`，Release v5.6.50。
+
 ## 一百零七、v5.6.49（3078）发布汇总与 GitHub 同步（2026-12-23）
 
 - 版本号：`5.6.48 / 3077` → `5.6.49 / 3078`（五处同步：`RssSettingsActivity` 关于卡片 7 处、`RssUpdate.CURRENT_VERSION`、`apktool_full/apktool.yml`、`AndroidManifest.xml` platformBuild、`eval/Compare.java` 标签）。

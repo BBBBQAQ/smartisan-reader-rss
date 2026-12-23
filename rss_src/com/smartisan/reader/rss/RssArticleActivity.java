@@ -402,6 +402,11 @@ public class RssArticleActivity extends BaseActivity {
             ((ViewGroup) shadowSlot.getParent()).removeView(shadowSlot);
         }
         TitleBar tb = (TitleBar) titleRoot.findViewById(R.id.title_bar);
+        // v7.1af: solid bar surface; the 2px hairline is drawn again as a top overlay
+        // (after the soft shadow) so the bar edge keeps the same line as the home title bar.
+        tb.setBackgroundColor(RssColors.titleBarBg(this));
+        View tbHairline = tb.findViewById(com.smartisan.reader.R.id.shadow_divider);
+        if (tbHairline != null) tbHairline.setVisibility(View.GONE);
         tb.setCenterText(R.string.app_ch_name);
         tb.setShadowVisible(false);
         ImageView back = tb.a(R.drawable.back);
@@ -461,9 +466,7 @@ public class RssArticleActivity extends BaseActivity {
                 getResources().getDimensionPixelSize(R.dimen.title_bar_shadow_height));
         lpShadow.addRule(RelativeLayout.BELOW, titleRoot.getId());
         root.addView(topShadow, lpShadow);
-        // v4.5: in v4.4 the TitleBar's 2px bottom divider sat on top of the shadow's first rows.
-        // Now that the title layer ends above the shadow, redraw the same divider (divider_bg,
-        // bar_divider_height) as an overlay so the top edge keeps the exact previous look.
+        // v7.1af: 2px hairline over the shadow at the title bar bottom edge (same as home).
         View topDivider = new View(this);
         topDivider.setBackgroundResource(R.drawable.divider_bg);
         topDivider.setClickable(false);

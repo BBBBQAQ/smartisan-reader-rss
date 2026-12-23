@@ -10,7 +10,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Android-5.0%2B%20(API%2017)-3ddc84?logo=android&logoColor=white" alt="Android 5.0+">
-  <a href="https://github.com/BBBBQAQ/smartisan-reader-rss/releases/latest"><img src="https://img.shields.io/badge/version-5.6.49%20(3078)-4c75da" alt="v5.6.49"></a>
+  <a href="https://github.com/BBBBQAQ/smartisan-reader-rss/releases/latest"><img src="https://img.shields.io/badge/version-5.6.50%20(3079)-4c75da" alt="v5.6.50"></a>
   <img src="https://img.shields.io/badge/package-com.bbbbqaq.smartisan.reader-8a8072" alt="package">
   <img src="https://img.shields.io/badge/license-MIT-b25b3c" alt="MIT">
 </p>
@@ -48,16 +48,16 @@
 
 ### 下载安装
 
-前往 [Releases](https://github.com/BBBBQAQ/smartisan-reader-rss/releases/latest) 下载最新安装包（如 `smartisan-reader-rss-5.6.49.apk`）：
+前往 [Releases](https://github.com/BBBBQAQ/smartisan-reader-rss/releases/latest) 下载最新安装包（如 `smartisan-reader-rss-5.6.50.apk`）：
 
 - 支持 **Android 5.0+**（minSdk 17）；首次安装直接安装即可，若之前装过不同签名版本需先卸载
   （会清空本地数据，可先在「设置 → 订阅数据」导出 OPML 备份）。
-- 校验：`shasum -a 1 smartisan-reader-rss-5.6.49.apk` 应与 Release 说明中的 SHA-1 一致。
+- 校验：`shasum -a 1 smartisan-reader-rss-5.6.50.apk` 应与 Release 说明中的 SHA-1 一致。
 - 也可以按下方[「构建指南」](#构建指南)从源码自行构建。
 
 ### 与原版的差异与升级
 
-| 维度 | 原版 锤子阅读 2.0.2 | 锤子阅读 · RSS 版 5.6.49 |
+| 维度 | 原版 锤子阅读 2.0.2 | 锤子阅读 · RSS 版 5.6.50 |
 |---|---|---|
 | 定位 | 资讯聚合 + 账号 + 推送 + 商城 | **纯 RSS 阅读器** |
 | 账号 | 需要登录 | 无需登录，零账户、零云端 |
@@ -109,7 +109,7 @@
 
 - 本地 SQLite 单文件数据库，纯离线可用（除订阅刷新与 AI 请求外不联网）。
 - 设置页：主题、字体设置（含实时预览）、AI 总结、AI 翻译、订阅数据（OPML）、存储管理、后台刷新、关于；底部版本号可点击立即检查更新（显示「检查中…」，已是最新 / 发现新版本 / 检查失败均有反馈）。
-- 关于卡片：圆角应用图标、产品名「锤子阅读 · RSS 版」、「版本 5.6.49」独立成行（点击版本号可立即检查更新；检测到 GitHub 有更新版本时，版本号行直接显示「版本 5.6.49 · 发现新版本 vX.Y.Z」，整行可点打开对应 Release 页，不额外占行）、slogan「优雅阅读永不过时」，以及可点击打开的 GitHub 仓库地址。
+- 关于卡片：圆角应用图标、产品名「锤子阅读 · RSS 版」、「版本 5.6.50」独立成行（点击版本号可立即检查更新；检测到 GitHub 有更新版本时，版本号行直接显示「版本 5.6.50 · 发现新版本 vX.Y.Z」，整行可点打开对应 Release 页，不额外占行）、slogan「优雅阅读永不过时」，以及可点击打开的 GitHub 仓库地址。
 
 ---
 
@@ -177,7 +177,7 @@
   <tr>
     <td align="center">AI 翻译 · 「忽略系统语言」子选项</td>
     <td align="center">关于卡片 · 版本行内联「发现新版本」</td>
-    <td align="center">关于卡片 · 版本 5.6.49</td>
+    <td align="center">关于卡片 · 版本 5.6.50</td>
   </tr>
 </table>
 
@@ -188,7 +188,7 @@
     <td align="center"><img src="screenshots/v5647/card_halo_dark_top.png" width="220"></td>
   </tr>
   <tr>
-    <td align="center">设置页 · 关于卡片与卡片晕影（版本 5.6.49）</td>
+    <td align="center">设置页 · 关于卡片与卡片晕影（版本 5.6.50）</td>
     <td align="center">点击版本号 · 检查更新（已是最新版本）</td>
     <td align="center">设置页卡片晕影 · 深色</td>
   </tr>
@@ -228,7 +228,7 @@
    ▼
 apktool b → 注入 classes3.dex → zipalign → apksigner
    ▼
-build/out/锤子阅读-RSS版-5.6.49.apk
+build/out/锤子阅读-RSS版-5.6.50.apk
 ```
 
 - `rss_src/`：本项目编写的全部 Java 源码（`com.smartisan.reader.rss`，42 个文件，约 2.3 万行）。
@@ -262,7 +262,7 @@ bash scripts/build.sh
 
 脚本会依次完成：反编译原版 APK → 打补丁 → 生成引用 jar → 编译 `rss_src` → `d8` →
 `apktool b` → 注入 `classes3.dex` → `zipalign` → 签名，并输出
-`build/out/锤子阅读-RSS版-5.6.49.apk`。
+`build/out/锤子阅读-RSS版-5.6.50.apk`。
 
 - 首次构建若 `keystore/rss.keystore` 不存在，会自动用 `keytool` 生成一个（不入库）；
   也可用环境变量 `KEYSTORE` 指定已有密钥，`KEY_ALIAS` / `KEY_PASS` 默认 `rss` / `android`。
@@ -373,18 +373,19 @@ apksigner sign --ks keystore/rss.keystore --ks-pass pass:android --key-pass pass
 │   └── layout-rules-v7.md    # v7.0 阅读版面优化：50 源页面逻辑调研与通用排版规则
 └── eval/
     ├── README.md             # 验收说明
-    └── report.md             # 逐版本验收报告（v5.3 – v5.6.49）
+    └── report.md             # 逐版本验收报告（v5.3 – v5.6.50）
 ```
 
 ---
 
 ## 版本历史
 
-当前版本 **v5.6.49（3078）**。完整逐版本记录见 [`CHANGELOG.md`](CHANGELOG.md)，
+当前版本 **v5.6.50（3079）**。完整逐版本记录见 [`CHANGELOG.md`](CHANGELOG.md)，
 逐版本验收记录见 [`eval/report.md`](eval/report.md)。
 
 近期亮点：
 
+- **v5.6.50**：顶栏阴影固定满强度常显（不再淡入：有订阅时静置被列表遮住、下拉刷新才露出，无订阅空态常显），峰值日 7.5% / 夜 11.5%；首页分类栏、设置、订阅管理、文章页顶栏底部统一 2px 发丝线（首页顶栏保留，其余三页叠加在柔和阴影之上），首页标签栏底部发丝线移除、仅留阴影；背景条纹底纹再调淡至日 243/240、夜 28/27
 - **v5.6.49**：阅读版面优化（50 源调研与通用排版规则：副标题 / 作者行 / 小标题蓝条 / 封面与正文图圆角 / 署名行与推广导语清理，首图同主机文件名归一化去重）、底部 AI 总结面板实时磨砂玻璃、AI 翻译渐显与滚动锚定、首页三横条筛选图标（全部 / 未读 / 已读）、顶栏阴影重写为程序化渐变 + Bayer 抖动（首页阴影仅下拉刷新时淡入且不压列表）、背景条纹底纹锐化为 1:1 双色硬边瓦片（日 244/239、夜 28/26）、主题切换过渡放缓至 860ms
 - **v5.6.x**：设置页卡片晕影重做（全分辨率解析式高斯阴影 + 8×8 Bayer 抖动，无断层无裁切）、设置页与主页统一条纹底纹、夜间顶栏下方柔和暗影、翻译失败块点击重试与低调失败配色、关于卡片版本号行内联「发现新版本」单行提示（整行可点直达 Release）、AI 翻译「忽略系统语言」子选项（离线文字系统判定，开启时跳过同语言文章）、主题切换「开灯 / 关灯」柔和过渡（按钮先行翻转、620ms smootherstep 快照溶解与半正弦亮度纱、系统栏延迟切换、主页切换当下同步换肤返回不再二次过渡）、订阅源媒体主页弹窗（「查看主页」：封面报头 / 随机传统色纯色封面 / 胶囊操作栏 / 本源文章列表与上下篇作用域）、设置页点击版本号检查更新、修复手动翻译返回再进入丢失与加载前点击被吞（按文章记忆开关、承接待处理点击、页面加载代际守卫）、修复部分翻译缓存重进后译文消失（先注入已有译文再补翻缺失，缓存同签名合并写回）、添加订阅弹窗按钮顺序调整为确定 / 取消 / 搜索订阅源、修复「只看未读」模式下上下篇来回切换跳篇（进入文章页时抓取作用域有序序列，按序列取邻）、文章页上下篇连续阅读（顶部下拉读上一篇、尾部上滑读下一篇，作用域跟随分类 / 搜索 / 只看未读，随页 1:1 平滚进入、双页对称零重载交接，胶囊提示在两篇留白间垂直居中并随切页滚出）、切换胶囊与全部弹窗改用半分辨率位图自绘柔和晕影（替换平台 elevation 阴影）、弹窗内容统一 16dp 槽位并收紧高度、设置页 / 订阅管理页顶栏阴影改为叠加层（阴影半透明覆盖在滚动内容之上，消除下方纯色裁切带）、主题切换原地重建无抖动（设置页 / 首页不再 recreate，保留滚动位置）、关于卡片新版本更新提示、设置页卡片视觉统一（四边 12dp 内边距、半分辨率位图柔和光晕、文字墨迹到卡片四边等距）、首页分类标签克制动效（原版 9-patch 选中块平滑滑动 + 文字渐变 + 按压缓动 / 单帧泵 / 滑出即释放）、桌面小部件「锤子阅读 · 未读」、全界面 edge-to-edge 沉浸系统栏与 WCAG 对比度 / 圆角阴影统一、文章渐进加载与原文抓取限时、文章图片磁盘缓存与懒加载、文章排版升级（表格、两端对齐、对比度与标题层级）、机核文章 / 电台结构化正文适配、Discourse 论坛帖子排版修复、AI 翻译覆盖标题、思源中文字距优化、字体预览实时联动、新应用图标与自适应图标、关于卡片改版、菜单顺序调整、空态按钮统一、包名更换
 - **v5.5.x**：OPML 导入导出、分类未读角标、后台定时刷新、文章页快捷字号、只看未读、存储管理、条件请求与并发刷新

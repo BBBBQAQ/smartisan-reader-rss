@@ -330,6 +330,11 @@ public class RssSettingsActivity extends BaseActivity {
             ((ViewGroup) shadowSlot.getParent()).removeView(shadowSlot);
         }
         TitleBar tb = (TitleBar) titleRoot.findViewById(R.id.title_bar);
+        // v7.1af: solid bar surface; the 2px hairline is drawn again as a top overlay
+        // (after the soft shadow) so the bar edge keeps the same line as the home title bar.
+        tb.setBackgroundColor(RssColors.titleBarBg(this));
+        View tbHairline = tb.findViewById(com.smartisan.reader.R.id.shadow_divider);
+        if (tbHairline != null) tbHairline.setVisibility(View.GONE);
         tb.setCenterText("设置");
         tb.setCenterTextColor(RssColors.titleBarText(this));
         tb.setShadowVisible(false);
@@ -365,9 +370,8 @@ public class RssSettingsActivity extends BaseActivity {
         lpScroll.addRule(RelativeLayout.BELOW, titleRoot.getId());
         root.addView(scroll, lpScroll);
 
-        // v5.6.29: shadow + hairline drawn on top of the scrolling page (same drawable and
-        // position as the removed placeholder).
-        // v7.1s: programmatic soft shadow (restrained night density) instead of the night bitmap.
+        // v5.6.29: shadow drawn on top of the scrolling page (same position as the removed
+        // placeholder). v7.1s: programmatic soft shadow instead of the night bitmap.
         View topShadow = new View(this);
         topShadow.setBackground(new RssTopShadow(RssColors.isNight(this)));
         topShadow.setClickable(false);
@@ -376,6 +380,7 @@ public class RssSettingsActivity extends BaseActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT, shadowH);
         lpTopShadow.addRule(RelativeLayout.BELOW, titleRoot.getId());
         root.addView(topShadow, lpTopShadow);
+        // v7.1af: 2px hairline over the shadow at the top bar bottom edge.
         View topDivider = new View(this);
         Drawable dividerDrawable = RssTheme.drawable(this, R.drawable.divider_bg);
         if (dividerDrawable != null) topDivider.setBackgroundDrawable(dividerDrawable);
@@ -1177,7 +1182,7 @@ public class RssSettingsActivity extends BaseActivity {
         aboutBox.addView(aboutName, lpName);
 
         final TextView aboutVersion = new TextView(this);
-        aboutVersion.setText("版本 5.6.49");
+        aboutVersion.setText("版本 5.6.50");
         aboutVersion.setTextSize(12.5f);
         // v5.6.45: tapping the version line checks for updates; a pressed-state colour gives
         // quiet tactile feedback without adding a button outline to the About card.
@@ -1186,7 +1191,7 @@ public class RssSettingsActivity extends BaseActivity {
         aboutVersion.setPadding(dp(10), dp(4), dp(10), dp(4));
         aboutVersion.setClickable(true);
         aboutVersion.setFocusable(true);
-        aboutVersion.setContentDescription("版本 5.6.49，点击检查更新");
+        aboutVersion.setContentDescription("版本 5.6.50，点击检查更新");
         LinearLayout.LayoutParams lpVersion = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lpVersion.topMargin = dp(2);
@@ -1199,7 +1204,7 @@ public class RssSettingsActivity extends BaseActivity {
             public void run() {
                 if (versionCheckBusy) return;
                 versionCheckBusy = true;
-                aboutVersion.setText("版本 5.6.49 · 检查中…");
+                aboutVersion.setText("版本 5.6.50 · 检查中…");
                 aboutVersion.setContentDescription("正在检查更新");
                 RssUpdate.checkNow(RssSettingsActivity.this, new RssUpdate.CheckCallback() {
                     @Override
@@ -1313,12 +1318,12 @@ public class RssSettingsActivity extends BaseActivity {
 
     /**
      * v5.6.46: turns the version line itself into the "new version" hint
-     * ("版本 5.6.49 · 发现新版本 vX.Y.Z", accent coloured) and wires a tap to the release
+     * ("版本 5.6.50 · 发现新版本 vX.Y.Z", accent coloured) and wires a tap to the release
      * page. Shared by the cached background check and the manual version-line check.
      */
     private void applyUpdateHint(final TextView aboutVersion, final String tag, final String url) {
         if (aboutVersion == null || tag == null || url == null) return;
-        aboutVersion.setText("版本 5.6.49 · 发现新版本 " + tag);
+        aboutVersion.setText("版本 5.6.50 · 发现新版本 " + tag);
         aboutVersion.setTextColor(versionLineColors(true));
         aboutVersion.setContentDescription("发现新版本 " + tag + "，点击查看");
         aboutVersion.setOnClickListener(new View.OnClickListener() {
@@ -1335,9 +1340,9 @@ public class RssSettingsActivity extends BaseActivity {
     /** v5.6.46: restores the plain version line and its "check now" tap action. */
     private void clearUpdateHint(final TextView aboutVersion) {
         if (aboutVersion == null) return;
-        aboutVersion.setText("版本 5.6.49");
+        aboutVersion.setText("版本 5.6.50");
         aboutVersion.setTextColor(versionLineColors(false));
-        aboutVersion.setContentDescription("版本 5.6.49，点击检查更新");
+        aboutVersion.setContentDescription("版本 5.6.50，点击检查更新");
         final Runnable action = versionCheckAction;
         aboutVersion.setOnClickListener(action == null ? null : new View.OnClickListener() {
             @Override
