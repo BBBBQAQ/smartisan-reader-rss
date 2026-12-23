@@ -117,97 +117,32 @@
 
 <table>
   <tr>
-    <td align="center"><img src="screenshots/home-light.png" width="220"></td>
-    <td align="center"><img src="screenshots/article-light.png" width="220"></td>
-    <td align="center"><img src="screenshots/manage-light.png" width="220"></td>
-    <td align="center"><img src="screenshots/settings-general.png" width="220"></td>
+    <td align="center"><img src="screenshots/demo/01_home_light.png" width="220"></td>
+    <td align="center"><img src="screenshots/demo/02_article_light.png" width="220"></td>
+    <td align="center"><img src="screenshots/demo/03_ai_summary.png" width="220"></td>
+    <td align="center"><img src="screenshots/demo/04_manage.png" width="220"></td>
   </tr>
   <tr>
     <td align="center">首页 · 分类未读角标与图文列表</td>
     <td align="center">文章页 · 规则排版与图注</td>
+    <td align="center">AI 总结 · 磨砂玻璃面板</td>
     <td align="center">订阅管理 · 分类文件夹</td>
-    <td align="center">设置 · 主题与字体</td>
   </tr>
   <tr>
-    <td align="center"><img src="screenshots/home-dark.png" width="220"></td>
-    <td align="center"><img src="screenshots/article-dark.png" width="220"></td>
-    <td align="center"><img src="screenshots/settings-about.png" width="220"></td>
-    <td align="center"><img src="assets/icon.png" width="110"></td>
+    <td align="center"><img src="screenshots/demo/05_home_dark.png" width="220"></td>
+    <td align="center"><img src="screenshots/demo/06_article_dark.png" width="220"></td>
+    <td align="center"><img src="screenshots/demo/07_settings.png" width="220"></td>
+    <td align="center"><img src="screenshots/demo/08_about.png" width="220"></td>
   </tr>
   <tr>
     <td align="center">首页 · 深色模式</td>
     <td align="center">文章页 · 深色模式</td>
-    <td align="center">设置 · 存储 / 后台刷新 / 关于</td>
-    <td align="center">应用图标</td>
+    <td align="center">设置 · 主题与字体</td>
+    <td align="center">关于 · 版本与更新</td>
   </tr>
 </table>
 
-<table>
-  <tr>
-    <td align="center"><img src="screenshots/v5645/feed_home_photo_cover.png" width="220"></td>
-    <td align="center"><img src="screenshots/v5645/feed_home_solid_light.png" width="220"></td>
-    <td align="center"><img src="screenshots/v5645/feed_home_solid_dark.png" width="220"></td>
-  </tr>
-  <tr>
-    <td align="center">订阅源主页 · 封面为最新文章配图</td>
-    <td align="center">订阅源主页 · 纯色传统色封面（亮色）</td>
-    <td align="center">订阅源主页 · 纯色传统色封面（深色）</td>
-  </tr>
-</table>
-
-<table>
-  <tr>
-    <td align="center"><img src="screenshots/v5646/theme_pill_flips_first_light.png" width="220"></td>
-    <td align="center"><img src="screenshots/v5646/theme_dissolve_mid_light_to_dark.png" width="220"></td>
-    <td align="center"><img src="screenshots/v5646/home_already_light_on_return.png" width="220"></td>
-  </tr>
-  <tr>
-    <td align="center">主题切换 · 按钮先翻转（页面仍为浅色）</td>
-    <td align="center">主题切换 · 柔和溶解中间帧</td>
-    <td align="center">返回主页 · 首帧已是新主题</td>
-  </tr>
-</table>
-
-<table>
-  <tr>
-    <td align="center"><img src="screenshots/v5647/ai_tr_ignore_sys_lang.png" width="220"></td>
-    <td align="center"><img src="screenshots/v5647/update_hint_inline.png" width="220"></td>
-    <td align="center"><img src="screenshots/v5647/about_version_5647.png" width="220"></td>
-  </tr>
-  <tr>
-    <td align="center">AI 翻译 · 「忽略系统语言」子选项</td>
-    <td align="center">关于卡片 · 版本行内联「发现新版本」</td>
-    <td align="center">关于卡片 · 版本 5.6.50</td>
-  </tr>
-</table>
-
-<table>
-  <tr>
-    <td align="center"><img src="screenshots/v5648/about_version_5648_dark.png" width="220"></td>
-    <td align="center"><img src="screenshots/v5648/about_check_latest_5648.png" width="220"></td>
-    <td align="center"><img src="screenshots/v5647/card_halo_dark_top.png" width="220"></td>
-  </tr>
-  <tr>
-    <td align="center">设置页 · 关于卡片与卡片晕影（版本 5.6.50）</td>
-    <td align="center">点击版本号 · 检查更新（已是最新版本）</td>
-    <td align="center">设置页卡片晕影 · 深色</td>
-  </tr>
-</table>
-
-<table>
-  <tr>
-    <td align="center"><img src="screenshots/v71y/01_home_light_rest.png" width="220"></td>
-    <td align="center"><img src="screenshots/v71y/03_home_light_pull.png" width="220"></td>
-    <td align="center"><img src="screenshots/v71r5/01_home_light.png" width="220"></td>
-  </tr>
-  <tr>
-    <td align="center">首页 · 静置时分类栏下无阴影</td>
-    <td align="center">首页 · 下拉刷新时阴影随头部淡入</td>
-    <td align="center">首页 · 筛选图标（全部 / 未读 / 已读）</td>
-  </tr>
-</table>
-
-> 截图中的订阅与文章为演示用的虚构内容，用于展示排版效果。
+> 截图为 v5.6.50 实机界面（演示订阅与文章为虚构内容），仅展示核心功能；逐版本验收截图见 [`eval/report.md`](eval/report.md)。
 
 ---
 
