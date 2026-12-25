@@ -143,6 +143,10 @@ public class RssManageActivity extends BaseActivity implements RssBus.Listener {
         });
         ImageView doneBtn = tb.b(R.drawable.standard_icon_complete, 1);
         doneBtn.setContentDescription("标为已读");
+        // v7.2c: the phone-shaped overlay panel is only ~232dp wide; the title bar keeps the
+        // back arrow and the single "+" action so the centered "订阅管理" title is not
+        // ellipsized to "订阅…".
+        if (RssLandscape.isCompactPanel(this)) doneBtn.setVisibility(View.GONE);
         doneBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -242,6 +246,7 @@ public class RssManageActivity extends BaseActivity implements RssBus.Listener {
 
         setContentView(root);
         RssSystemBars.apply(this, RssColors.pageBg(this));
+        RssLandscape.setupLeftPanel(this);
         RssSystemBars.listen(root, new RssSystemBars.InsetsListener() {
             @Override
             public void onInsets(int left, int top, int right, int bottom) {
@@ -650,6 +655,29 @@ public class RssManageActivity extends BaseActivity implements RssBus.Listener {
     }
 
     @Override
+    public void finish() {
+        boolean panel = RssLandscape.isLeftPanel(this);
+        super.finish();
+        if (panel) RssLandscape.finishLeftPanel(this);
+    }
+
+    /** v7.2c: rows are laid out in the overlay panel's own width, not the whole screen. */
+    private int panelAwareWidth() {
+        if (RssLandscape.isLeftPanel(this)) {
+            int pw = RssLandscape.panelWidth(this);
+            if (pw > 0) return pw;
+        }
+        return getResources().getDisplayMetrics().widthPixels;
+    }
+
+    /** v7.2c: a tap on the dimmed area outside the overlay panel closes it. */
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
+        if (RssLandscape.handleOutsideTouch(this, ev)) return true;
+        return super.dispatchTouchEvent(ev);
+    }
+
+    @Override
     protected void onDestroy() {
         destroyed = true;
         RssBus.clear(this);
@@ -745,7 +773,8 @@ public class RssManageActivity extends BaseActivity implements RssBus.Listener {
             if (v == null) {
                 LinearLayout box = new LinearLayout(RssManageActivity.this);
                 box.setOrientation(LinearLayout.VERTICAL);
-                box.setPadding(dp(42), dp(10), dp(18), dp(14));
+                box.setPadding(dp(RssLandscape.isCompactPanel(RssManageActivity.this) ? 28 : 42),
+                        dp(10), dp(18), dp(14));
                 TextView t = new TextView(RssManageActivity.this);
                 t.setTag("rss_empty_folder");
                 t.setText("这个文件夹还没有订阅，点击文件夹菜单添加");
@@ -826,7 +855,16 @@ public class RssManageActivity extends BaseActivity implements RssBus.Listener {
         // controls on the right: the collapse arrow (28dp) and the "…" menu (40dp round
         // touch target, 4dp gap). The "…" sits at the far right so it lines up with the
         // "…" of every feed row below (one shared action column, centre 32dp from edge).
-        root.setPadding(dp(14), dp(12), dp(12), dp(12));
+        // v7.2c: inside the narrow phone-shaped overlay panel the row tightens its padding,
+        // icon and action columns so the folder name and count line fit on one line.
+        boolean compact = RssLandscape.isCompactPanel(this);
+        int padL = dp(compact ? 10 : 14);
+        int padR = dp(compact ? 8 : 12);
+        int iconSize = dp(compact ? 20 : 24);
+        int iconGap = dp(compact ? 8 : 10);
+        int arrowW = dp(compact ? 24 : 28);
+        int moreW = dp(compact ? 36 : 40);
+        root.setPadding(padL, dp(12), padR, dp(12));
         root.setLayoutParams(new ListView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -837,8 +875,8 @@ public class RssManageActivity extends BaseActivity implements RssBus.Listener {
         }
         icon.setImageResource(folderIcon);
         icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        LinearLayout.LayoutParams lpIcon = new LinearLayout.LayoutParams(dp(24), dp(24));
-        lpIcon.rightMargin = dp(10);
+        LinearLayout.LayoutParams lpIcon = new LinearLayout.LayoutParams(iconSize, iconSize);
+        lpIcon.rightMargin = iconGap;
         root.addView(icon, lpIcon);
 
         LinearLayout texts = new LinearLayout(RssManageActivity.this);
@@ -858,11 +896,12 @@ public class RssManageActivity extends BaseActivity implements RssBus.Listener {
         // instead of leading it, so a fully-read folder no longer shows a blank gap at the
         // start of the row. The title is wrap_content capped to the remaining width so the
         // dot always hugs the text and still fits before the right-hand action column.
-        int titleMax = getResources().getDisplayMetrics().widthPixels
-                - dp(14 + 12 + 24 + 10 + 4 + 28 + 40 + 4 + 7 + 7);
+        int titleMax = panelAwareWidth()
+                - dp(compact ? (10 + 8 + 20 + 8 + 4 + 24 + 36 + 4 + 7 + 7)
+                             : (14 + 12 + 24 + 10 + 4 + 28 + 40 + 4 + 7 + 7));
 
         TextView title = new TextView(RssManageActivity.this);
-        title.setTextSize(16f);
+        title.setTextSize(compact ? 15f : 16f);
         title.setTextColor(RssColors.title(RssManageActivity.this));
         title.getPaint().setFakeBoldText(true);
         title.setSingleLine(true);
@@ -882,7 +921,7 @@ public class RssManageActivity extends BaseActivity implements RssBus.Listener {
         titleLine.addView(dot, lpDot);
 
         TextView meta = new TextView(RssManageActivity.this);
-        meta.setTextSize(12f);
+        meta.setTextSize(compact ? 11f : 12f);
         meta.setTextColor(RssColors.meta(RssManageActivity.this));
         meta.setSingleLine(true);
         meta.setEllipsize(TextUtils.TruncateAt.END);
@@ -892,21 +931,21 @@ public class RssManageActivity extends BaseActivity implements RssBus.Listener {
         texts.addView(meta, lpMeta);
 
         TextView arrow = new TextView(RssManageActivity.this);
-        arrow.setTextSize(14f);
+        arrow.setTextSize(compact ? 13f : 14f);
         arrow.setTextColor(RssColors.meta(RssManageActivity.this));
         arrow.setGravity(Gravity.CENTER);
         arrow.setContentDescription("展开或收起文件夹");
-        root.addView(arrow, new LinearLayout.LayoutParams(dp(28), dp(40)));
+        root.addView(arrow, new LinearLayout.LayoutParams(arrowW, dp(compact ? 36 : 40)));
 
         TextView more = new TextView(RssManageActivity.this);
         more.setText("\u22EF");
-        more.setTextSize(20f);
+        more.setTextSize(compact ? 18f : 20f);
         more.setTextColor(RssColors.meta(RssManageActivity.this));
         more.setGravity(Gravity.CENTER);
         more.setClickable(true);
         more.setBackgroundDrawable(RssDialog.pressBg(RssManageActivity.this, 20));
         more.setContentDescription("文件夹操作");
-        LinearLayout.LayoutParams lpMore = new LinearLayout.LayoutParams(dp(40), dp(40));
+        LinearLayout.LayoutParams lpMore = new LinearLayout.LayoutParams(moreW, dp(compact ? 36 : 40));
         lpMore.leftMargin = dp(4);
         root.addView(more, lpMore);
 
@@ -934,8 +973,15 @@ public class RssManageActivity extends BaseActivity implements RssBus.Listener {
         // the "…" is a 40dp round touch target (pressBg) whose centre sits 32dp from the
         // screen edge — the same column as the folder header's "…" above. Title, URL and
         // meta lines stop 8dp short of that touch target.
+        // v7.2c: compact metrics inside the narrow phone-shaped overlay panel.
+        boolean compact = RssLandscape.isCompactPanel(this);
+        int bodyPadL = dp(compact ? 28 : 44);
+        int bodyPadR = dp(compact ? 8 : 12);
+        int actionCol = dp(compact ? 40 : 48);
+        int actionSize = dp(compact ? 36 : 40);
+
         RelativeLayout body = new RelativeLayout(RssManageActivity.this);
-        body.setPadding(dp(44), dp(12), dp(12), dp(12));
+        body.setPadding(bodyPadL, dp(12), bodyPadR, dp(12));
         root.addView(body, new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -946,18 +992,18 @@ public class RssManageActivity extends BaseActivity implements RssBus.Listener {
         RelativeLayout.LayoutParams lpTitleLine = new RelativeLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lpTitleLine.addRule(RelativeLayout.ALIGN_PARENT_TOP);
-        lpTitleLine.rightMargin = dp(48);
+        lpTitleLine.rightMargin = actionCol;
         body.addView(titleLine, lpTitleLine);
 
         // v5.5.4: the unread dot trails the feed title (hugging the text) instead of leading
         // it, so a fully-read feed no longer leaves a blank gap at the start of the row.
         // The title is wrap_content capped to the remaining width; URL/meta lines below are
         // unchanged. The right side keeps only the 40dp "…" action column.
-        int feedTitleMax = getResources().getDisplayMetrics().widthPixels
-                - dp(44 + 12 + 48 + 7 + 7);
+        int feedTitleMax = panelAwareWidth()
+                - dp(compact ? (28 + 8 + 40 + 7 + 7) : (44 + 12 + 48 + 7 + 7));
 
         TextView title = new TextView(RssManageActivity.this);
-        title.setTextSize(15.5f);
+        title.setTextSize(compact ? 14.5f : 15.5f);
         title.setTextColor(RssColors.title(RssManageActivity.this));
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
@@ -976,7 +1022,7 @@ public class RssManageActivity extends BaseActivity implements RssBus.Listener {
 
         TextView content = new TextView(RssManageActivity.this);
         content.setId(R.id.content);
-        content.setTextSize(12.5f);
+        content.setTextSize(compact ? 12f : 12.5f);
         content.setTextColor(RssColors.summary(RssManageActivity.this));
         content.setMaxLines(2);
         content.setEllipsize(TextUtils.TruncateAt.END);
@@ -984,30 +1030,37 @@ public class RssManageActivity extends BaseActivity implements RssBus.Listener {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lpContent.addRule(RelativeLayout.BELOW, R.id.title);
         lpContent.topMargin = dp(4);
-        lpContent.rightMargin = dp(48);
+        lpContent.rightMargin = actionCol;
         body.addView(content, lpContent);
 
         TextView author = new TextView(RssManageActivity.this);
         author.setId(R.id.author);
-        author.setTextSize(12f);
+        author.setTextSize(compact ? 11.5f : 12f);
         author.setTextColor(RssColors.meta(RssManageActivity.this));
-        author.setSingleLine(true);
+        if (compact) {
+            // narrow panel: let the unread/update line wrap instead of clipping the date
+            author.setSingleLine(false);
+            author.setMaxLines(2);
+            author.setEllipsize(TextUtils.TruncateAt.END);
+        } else {
+            author.setSingleLine(true);
+        }
         RelativeLayout.LayoutParams lpAuthor = new RelativeLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lpAuthor.addRule(RelativeLayout.BELOW, R.id.content);
         lpAuthor.topMargin = dp(3);
-        lpAuthor.rightMargin = dp(48);
+        lpAuthor.rightMargin = actionCol;
         body.addView(author, lpAuthor);
 
         TextView move = new TextView(RssManageActivity.this);
         move.setText("\u22EF");
-        move.setTextSize(20f);
+        move.setTextSize(compact ? 18f : 20f);
         move.setTextColor(RssColors.meta(RssManageActivity.this));
         move.setGravity(Gravity.CENTER);
         move.setClickable(true);
         move.setBackgroundDrawable(RssDialog.pressBg(RssManageActivity.this, 20));
         move.setContentDescription("订阅操作");
-        RelativeLayout.LayoutParams lpMove = new RelativeLayout.LayoutParams(dp(40), dp(40));
+        RelativeLayout.LayoutParams lpMove = new RelativeLayout.LayoutParams(actionSize, actionSize);
         lpMove.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
         lpMove.addRule(RelativeLayout.CENTER_VERTICAL);
         body.addView(move, lpMove);

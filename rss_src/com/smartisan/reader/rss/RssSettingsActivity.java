@@ -199,6 +199,21 @@ public class RssSettingsActivity extends BaseActivity {
         View built = buildPage(restoreY);
         setContentView(built);
         if (applyBars) RssSystemBars.apply(this, RssColors.pageBg(this));
+        RssLandscape.setupLeftPanel(this);
+    }
+
+    @Override
+    public void finish() {
+        boolean panel = RssLandscape.isLeftPanel(this);
+        super.finish();
+        if (panel) RssLandscape.finishLeftPanel(this);
+    }
+
+    /** v7.2c: a tap on the dimmed area outside the overlay panel closes it. */
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
+        if (RssLandscape.handleOutsideTouch(this, ev)) return true;
+        return super.dispatchTouchEvent(ev);
     }
 
     /**
@@ -400,7 +415,9 @@ public class RssSettingsActivity extends BaseActivity {
         scroll.addView(content, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        int padH = dp(16);
+        // v7.2c: the overlay panel is a phone-shaped column (~232dp); tighten the page gutter
+        // so cards keep a usable text width.
+        int padH = dp(RssLandscape.isCompactPanel(this) ? 12 : 16);
 
         // ---- theme (v4.3: follow system / light / dark) ----
         content.addView(sectionHeader("主题", padH, dp(SPACE_FIRST_TOP), dp(SPACE_SECTION_BOTTOM)));
@@ -1182,7 +1199,7 @@ public class RssSettingsActivity extends BaseActivity {
         aboutBox.addView(aboutName, lpName);
 
         final TextView aboutVersion = new TextView(this);
-        aboutVersion.setText("版本 5.6.50");
+        aboutVersion.setText("版本 5.6.51");
         aboutVersion.setTextSize(12.5f);
         // v5.6.45: tapping the version line checks for updates; a pressed-state colour gives
         // quiet tactile feedback without adding a button outline to the About card.
@@ -1191,7 +1208,7 @@ public class RssSettingsActivity extends BaseActivity {
         aboutVersion.setPadding(dp(10), dp(4), dp(10), dp(4));
         aboutVersion.setClickable(true);
         aboutVersion.setFocusable(true);
-        aboutVersion.setContentDescription("版本 5.6.50，点击检查更新");
+        aboutVersion.setContentDescription("版本 5.6.51，点击检查更新");
         LinearLayout.LayoutParams lpVersion = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lpVersion.topMargin = dp(2);
@@ -1204,7 +1221,7 @@ public class RssSettingsActivity extends BaseActivity {
             public void run() {
                 if (versionCheckBusy) return;
                 versionCheckBusy = true;
-                aboutVersion.setText("版本 5.6.50 · 检查中…");
+                aboutVersion.setText("版本 5.6.51 · 检查中…");
                 aboutVersion.setContentDescription("正在检查更新");
                 RssUpdate.checkNow(RssSettingsActivity.this, new RssUpdate.CheckCallback() {
                     @Override
@@ -1318,12 +1335,12 @@ public class RssSettingsActivity extends BaseActivity {
 
     /**
      * v5.6.46: turns the version line itself into the "new version" hint
-     * ("版本 5.6.50 · 发现新版本 vX.Y.Z", accent coloured) and wires a tap to the release
+     * ("版本 5.6.51 · 发现新版本 vX.Y.Z", accent coloured) and wires a tap to the release
      * page. Shared by the cached background check and the manual version-line check.
      */
     private void applyUpdateHint(final TextView aboutVersion, final String tag, final String url) {
         if (aboutVersion == null || tag == null || url == null) return;
-        aboutVersion.setText("版本 5.6.50 · 发现新版本 " + tag);
+        aboutVersion.setText("版本 5.6.51 · 发现新版本 " + tag);
         aboutVersion.setTextColor(versionLineColors(true));
         aboutVersion.setContentDescription("发现新版本 " + tag + "，点击查看");
         aboutVersion.setOnClickListener(new View.OnClickListener() {
@@ -1340,9 +1357,9 @@ public class RssSettingsActivity extends BaseActivity {
     /** v5.6.46: restores the plain version line and its "check now" tap action. */
     private void clearUpdateHint(final TextView aboutVersion) {
         if (aboutVersion == null) return;
-        aboutVersion.setText("版本 5.6.50");
+        aboutVersion.setText("版本 5.6.51");
         aboutVersion.setTextColor(versionLineColors(false));
-        aboutVersion.setContentDescription("版本 5.6.50，点击检查更新");
+        aboutVersion.setContentDescription("版本 5.6.51，点击检查更新");
         final Runnable action = versionCheckAction;
         aboutVersion.setOnClickListener(action == null ? null : new View.OnClickListener() {
             @Override
@@ -2030,12 +2047,21 @@ public class RssSettingsActivity extends BaseActivity {
         row.setClickable(true);
         row.setFocusable(true);
 
+        // v7.2c: in the narrow overlay panel the label keeps its natural single-line width
+        // (it used to be squeezed one character per line, e.g. 导/出/订/阅) and the value
+        // column takes the remaining width, wrapping to two lines when needed.
+        boolean compact = RssLandscape.isCompactPanel(this);
         TextView t = new TextView(this);
         t.setText(title);
         t.setTextSize(15f);
         t.setTextColor(RssColors.dialogTitle(this));
         t.setIncludeFontPadding(false);   // v5.6.24: ink sits right at the 12dp row padding
-        row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        if (compact) t.setSingleLine(true);
+        LinearLayout.LayoutParams lpt = compact
+                ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT)
+                : new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        row.addView(t, lpt);
 
         // long values (e.g. the default prompt) wrap to two lines instead of being cut off
         TextView v = new TextView(this);
@@ -2043,7 +2069,11 @@ public class RssSettingsActivity extends BaseActivity {
         v.setTextSize(13.5f);
         v.setTextColor(RssColors.meta(this));
         v.setIncludeFontPadding(false);   // v5.6.24: same vertical metric as the title
-        if (title != null && title.contains("提示词")) {
+        if (compact) {
+            v.setSingleLine(false);
+            v.setMaxLines(2);
+            v.setEllipsize(TextUtils.TruncateAt.END);
+        } else if (title != null && title.contains("提示词")) {
             v.setSingleLine(false);
             v.setMaxLines(2);
             v.setEllipsize(TextUtils.TruncateAt.END);
@@ -2054,8 +2084,11 @@ public class RssSettingsActivity extends BaseActivity {
         v.setGravity(Gravity.END);
         LinearLayout.LayoutParams lpv = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lpv.leftMargin = dp(12);
-        if (title != null && title.contains("提示词")) {
+        lpv.leftMargin = compact ? dp(8) : dp(12);
+        if (compact) {
+            lpv.width = 0;
+            lpv.weight = 1f;
+        } else if (title != null && title.contains("提示词")) {
             lpv.width = 0;
             lpv.weight = 1.4f;
         }
@@ -2117,7 +2150,14 @@ public class RssSettingsActivity extends BaseActivity {
         sum.setText(summary == null ? "" : summary);
         sum.setTextSize(12.5f);
         sum.setTextColor(RssColors.meta(this));
-        sum.setSingleLine(true);
+        // v7.2c: in the narrow overlay panel the summary may wrap to a second line instead
+        // of cutting the model name off ("已开启 · gpt-4o-m…").
+        if (RssLandscape.isCompactPanel(this)) {
+            sum.setSingleLine(false);
+            sum.setMaxLines(2);
+        } else {
+            sum.setSingleLine(true);
+        }
         sum.setEllipsize(TextUtils.TruncateAt.END);
         sum.setGravity(Gravity.END);
         sum.setTag("rss_header_summary");
@@ -2161,13 +2201,19 @@ public class RssSettingsActivity extends BaseActivity {
     private TextView segOption(String text) {
         TextView tv = new TextView(this);
         tv.setText(text);
-        tv.setTextSize(14f);
+        // v7.2c: inside the narrow overlay panel 3- and 5-way segments shrink their label so
+        // "跟随系统" / "思源黑体" stay complete instead of being clipped by equal weights.
+        boolean compact = RssLandscape.isCompactPanel(this);
+        float panelDp = RssLandscape.panelWidthDp(this);
+        // v7.2d: compact narrow panels (<300dp) use 12sp; wider compact panels (300-330dp)
+        // step up to 13sp since the 320dp+ panel gives each 3-way slot plenty of room.
+        tv.setTextSize(compact ? (panelDp >= 300f ? 13f : 12f) : 14f);
         tv.setGravity(Gravity.CENTER);
         tv.setSingleLine(true);
         tv.setMinHeight(dp(34));
         tv.setClickable(true);
         tv.setFocusable(true);
-        tv.setPadding(dp(4), 0, dp(4), 0);
+        tv.setPadding(dp(compact ? 2 : 4), 0, dp(compact ? 2 : 4), 0);
         return tv;
     }
 
@@ -2236,14 +2282,21 @@ public class RssSettingsActivity extends BaseActivity {
         bg.setColor(RssColors.panelBg(this));
         bg.setCornerRadius(dp(RADIUS_PANEL));
         row.setBackgroundDrawable(bg);
-        row.setPadding(dp(16), dp(16), dp(16), dp(16));
+        // v7.2c: in the narrow panel the preview thumbnail shrinks so the title/summary
+        // column keeps a readable width (a 104dp thumb left almost no room for text).
+        boolean compact = RssLandscape.isCompactPanel(this);
+        int thumbW = compact ? 60 : 104;
+        int thumbH = compact ? 42 : 72;
+        int rowPad = compact ? 12 : 16;
+        int textGap = compact ? (10 + thumbW + 10) : (15 + thumbW + 15);
+        row.setPadding(dp(rowPad), dp(rowPad), dp(rowPad), dp(rowPad));
 
         ImageView thumb = new ImageView(this);
         thumb.setId(R.id.big_thumbnail);
         thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
         ImgLoader.round(thumb, dp(RADIUS_CONTROL));
         ImgLoader.roundPlaceholder(thumb, dp(RADIUS_CONTROL), RssColors.thumbPlaceholder(this));
-        RelativeLayout.LayoutParams lpThumb = new RelativeLayout.LayoutParams(dp(104), dp(72));
+        RelativeLayout.LayoutParams lpThumb = new RelativeLayout.LayoutParams(dp(thumbW), dp(thumbH));
         lpThumb.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
         lpThumb.addRule(RelativeLayout.ALIGN_PARENT_TOP);
         row.addView(thumb, lpThumb);
@@ -2260,7 +2313,7 @@ public class RssSettingsActivity extends BaseActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lpTitle.addRule(RelativeLayout.ALIGN_PARENT_LEFT);
         lpTitle.addRule(RelativeLayout.ALIGN_PARENT_TOP);
-        lpTitle.rightMargin = dp(15 + 104 + 15);
+        lpTitle.rightMargin = dp(textGap);
         row.addView(title, lpTitle);
 
         TextView sum = new TextView(this);
@@ -2274,7 +2327,7 @@ public class RssSettingsActivity extends BaseActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lpSum.addRule(RelativeLayout.ALIGN_PARENT_LEFT);
         lpSum.addRule(RelativeLayout.BELOW, title.getId());
-        lpSum.rightMargin = dp(15 + 104 + 15);
+        lpSum.rightMargin = dp(textGap);
         lpSum.topMargin = dp(6);
         row.addView(sum, lpSum);
 
@@ -2288,7 +2341,7 @@ public class RssSettingsActivity extends BaseActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lpMeta.addRule(RelativeLayout.ALIGN_PARENT_LEFT);
         lpMeta.addRule(RelativeLayout.BELOW, sum.getId());
-        lpMeta.rightMargin = dp(15 + 104 + 15);
+        lpMeta.rightMargin = dp(textGap);
         lpMeta.topMargin = dp(8);
         row.addView(meta, lpMeta);
 
@@ -2305,7 +2358,9 @@ public class RssSettingsActivity extends BaseActivity {
         boolean night = RssColors.isNight(this);
         ArticlePreview p = new ArticlePreview();
         LinearLayout panel = previewPanel();
-        panel.setPadding(dp(16), dp(16), dp(16), dp(16));
+        boolean compact = RssLandscape.isCompactPanel(this);
+        int pp = compact ? 12 : 16;
+        panel.setPadding(dp(pp), dp(pp), dp(pp), dp(pp));
         p.panel = panel;
 
         TextView title = new TextView(this);

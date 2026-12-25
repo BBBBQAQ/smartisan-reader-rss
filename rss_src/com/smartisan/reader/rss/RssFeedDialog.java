@@ -439,6 +439,12 @@ public final class RssFeedDialog implements RssBus.Listener {
                 RssStore.get(appCtx).setRead(it.id, true);
                 it.read = true;
                 adapter.notifyDataSetChanged();
+                // v7.2s: in landscape the article opens straight into the fullscreen paged
+                // reader in the right-hand pane (the sheet closes first).
+                if (isLandscapeHost() && RssBus.openLandscapeFullscreen(it)) {
+                    dismiss();
+                    return;
+                }
                 // v5.6.44: open the article with the feed scope so prev / next stay in this feed.
                 RssArticleActivity.open(activity, it, null, null, false, feedId);
             }
@@ -1321,6 +1327,18 @@ public final class RssFeedDialog implements RssBus.Listener {
     }
 
     // ------------------------------------------------------------------ lifecycle
+
+    /** v7.2s: true when the host window is laid out wider than tall (landscape shell). */
+    private boolean isLandscapeHost() {
+        try {
+            View decor = activity.getWindow().getDecorView();
+            if (decor != null && decor.getWidth() > 0 && decor.getHeight() > 0) {
+                return decor.getWidth() > decor.getHeight();
+            }
+        } catch (Throwable ignored) {
+        }
+        return RssLandscape.isLandscape(activity);
+    }
 
     public void dismiss() {
         if (dismissed) return;

@@ -2681,6 +2681,561 @@
 - 截图：`work/shots/v71af/`（8 张，四页 × 浅/深），已同步仓库 `screenshots/v71af/`。
 - APK 三处同步，sha256 `de75a15fb41175237e036e354fefa8663559c14aa4c1a58b15881390f7da3fa2`；未升版本、未提交、未推送。
 
+## v7.1ag：深色主题减弱 AI 总结面板磨砂玻璃高光（2026-12-23）
+- 需求：文章页 AI 总结面板在深色主题下顶部高光偏抢眼，要求减弱磨砂玻璃高光。
+- 改动：`RssArticleActivity.FrostBg.draw` 中仅夜间分支的高光参数减半 —— 顶部 16dp sheen 白色峰值 alpha `0x22 → 0x10`（34→16），圆角顶边 0.75dp 边缘光（rim）`0x46 → 0x22`（70→34）；浅色值 `0x2c / 0x66` 保持不变。备份 `/tmp/diag/bak_v71ag_RssArticleActivity.java`。
+- 单测：`/tmp/diag/Unit50.java` 新增 `testV71ag`（3 条），并同步 `v7.1i` 旧断言到新夜间值；`pass=1226 fail=0`。
+- 模拟器 rss35 复测（APK 19,962,938 B，sha256 `b220add1…`）：
+  - 深色折叠面板顶边 y2178–2179 高光行：111 → 70（−37%）；紧邻内侧 y2180：61.1 → 46.1，向下约 40px 内收敛一致（y2218 43.3 → 42.3），整体高光带明显收敛、面板仍保留玻璃层次；
+  - 深色展开面板视觉复核：顶边与 sheen 柔和，无刺眼亮边；
+  - 浅色对照：面板区域 260 行像素旧版与新版逐像素差异 0（max diff 0，changed px 0），浅色未受影响；
+  - `FATAL EXCEPTION` 0。
+- 截图：`work/shots/v71ag/`（4 张：`01_article_dark`、`02_ai_expanded_dark`、`03_article_light`、`04_dark_panel_before_after`），已同步仓库 `screenshots/v71ag/`。
+- APK 三处同步，sha256 `b220add1822a8812643b677c92d4b1d0b1f27c33589bb3ba872f70cc875d17ef`；未升版本、未提交、未推送。
+
+## v7.2：横屏多列布局试用（2026-12-23）
+- 需求：适配横屏 —— 检测到横屏即进入多列布局，布局变化细腻顺滑并保持原有设计风格；顶栏变为左侧边栏（最上订阅、其下搜索、底部设置）；点订阅 / 设置时边栏随竖版面板从左往右推；分类标签竖排贴近边栏右侧并随之推移、可点击切换；标签右侧为原样式订阅列表，点文章在右侧展示详情；详情可全屏，全屏下文章左右双页排版。
+- 新增文件（3）：`RssLandscape.java`（横屏判定 `isLandscape`、左侧面板推入 / 收回 `openLeftPanel / setupLeftPanel / finishLeftPanel`，面板宽度 = 屏幕短边、`FLAG_NOT_TOUCH_MODAL`、`slide_in_from_left / slide_out_to_left`）、`RssSideIcon.java`（自绘线框图标：订阅 / 搜索 / 设置 / 全屏 / 退出全屏，随主题刷新配色，切换图标时清除按下态）、`RssLandscapeArticle.java`（横屏详情 HTML，复用 `RssLayout` 规则排版 / 夜间样式 / 字体偏好；`DUAL_COLUMN_CSS` 双栏样式：`column-count:2`、52dp 栏距、1px 淡色栏线、标题与作者 `column-span:all`、图 / 表 / 引用 / 代码块 `break-inside:avoid`）。
+- 改动：`RssFragment.java` 重构为 `host(FrameLayout)` 承载竖屏 `root` 与横屏 `landRoot`。横屏壳 = 侧边栏 56dp（订阅 / 搜索 / 底部设置）+ 竖排分类列 104dp（`ScrollView` 包原 `RssTabStrip`，`VERTICAL`、44dp 行高）+ 原列表（`listContainer` 移入，weight 0.95）+ 文章面板（weight 1.05：46dp 标题头 + 44dp 全屏按钮、WebView、空态提示「从左侧列表选择一篇文章」）；横屏点列表走 `openArticleInPane`（后台取全文 → `RssLandscapeArticle.buildHtml` → `loadDataWithBaseURL`）；`setLandFullscreen` 隐藏侧栏 / 标签列 / 列表与两条分隔线并注入 / 移除 `DUAL_COLUMN_CSS`（WebView 180ms 淡入）；订阅 / 设置走 `openLandPanel`（`landRoot` 右移面板宽度 280ms + 半透明面板 Activity 从左侧滑入，返回时首页滑回）；`applyLandscapeTheme` 统一重设日 / 夜配色；横竖切换由 `host` 尺寸监听 + `onResume` 驱动 `updateOrientationMode()`，切回竖屏把 `tabs` 与 `listContainer` 移回原位并重设标签布局；横屏详情正打开文章时转竖屏，自动以竖版文章页继续阅读。
+- 清单 / 主题：`MainActivity_`、`RssManageActivity`、`RssSettingsActivity` 改 `fullSensor`，`RssArticleActivity` 保持 `portrait`；管理 / 设置加半透明主题 `RssPanelTheme`（`windowIsTranslucent=true`、透明窗口背景，定义在 `res/values/styles.xml`），二者 `finish()` 覆写走 `finishLeftPanel`。
+- 修复：旋转回竖屏后分类标签下半截被白色遮住 —— 根因是 `applyLandscapeChrome(false)` 把 `fake_radiogroup`（原版空占位条，高 48dp，位于顶栏下方）设为 `VISIBLE`，正好盖住 y252–378 的标签栏；改为始终保持 `GONE`，修复后竖屏标签栏与初始竖屏逐像素一致（裁剪区 MD5 相同）。
+- 单测：`/tmp/diag/Unit50.java` 新增 `testV72`（11 条）；`pass=1237 fail=0`。
+- 模拟器 rss35 实测（APK 19,971,130 B，sha256 `adb57926…`）：
+  - 竖屏 → `adb emu rotate` → 横屏多列（侧栏 / 竖排标签 / 列表 / 空态详情 + 全屏按钮），浅 / 深主题正常；
+  - 点列表文章 → 右侧显示标题头 + 正文；点全屏 → 隐藏三栏，正文双栏（首图左栏、正文分栏、标题作者跨栏），深色同样正常；
+  - 点侧栏订阅 / 设置 → 竖版面板（宽 1080px）从左推入，首页内容右移 1080px 仍可见，返回后滑回，未读数更新；
+  - 点竖向标签「人文」→ 选中 chip 移到该行，列表仅显示该分类；
+  - 侧栏搜索 → 搜索对话框正常弹出；无订阅空态在横屏 / 竖屏均正常；
+  - 横屏详情打开文章后转竖屏 → 自动进入竖版文章页，返回后首页标签栏完整、未读数更新；横 ↔ 竖多次往返正常；`FATAL EXCEPTION` 0。
+- 截图：`work/shots/v72/`（18 张：`01_portrait_home`、`02_landscape_home`、`03_landscape_article`、`04_landscape_fullscreen`、`05_landscape_manage_panel`、`06_landscape_after_back`、`07_landscape_launch`、`08_landscape_settings_panel`、`09_landscape_category`、`10_landscape_article2`、`11_landscape_home_dark`、`12_landscape_article_dark`、`13_landscape_fullscreen_dark`、`14_portrait_after_rotate`、`15_landscape_again`、`16_landscape_search`、`17_landscape_article_to_portrait`、`18_landscape_empty`），已同步仓库 `screenshots/v72/`。
+- APK 三处同步，sha1 `3bc188fb15665662113bf1cc575a659478090423`，sha256 `adb5792680070301dd233e292f620402d69aef514c2d52f01cf1b22e95342ac9`；未升版本、未提交、未推送（试用版）。
+
+## v7.2b：横屏试用优化 —— 覆盖式面板、原版图标、弹窗保持竖屏比例（2026-12-23）
+- 需求：1) 侧栏订阅管理 / 设置点击后不再把首页往左推，改为覆盖式从左往右滑出，面板保持竖屏比例；2) 侧栏图标样式与原版统一；3) 弹窗保持原有比例、不横向拉长。
+- 改动：
+  - 覆盖式左面板：`RssLandscape.openLeftPanel` 不再平移首页内容，只让面板 Activity 以 `slide_in_from_left` 从左侧滑入覆盖（关闭时 `slide_out_to_left` 滑出），面板宽 = 屏幕短边（竖屏宽 1080px），首页保持原位；`RssFragment` 移除 `landPanelPushed` / `landPanelWidth` 与返回时的回滑动画。
+  - 原版图标：`RssSideIcon` 新增 `setResIcon(int)`（资源图标模式，按 `RssTheme.drawable` 解析主题 / 夜间 / 按下态变体，36dp 居中绘制）；侧栏三个按钮改用原版顶栏同款图标 `home_account`（订阅管理）/ `home_search`（搜索）/ `home_customize`（设置），全屏按钮保留自绘。
+  - 弹窗宽度：`RssDialog.show` 的窗口宽度由 `MATCH_PARENT` 改为 `min(widthPixels, heightPixels)`（竖屏不变；横屏 = 短边 1080px 居中，卡片宽 954px 与竖屏一致）；位于左侧覆盖面板内的弹窗（`RssLandscape.isLeftPanel`）通过 `lp.x` 左移偏移，使其居中于面板而非整屏。
+- 附带修复（本轮测试中发现）：
+  - 竖屏启动后旋转到横屏不进入多列布局：宿主 `MainActivity_` 声明 `configChanges` 吞掉配置变化，其 Resources configuration 在旋转后仍是旧值（实测 `orientation` 恒为 2 横屏），`updateOrientationMode` 误判。新增 `isLandscapeNow()`，优先以 `host` 实际布局宽高判断（宽 > 高为横屏，未布局时回退配置）。
+  - 浅色切深色后横屏详情空态变白：WebView 未加载页面时自绘白色背景；改为 WebView 背景透明（`Color.TRANSPARENT`），页面底色由外层 `landArticleBody` 承载，`applyLandscapeTheme` 同步更新该背景。
+- 单测：`/tmp/diag/Unit50.java` 的 `testV72b` 扩至 7 条（新增面板内弹窗偏移、`isLandscapeNow`、透明 WebView 断言）；`pass=1245 fail=0`。
+- 模拟器 rss35 实测（APK 19,971,130 B，sha256 `bdece1fb…`）：
+  - 浅色横屏：侧栏 RSS / 放大镜 / 齿轮与原竖屏顶栏同款图标；点订阅管理 / 设置，面板从左侧覆盖滑入（宽 1080px，竖屏比例），右侧首页保持原位不被推动，返回后首页原样露出；
+  - 弹窗：横屏搜索弹窗居中、卡片宽约 954px（与竖屏一致，未拉长）；面板内「添加订阅」弹窗居中于左侧面板（卡片 x 63–1017）；竖屏搜索弹窗宽度与改前一致；
+  - 深色：侧栏夜间图标正常；浅 → 深切换后空态详情不再变白；深色全屏双栏正常；
+  - 竖屏启动 → 横 → 竖 → 横多次旋转均正确切换；横屏详情转竖屏自动进入竖版文章页，返回竖屏首页标签栏完整；`FATAL EXCEPTION` 0。
+- 截图：`work/shots/v72b/`（12 张：`01_landscape_home_light`、`02_landscape_manage_overlay`、`03_landscape_panel_dialog_dark`、`04_landscape_search_dialog`、`05_landscape_settings_overlay`、`06_landscape_home_dark`、`07_landscape_fullscreen_light`、`08_landscape_fullscreen_dark`、`09_landscape_article_light`、`10_landscape_to_portrait_article`、`11_portrait_home`、`12_portrait_search_dialog`），已同步仓库 `screenshots/v72b/`。
+- APK 三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72b.apk` = `smartisan-reader/锤子阅读-RSS版.apk`），sha1 `91c48ebff104fc694346ec159b6f088781c286d8`，sha256 `bdece1fb9d401700eb13e9e8b16b1df13ac0de60a9e986f6062549b6b63a962c`；未升版本、未提交、未推送。
+
+## v7.2c：横屏面板收窄 + 暗色遮罩、全屏分页阅读与自动隐藏顶栏（2026-12-23）
+- 需求：1) 面板横向收窄至接近手机屏幕比例，展开后背景加暗色遮罩 / 模糊以聚焦面板；2) 全屏文章标题与作者来源左对齐（纸质书式排版），横向左翻页；全屏顶栏可自动隐藏、隐藏时内容沉浸铺满、点击再唤出。
+- 改动：
+  - 面板尺寸与遮罩：`RssLandscape.panelWidth` = 短边 × 9/16（1080 → 608px ≈ 232dp，满高 9:16 手机比例）；`setupLeftPanel` 窗口宽 608、`FLAG_DIM_BEHIND`（夜 0.58 / 日 0.42），清除 `FLAG_NOT_TOUCH_MODAL`（吞掉面板外触摸、不穿透首页）并加 `FLAG_WATCH_OUTSIDE_TOUCH`；`handleOutsideTouch` 在 `dispatchTouchEvent` 中同时处理 `ACTION_OUTSIDE` 与 `ACTION_DOWN` 且 `x >= 面板宽` → `finish()`（实测触摸模态窗口下 `ACTION_OUTSIDE` 不会下发，改由坐标判定关闭）。`RssManageActivity` / `RssSettingsActivity` 均接入。
+  - 窄面板排版适配（≈232dp）：订阅管理隐藏「标为已读」按钮避免标题截断为「订阅…」，文件夹 / 订阅条目收紧内边距、图标与操作列，字号微调，副标题 / 作者行允许 2 行；设置页 gutter 16→12dp、分段控件 14→12sp、预览缩略图 104→60dp、设置行标题不再被挤压竖排（标题自然宽度单行 + 值列 2 行）、折叠摘要（AI 模型名）允许 2 行；`RssDialog` 面板内卡片 gutter 16→12dp、按钮 13.5sp / 8dp 横向、菜单项 15sp / 10dp、添加订阅提示改短「输入 RSS / Atom 链接」。
+  - 全屏分页阅读：新增 `RssLandscapeReader.pagedJs()` / `UNPAGED_JS`；`.content` 固定高度多栏 `column-fill:auto`、`colW=(W-2*34-52)/2`、步长 `STEP=2*(colW+52)`；`.rss-title` / `.rss-author` 左对齐并随首栏流式排版（不用 `column-span:all`，避免后续页顶部出现标题高度空白）；图表引用 `break-inside:avoid`，分页图片限高 `48vh` 居中避免整栏空白；触摸跟手、阈值 / 速度翻页、边缘阻尼、竖向滑动放行、轻点经 `RssReader.onTap()` 通知原生；底部 `#rss-page-ind` 页码；`onPageFinished` 全屏时重注入，退出全屏 `UNPAGED_JS` 调 `__rssPager.destroy()` 恢复普通滚动。
+  - 全屏顶栏自动隐藏：`RssFragment` 中 `landArticlePane` 改 `FrameLayout`，header（46dp + 顶部 inset）与发丝线叠于 WebView 之上；全屏时 host 顶部 padding=0、body topMargin=0，顶栏覆盖状态栏区域；`showLandChrome` / `hideLandChrome` 200ms 位移动画、3.5s 自动隐藏、轻点切换（隐藏→显示并重新计时；显示→隐藏）、`LandReaderBridge`（`@JavascriptInterface onTap`）注入为 `RssReader`；退出全屏 / 切回竖屏清理任务与状态。
+- 单测：`testV72c` 扩至 10 条（新增窄面板排版、外部点击坐标关闭、分页样式左对齐流式标题作者、弹窗紧凑按钮 / 提示等断言），`pass=1252 fail=0`。
+- 模拟器 rss35 实测（APK 19,979,322 B，sha1 `49634c3c…`，sha256 `c1c30c08…`）：
+  - 浅色横屏点订阅：面板宽 608px（9:16），右侧首页原位并覆暗色遮罩；标题「订阅管理」、条目「1 个订阅 · 未读 1 篇」完整；点遮罩 (1500,500) 面板关闭、首页不受影响；
+  - 设置面板：主题「跟随系统 / 浅色 / 深色」、字号 5 档、字体「跟随系统 / 思源黑体 / 思源宋体」完整；列表预览与文章预览正常；订阅数据「导出订阅 / 导入订阅」单行标题 + 说明 2 行；
+  - 面板内弹窗：文件夹菜单（6 项单行、居中于面板）、添加订阅（提示与「确定 / 取消 / 搜索订阅源」单行）；
+  - 全屏阅读：第 1 页标题 / 作者左对齐，首图与正文双栏，页码「1 / 3」；左滑翻到 2/3、3/3，右滑返回 1/3；等待 >3.5s 顶栏自动隐藏、内容上移铺满状态栏；轻点正文顶栏重新出现；点右上退出图标恢复三栏与普通文章详情，无页码残留；
+  - 深色：面板、弹窗、全屏分页（深底浅字、图片正常）、退出全屏均正常；`FATAL EXCEPTION` 0。
+- 截图：`work/shots/v72c/`（16 张：`01_panel_manage_light`、`02_panel_settings_light`、`03_panel_settings_scrolled_light`、`04_panel_settings_data_light`、`05_panel_dialog_menu_light`、`06_panel_dialog_addfeed_light`、`07_panel_closed_light`、`08_fullscreen_page1_light`、`09_fullscreen_page2_light`、`10_fullscreen_bar_hidden_light`、`11_fullscreen_bar_shown_light`、`12_fullscreen_exit_light`、`13_panel_manage_dark`、`14_panel_settings_dark`、`15_fullscreen_page1_dark`、`16_fullscreen_page2_dark`），已同步仓库 `screenshots/v72c/`。
+- APK 三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72c.apk` = `smartisan-reader/锤子阅读-RSS版.apk`），19,979,322 字节，sha1 `49634c3c3e2aa15fb97c7a2b8e716828799eaa47`，sha256 `c1c30c080ac131298193ac605e9410fab8f91202b3c7b27d543b05217f2a494a`；未升版本、未提交、未推送。
+
+## v7.2d：横屏设置 / 订阅管理面板按设备自适应宽度 + 挖孔贴边修复（2026-12-24）
+- 问题定位（基于用户真机截图 2772×1272）：
+  - 真机密度约 560dpi（density=3.5，短边仅 363dp），v7.2c 固定「短边 × 9/16」得到 716px ≈ **205dp** 宽；在系统字体放大（实测「跟随系统」字形宽约 201px，而胶囊宽仅 178px）下文字溢出蓝底胶囊，五档字号与设置行拥挤。
+  - 面板窗口默认 `layoutInDisplayCutoutMode` 避让左侧短边挖孔，`Gravity.LEFT` 落在挖孔安全边界 → 面板左边缘从物理 **x=144px** 才开始，左侧多出 144px 暗条，同时 `RssSystemBars.listen` 还叠加了 `cut.getSafeInsetLeft()`（144px）作为列表左内边距。
+- 改动：
+  - 自适应宽度 `RssLandscape.computePanelWidthPx(widthPx, heightPx, density)`（`panelWidth` 改用 `WindowManager.getDefaultDisplay().getRealMetrics` 取物理屏尺寸；面板内优先取 `EXTRA_LEFT_PANEL_WIDTH`）：
+    - 手机（短边 <600dp）：目标宽度 `shortDp × 0.88` 夹在 **320–420dp**，且不超过横屏总宽的 **46%**；
+    - 平板 / 大屏（短边 ≥600dp）：目标宽度 `shortDp × 0.45` 夹在 **360–520dp**，且不超过横屏总宽的 **40%**。
+  - 贴边与挖孔 inset：`setupLeftPanel` 显式 `lp.x = 0; lp.y = 0`，API≥28 设 `layoutInDisplayCutoutMode = LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES`，窗口进入短边挖孔区贴齐物理 x=0；`RssSystemBars.listen` 对左侧面板 Activity 将 `left/right` inset 归零（避免二次缩进），`top`（状态栏）保持不变避免时钟与返回键重叠。
+  - 紧凑排版改为按面板实际宽度触发：新增 `isCompactPanel(act)`（`isLeftPanel && panelWidthDp < 330dp`）。<330dp 保持 v7.2c 紧凑内边距/缩略图/行布局（其中面板 ≥300dp 时分段字号由 12sp 提至 13sp）；≥330dp 自动恢复常规非紧凑排版（`padH=16dp`、分段 14sp、预览缩略图 104dp、订阅管理「标为已读」按钮显示、弹窗 15–16sp 按钮与完整「输入 RSS / Atom 链接或网站地址」提示）。弹窗外框尺寸/居中仍按 `isPanel` 跟随面板宽度。
+- 单测：`Unit50` 更新 v7.2c 面板断言为 v7.2d（宽度规则、挖孔模式、lp.x=0、isCompactPanel 及三档设备宽度纯函数数值断言 1120 / 950 / 720），并更新卡片 gutter 断言为 `isCompactPanel(ctx) ? 12 : 16`，`pass=1253 fail=0`。
+- 模拟器 rss35 实测（覆盖三种设备参数）：
+  - 默认手机横屏（2400×1080 @ 420dpi）：面板宽 950px（362dp，非紧凑），紧贴 x=0；主题「跟随系统 / 浅色 / 深色」14sp 宽松入胶囊、五档字号完整、预览卡片正常；订阅管理「订阅管理 + ✓标为已读 + +」同时显示无重叠；面板内「添加订阅」弹窗完整提示语与 15sp 三按钮单行居中于面板。
+  - 模拟用户真机（`wm size 2772x1272`、`wm density 560`、`font_scale 1.15`）：面板宽 1120px（320dp，紧凑 13sp 分段）紧贴物理 x=0（原 144px 左侧暗条消失），占屏宽 40.4%；「跟随系统 / 浅色 / 深色」文字完全位于槽位与胶囊内无溢出；五档字号、预览卡片（60dp 缩略图）、「文章字体」三分段均完整；紧凑「添加订阅」弹窗居中、短提示与三按钮单行；点击 x=1130（面板外）面板正常关闭。
+  - 模拟平板（2560×1600 @ 320dpi，短边 800dp）：面板宽 720px（360dp，非紧凑）紧贴 x=0，设置与订阅管理排版均正常。
+  - 全程 `FATAL EXCEPTION` 0。
+- 截图：`work/shots/v72d/`（9 张），已同步仓库 `screenshots/v72d/`。
+- APK 三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72d.apk` = `smartisan-reader/锤子阅读-RSS版.apk`），19,979,322 字节，sha1 `74b78a3e69814f649a0373de77ea390a073346f9`，sha256 `a92bd393fe8fe2b37b5747ffa87e1b011fd4c58375cb224b79322eafcbef8476`；未升版本、未提交、未推送。
+
+## v7.2e：手机横屏左侧空间自适应利用（去挖孔空带 + 实测标签列宽，不写死像素）（2026-12-24）
+- 问题定位（用户真机截图 2772×1272）：
+  - 左侧文章列表前共占用 **702px**（屏宽 25.3%）：其中 **x=0–141px 为纯空白条**（`RssFragment.applyHostInsets` 给整个横屏容器加了 `paddingLeft = landInsetLeft` 左挖孔 inset），随后是 56dp（196px）图标栏与固定 104dp（364px）标签列。
+  - 图标栏内图标字形仅约 63px，栏宽 196px 横向富余大；标签文字实测最宽约 224px（64dp），而标签列宽 364px，横向留白约 40dp；列表宽仅 978px，标题换行/截断偏多。
+  - 用户要求：优化手机横屏左侧空间，且自适应不同设备、不写死。
+- 改动（全部由屏幕短/长边 dp、宽高比与实际标签文字宽度计算，无固定像素宽）：
+  - **贴齐物理左边缘**：新增 `RssLandscape.setLandscapeCutout(act, landscape)`（API≥28 横屏设 `LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES`，竖屏恢复 `DEFAULT`，挂在 `applyLandscapeChrome` 横竖屏切换点）；`applyHostInsets` 横屏左 padding 改为 `0`（保留状态栏 top inset 避免时钟与图标重叠、保留右侧 inset）。侧栏图标垂直位置仍在时钟下方（实测时钟 y=20–64px，RSS 图标 y≈166px 起，垂直无重叠）。
+  - **图标栏宽度自适应**：`sideRailWidthDp(shortDp)` 平板（shortDp≥600dp）56dp，手机 `clamp(shortDp*0.12, 46, 56)dp`；内部图标按钮尺寸 `sideButtonSizeDp` = `min(46, railWidth-2)dp`（46dp 栏配 44dp 按钮）。
+  - **标签列宽按文字实测 + dp 上下限**：`tagColumnWidthPx(maxLabelWidthPx, extraPadPx, shortDp, density)`，其中 `maxLabelWidthPx` 遍历所有标签 `tv.getPaint().measureText(text)` 并计入各标签自身 `paddingLeft/Right`（自动适配系统 fontScale、标签字数与中英文长度），extraPad 为 14dp 胶囊呼吸余量；上下限按设备分级：`tagMinWidthDp`（平板 92dp / 手机 `clamp(shortDp*0.20, 72, 88)`dp），`tagMaxWidthDp`（平板 152dp / 手机 `clamp(shortDp*0.29, 100, 120)`dp）。
+  - **标签行高与内边距自适应**：行高 `tabRowHeightDp`（平板 46dp / 手机 `clamp(shortDp*0.115, 38, 44)`dp，短屏多露标签）；横向 padding `tabHorizontalPadDp`（平板 14dp / 手机 10dp），文字显式水平居中。
+  - **列表/详情分配自适应**：`landListWeight` / `landArticleWeight` —— 手机且屏宽高比 ≥1.95 时 1.08 : 1.0（列表更宽），其余设备维持 0.95 : 1.05。
+  - 重算时机：`applyLandscapeColumnMetrics()` 在 `buildLandscape` 末尾、`applyLandscapeChrome(true)`（含横竖屏配置变化且已在横屏的分支）中调用，实时更新侧栏/标签列/列表/详情 LayoutParams 并触发 `tabs.onTabsRebuilt()` 重绘选中胶囊。
+- 单测：新增 `testV72e` 3 条（横屏挖孔窗口与左 padding=0、纯函数公式源码断言、多设备数值断言 46 / 49.32 / 56dp 栏宽与 349px 标签列与 1.08 权重），`pass=1256 fail=0`。
+- 模拟器 rss35 实测（三种设备参数）：
+  - 默认手机（2400×1080 @ 420dpi，d=2.625，短边 411dp）：图标栏 49.32dp≈129px 贴 x=0，标签列宽 217px（82.7dp 实测自适应）→ 标签列右分隔线从原 420px 前移到 **346px**；列表宽由约 940px 增至 **1065px**；「全部 (4)/人文 (1)/阅读 (2)…」胶囊紧凑居中；横竖屏往返后列边界稳定复现。
+  - 模拟用户真机（`wm size 2772x1272`、`density 560`、`font_scale 1.15`）：标签列右分隔线由用户原截图 **702px 前移到 475px**（减少 227px 左侧占用）；图标字形起点 x=48px（栏宽 161px=46dp，贴物理左边缘，原 141px 左空白带消除），标签列宽 314px（90dp）；列表宽由 978px 增至 **1189px（+21.6%）**；时钟 y=20–64px 与 RSS 图标（y≈166px 起）无重叠；新侧栏位置点 RSS 图标正常弹出订阅管理面板；切竖屏恢复正常标题栏+横标签布局，再切回横屏边界一致；深色下横屏首页深底正常、无左亮条。
+  - 模拟平板（2560×1600 @ 320dpi，短边 800dp）：图标栏 112px（56dp），标签列 184px（92dp 下限），标签右分隔线在 296px，列表宽 1075px；平板设置面板 360dp 非紧凑正常。
+  - 全程 `FATAL EXCEPTION` 0。
+- 截图：`work/shots/v72e/`（7 张），已同步仓库 `screenshots/v72e/`。
+- APK 三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72e.apk` = `smartisan-reader/锤子阅读-RSS版.apk`），19,979,322 字节，sha1 `ac700a24b5b06e2ee849061ad80dd8479a5a0f8e`，sha256 `23c3d8cd4cd948a202c579f7aedef6f7ff91541e46befd0f3d88fd515791781e`；未升版本、未提交、未推送。
+
+## v7.2f：横屏选中胶囊加高美化、文章顶栏去标题 + 原版按钮（含 AI 翻译）与全屏图标加粗（2026-12-24）
+- 需求：1) 分类标签选中框在横屏高度偏窄不和谐，自适应加高；2) 文章横屏顶栏去掉标题，保留全屏模式按钮并右对齐加上原有的按钮（统一样式风格）；追加：全屏图标略大、线条需加粗。
+- 根因与改动：
+  - **选中胶囊加高（`RssTabStrip`）**：原版 `explore_category_btn_selected.9.png`（xxhdpi 106px 高）上下固定透明/圆角帽合计约 34dp，而拉伸区只有中间 2px，放进 ~42dp 行高后白色胶囊本体只剩 ~18dp。竖向模式（`getOrientation() == LinearLayout.VERTICAL`）改为自绘圆角矩形：高度 = 行高 × `0.76`（行高由 `RssLandscape.tabRowHeightDp` 控制：手机 `clamp(shortDp*0.12, 40, 46)dp`、平板 48dp → 胶囊约 30–35dp），左右内缩按列宽 9%（夹在 8–16dp），圆角 9dp，颜色用 `RssMotion.blendColor(titleBarBg, accent, 夜 0.24 : 日 0.12)`（深浅色自适应的淡强调色填充，滑动切换沿用原 `chipRect` 插值动画）。竖屏横向标签仍用原版 9-patch 不变。
+  - **文章横屏顶栏（`RssFragment`）**：`landArticleTitle` 置 `GONE` 且不加入顶栏；`landArticleHeader` 改 `CENTER_VERTICAL | RIGHT`、左右内边距均 8dp，按钮从左到右依次为 **全屏/退出全屏 → 更多 → AI 翻译**（原版竖屏阅读页最右两键保持 [更多][翻译] 原相对顺序，全屏键保留在旁），尺寸均 44dp×44dp（间距 2dp）。
+  - **统一图标风格与全屏线条**：更多与翻译均用 `RssSideIcon.setResIcon` 加载原版资源（`iconRes` 通过 `getIdentifier` 查找 `rss_ic_more_selector` / `rss_ic_translate_selector`，开启态 `rss_ic_translate_on_selector`），与全屏按钮共用同一 View 尺寸与夜间绘制逻辑；`RssSideIcon` 全屏手绘图标先调大后因反馈再收敛：最终 `box = min(w,h) * 0.50f`（外框跨度约 17dp，紧凑）+ 描边 `max(1.9dp, 2.2*s)`（约 2.1dp 粗线），与「•••」和翻译图标视觉粗细一致。主题切换对三个按钮统一 `refreshPalette()`。
+  - **更多按钮**：直接调用原版 `RssDialogs.showArticleMenu(activity, landArticle, null)`，弹出查看主页 / 标记已读未读 / 字号 / 复制链接 / 浏览器打开 / 分享原版菜单。
+  - **AI 翻译按钮（横屏详情可直接翻译，无需跳页）**：`RssArticleActivity` 的 `trRuntimeJs()` 与 `buildInjectJs(...)` 改为包级 `static` 复用；`RssLandscapeArticle.buildHtml` 内嵌 `<script>` 运行时（`.rss-tr` 样式原本就由 `RssLayout.css` 提供）。开启时通过桥接 `LandReaderBridge.onLandTrParagraphs(token, json)`（带 `landTrGen` 令牌防串页、过滤 `.rss-tr`/嵌套段落/作者行）收集当前 DOM 段落并打 `data-tr` 标记，调用 `RssAi.translateAll` 逐段渐进输出（仅当前段显示「正在翻译…」占位、缓存 `landTrMap` 命中直接恢复、下一段占位交接），关闭走 `__rssTrClear()` 原地收起动画 + `已关闭 AI 翻译` Toast；全屏分页下每次注入/收起后延迟 380ms 调 `__rssPager.relayout()` 重算页数。切文章（id 变化）、切回竖屏、`onDestroyView` 均取消请求并清理状态；主题重建 HTML 时 `onPageFinished` 若仍开启翻译则自动恢复译文。
+- 单测：同步 2 条旧断言（`trRuntimeJs` 可见性、`tabRowHeightDp` 新公式），新增 `testV72f` 3 条（竖向胶囊自绘与行高公式、顶栏无标题与三按钮顺序与原版资源、翻译运行时复用与 bridge/取消/重排断言），`pass=1259 fail=0`。
+- 模拟器 rss35 实测（含端到端 mock 翻译服务 `http://10.0.2.2:8799/v1` 返回 OpenAI 兼容 JSON）：
+  - 默认模拟器（2400×1080 @ 420dpi）：「全部」胶囊高约 79px（30dp）圆角淡蓝、文字居中；顶栏无标题，右侧依次全屏 / ••• / 翻译三图标，字形宽度均约 20dp 风格一致；点「更多」弹出原版文章菜单；点翻译开启蓝色激活态、标题下方注入带蓝竖线的译文块，再点关闭译文全部收起并弹「已关闭 AI 翻译」；全屏下唤出顶栏三按钮正常、双栏分页不受影响。
+  - 模拟用户真机（2772×1272 @ 560dpi、`font_scale=1.15`）：标签列宽仍自适应 314px（分隔线 x=475px）不变；选中胶囊比例舒展；缩小加粗后的全屏图标外框 61px（约 17.4dp），与更多/翻译（约 20dp）协调；深色下选中胶囊为深底蓝字圆角块、翻译激活蓝图标、译文块深底浅字（#22262e + 蓝竖线）正常；全程 `FATAL EXCEPTION` 0。
+- 截图：`work/shots/v72f/`（8 张），已同步仓库 `screenshots/v72f/`。
+- APK 三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72f.apk` = `smartisan-reader/锤子阅读-RSS版.apk`），19,983,418 字节，sha1 `fc16788df7b1b64d7442d0b527008e67a08e82db`，sha256 `8ccff9cfbc4d5f09946b2598187f416c68d266e01d886e0846e5005c2f35b7c1`；未升版本、未提交、未推送。
+
+## 七、v7.2g 横屏选中胶囊回归竖屏原版样式 + 文章去顶栏改右侧悬浮菜单（本地试用，2026-12-24）
+
+- 需求：1）横屏分类标签选中样式与竖屏一致，但宽度仍需按列宽自适应（不改回固定文字宽）；2）去掉横屏文章页顶栏，在屏幕最右侧加贴合本应用风格的悬浮菜单面板放置原有按钮。按长期约定不升版本、不提交、不推送。
+- 选中胶囊（`RssTabStrip`）：移除 v7.2f 的自绘淡蓝圆角块 `drawVerticalChip`，横竖屏统一绘制原版 9-patch `explore_category_btn_selected`（白 `#FFFFFF` / 夜 `#3A3A3A` 圆角胶囊 + 柔和阴影 + 蓝色选中文字）。竖向模式下 `chipBoundsFor` 给胶囊外框固定 **48dp 高**（与竖屏 RadioButton 等高；9-patch 上下固定帽约 17dp、拉伸区仅 2px，因此外框 48dp 时白色胶囊本体恒为约 23.3dp，圆角与阴影不受横向拉伸影响）；**外框宽度自适应列宽**：列宽减去两侧留白（`verticalChipSideInsetDp` = 列宽 dp 的 9%，钳制 8–14dp），所有标签选中胶囊同宽贴合列宽，切换标签时沿用共享滑动动画平滑移动。竖屏逻辑完全未变。
+- 右侧悬浮菜单面板（`RssFragment` / `RssLandscape`）：删除文章顶栏 `landArticleHeader`、顶栏发丝线 `landArticleHeaderLine` 与隐藏的 `landArticleTitle`，`landArticleBody` 在非全屏与全屏下 `topMargin` 均改为 0，正文从状态栏下方（全屏从屏幕顶端）铺满详情区。原 `landFullscreenBtn` / `landMoreBtn`（原版菜单 `RssDialogs.showArticleMenu`）/ `landTranslateBtn`（横屏渐进 AI 翻译）三个 `RssSideIcon` 按序放入竖向 `LinearLayout` 悬浮卡片 `landMenuPanel`，按钮间用 0.5dp 细分隔线（左右内缩 8dp）分隔。卡片沿用 `RssDialog` 视觉规范：`dialogBg` 底色（浅 `#FFFFFF` / 深 `#242424`）、12dp 圆角、0.5dp `divider` 描边、API≥21 下 `elevation=5dp` 柔和投影。
+- 位置与尺寸自适应（`RssLandscape.menuButtonSizeDp` / `menuPanelRightMarginDp`）：按钮触控尺寸手机 `clamp(shortDp*0.12, 40, 46)dp`、平板 46dp；面板距详情区右边缘 `clamp(shortDp*0.022, 6, 12)dp`（平板 14dp），`Gravity.RIGHT | Gravity.CENTER_VERTICAL` 垂直居中贴最右，全部由短边 dp 计算，不写死像素。非全屏常显，并在非全屏下向 `.rss-wrapper` 注入与面板宽度成比例的 CSS `vw` 右内边距（`applyLandMenuTextClearance`，钳制 8–22vw，`onPageFinished` 重新应用），保证正文右边缘不被常显面板遮挡；全屏时移除该规则。
+- 全屏沉浸交互保留：进入全屏显示悬浮菜单并 3.5s 后向右滑出 + 渐隐隐藏（`translationX(w)` + `alpha(0)`，200ms），轻点正文从右侧唤出并重新计时；退出全屏恢复常显。
+- 单测：新增 `testV72g` 并同步 v7.2f 旧断言，Unit50 **pass=1263 fail=0**；`bash /tmp/build50b.sh` 打包成功（版本仍 5.6.50 / 3079）。
+- 模拟器实测（rss35，演示库，AI 翻译走本地 mock 服务 8799 端到端验证）：
+  - 默认手机参数（2400×1080 @ 420dpi、font 1.0）浅色：选中胶囊白色圆角阴影 + 蓝字与竖屏并排对比图确认样式一致、宽度随列宽；详情无顶栏、正文铺满、右侧悬浮菜单白底圆角描边协调；「更多」弹出原版文章菜单（查看主页 / 标记未读 / 字号 / 复制链接 / 浏览器打开）；「AI 翻译」开启后译文块注入、图标变蓝、描述变为「关闭 AI 翻译」，关闭后恢复；全屏进入显示悬浮菜单与双栏分页（左对齐标题），3.5s 后自动隐藏完全不可见，点按正文唤出、点退出全屏恢复正常三栏；`FATAL EXCEPTION` 0。
+  - 模拟用户真机参数（2772×1272 @ 560dpi、font_scale 1.15）浅色与深色：标签文字不截断、选中胶囊自适应；深色悬浮菜单为深灰圆角卡片、分割线柔和、翻译激活蓝图标、译文块深底蓝条；滚动正文文字右边缘避让面板不被遮挡；深色全屏双栏分页与自动隐藏正常；切换标签到「阅读 (2)」后深色胶囊 `#3A3A3A` + 蓝字正确落位；`FATAL EXCEPTION` 0。
+  - 测完已重置模拟器尺寸/密度/字体并关闭模拟器，关闭本地翻译 mock 服务，无残留进程。
+- 截图：`work/shots/v72g/`（15 张，含竖横胶囊对比 `chip_portrait_vs_landscape.png`），已同步仓库 `screenshots/v72g/`。
+- APK 三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72g.apk` = `smartisan-reader/锤子阅读-RSS版.apk`），19,983,418 字节，sha1 `5858e86bc7a9022e07fdfa859bd8dbd4f387c1b8`，sha256 `b6e4cec8c09f7aa598db65a3dab57ba05390866830c4a79c73b07fb079814d8b`；未升版本、未提交、未推送。
+
+## 五、v7.2i 贴边竖杠抽屉 + 点击/拖动丝滑呼出（本地试用，2026-12-24）
+
+- 需求：悬浮面板改为自动贴边隐藏、只显示一个竖杠；手动点击/拖动竖杠呼出菜单，操作交互流畅丝滑；延续不挤压正文。按长期约定不升版本、不提交、不推送。
+- 贴边竖杠（`RssLandscape` 纯函数 + `RssFragment` 自绘把手）：把原常显/渐隐卡片改为 `[竖杠把手][菜单卡片]` 一体 dock（`landMenuDock`，`Gravity.RIGHT | CENTER_VERTICAL`），透明触摸热区 `menuHandleTouchWidthDp=20dp` 内右对齐绘制细圆角竖条（宽 `menuHandleWidthDp=clamp(shortDp*0.015,5,7)dp`、高 `menuHandleHeightDp=clamp(shortDp*0.19,60,88)dp`、距右边缘 `menuHandleEdgeInsetDp=2dp`），颜色由 `dialogBg` 与 `tabText` 按 0.40 混合，日夜自适应、低调可见。dock 默认向右平移 `menuCollapseOffsetPx(cardWidthPx, density) = 卡片宽 + 4dp` 使卡片完全移出屏幕，仅剩竖杠贴边；20dp 热区保证细竖杠也易于点击/拖动。
+- 丝滑手势与吸附（把手 `OnTouchListener` + `VelocityTracker` + `DecelerateInterpolator(1.7f)`）：
+  - 点击把手直接切换展开/收起；拖动时 dock 随手指水平实时跟手（`translationX` 限幅 `[0, collapseTx]`），松手按位移过半或水平速度 `< -320 px/s` 判定吸附到展开（`0`，220ms）/ 贴边（`collapseTx`，260ms），按下与拖动中对把手轻微压暗反馈。
+  - 展开后空闲 `menuAutoCollapseMs=2800ms` 自动平滑收回贴边；点击正文（非全屏 WebView 轻点 / 全屏分页 JS `RssReader.onTap`）或切换文章、切换全屏时均收回贴边。
+  - API 29+ 在把手 `onLayout` 中调用 `setSystemGestureExclusionRects` 将该 20dp 边缘条声明为应用手势排除区，避免系统右缘返回手势抢占拖动（实测修复前拖动会误触发返回桌面，修复后拖动稳定呼出/收起）。
+- 视觉与排版：卡片沿用 `RssDialog` 风格（14dp 级圆角/0.5dp 描边/柔和投影/细分隔线），三个按钮保持原样（全屏、更多原版菜单、AI 翻译）；正文零右侧留白、顶栏仍移除，`topMargin=0`，面板纯浮层不挤压内容；分类标签选中胶囊仍为 v7.2g 竖屏原版样式且列宽自适应。
+- 单测：新增 `testV72i` 并同步 v7.2g / v7.2c 断言（含手势排除区与吸附判定），Unit50 **pass=1266 fail=0**；`bash /tmp/build50b.sh` 打包成功（版本仍 5.6.50 / 3079）。
+- 模拟器实测（rss35，演示库，mock 翻译服务 8799）：
+  - 默认手机横屏（2400×1080 @ 420dpi）浅色：收起态仅最右一条竖杠、正文铺满；点击竖杠滑出卡片（把手随卡片左移），2.8s 无操作自动收回仅剩竖杠；左拖竖杠呼出、右拖收起均跟手吸附；从竖杠呼出后「更多」弹出原版菜单、「AI 翻译」正常注入译文并激活蓝图标；点击正文收起；全屏双栏分页下竖杠常驻贴边、拖动呼出、自动收回正常；`FATAL EXCEPTION` 0。
+  - 模拟用户真机参数（2772×1272 @ 560dpi、font_scale 1.15）深色：深色竖杠低调可见、呼出深色卡片配色协调、正文自然铺满；`FATAL EXCEPTION` 0。
+  - 测完已重置模拟器参数并关闭模拟器，关闭本地翻译 mock 服务，无残留进程。
+- 截图：`work/shots/v72i/`（13 张），已同步仓库 `screenshots/v72i/`。
+- APK 三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72i.apk` = `smartisan-reader/锤子阅读-RSS版.apk`），19,983,418 字节，sha1 `3c7e608f1e522abb63ee31ae99d1bd4692b5e440`，sha256 `2d71c6249d130100aac6c2e455c05b8cf37f06f02118f0e5e0db911124c2ef53`；未升版本、未提交、未推送。
+
+## 六、v7.2h 悬浮面板不挤压内容 + 渐隐不消失（本地试用，2026-12-24）
+
+- 需求：悬浮面板不要挤压内容；无操作后自动渐隐但不消失（调低透明度），点击显示，以降低对内容的影响；允许尝试更优方案。按长期约定不升版本、不提交、不推送。
+- 不挤压内容：移除 v7.2g 的非全屏 `.rss-wrapper` 右侧 `vw` 内边距注入（`applyLandMenuTextClearance` 改为 `clearLandMenuTextClearance`，加载完成时清理旧版残留 CSS），正文按自然宽度完整排版，悬浮面板纯粹浮于内容之上；文章顶栏仍保持移除、body `topMargin=0`。
+- 渐隐不消失（`RssLandscape.menuDimAlpha` / `menuDimShiftDp`，`RssFragment.dimLandChrome` / `showLandChrome`）：无操作 3.0s（全屏与非全屏统一）后，面板以 320ms 渐隐到 `alpha=0.24f` 并轻微右移 `4dp` 让出内容边缘，**始终保持 `VISIBLE`、不设 `INVISIBLE`、不滑出屏幕**，因此淡化态下按钮仍可直接点击（无需先点正文唤出再操作，减少一次点击）。点击正文任意位置（`showLandChrome(true)`，200ms 恢复 `alpha=1` 与 `translationX=0`）或切换文章、切换全屏时恢复满不透明并重新计时；全屏分页 JS 桥接与非全屏 WebView `OnTouchListener`（8dp 位移、500ms 内轻点判定，不拦截滚动/链接）双路支持点击唤出。
+- 更优方案要点：相较「完全隐藏 + 点击唤出」，渐隐到低透明度保留面板可发现性与一步直达点击；非全屏也纳入渐隐避免长时间阅读时始终有全不透明卡片压字；配合 4dp 右移与零内容挤压，把对正文的视觉与排版影响降到最低。
+- 单测：新增 `testV72h` 并同步 v7.2g / v7.2c 渐隐断言，Unit50 **pass=1266 fail=0**；`bash /tmp/build50b.sh` 打包成功（版本仍 5.6.50 / 3079）。
+- 模拟器实测（rss35，演示库，mock 翻译服务 8799）：
+  - 默认手机横屏（2400×1080 @ 420dpi）浅色：非全屏打开文章时面板清晰、正文自然铺满；3s 后面板渐隐为低透明度仍可见且正文从面板下方透出；淡化态直接点「更多」可弹出原版菜单；点击正文后面板恢复满不透明；全屏进入显示面板、3s 后渐隐不消失、双栏分页正文不受挤压；`FATAL EXCEPTION` 0。
+  - 模拟用户真机参数（2772×1272 @ 560dpi、font_scale 1.15）深色：深色卡片渐隐后仍可辨识、正文自然铺满无右侧留白；淡化态直接点「AI 翻译」成功注入译文块并激活蓝色图标；深色全屏渐隐与点击唤出正常；`FATAL EXCEPTION` 0。
+  - 测完已重置模拟器参数并关闭模拟器，关闭本地翻译 mock 服务，无残留进程。
+- 截图：`work/shots/v72h/`（13 张，含浅/深渐隐前后与淡化态点击验证），已同步仓库 `screenshots/v72h/`。
+- APK 三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72h.apk` = `smartisan-reader/锤子阅读-RSS版.apk`），19,983,418 字节，sha1 `ea453f8f809fb16040b75ee140ccd367a3d58e69`，sha256 `a2e8e5381a067558f8109c41b6c87d9f392349c9a36541be6c42f6578a96e2ab`；未升版本、未提交、未推送。
+
+## 九、v7.2j 卡片自身露边抽屉 + 紧凑自适应（本地试用，2026-12-24）
+
+- 需求：去掉竖杠，悬浮面板右隐藏、仅露一点点圆角边缘；优化被裁切的阴影；图标排好不偏（严格居中）；翻译按钮放到第二位；面板不要太宽、协调一点；主要考虑平板表现。按长期约定不升版本、不提交、不推送。
+- 抽屉自身化（`RssFragment.LandDrawerDock` + `RssLandscape`）：移除 v7.2i 的 `landMenuHandle` / `handlePaint` / `handleRect`，菜单卡片 `landMenuPanel` 自身即抽屉，`Gravity.RIGHT | CENTER_VERTICAL` 右对齐，默认右移 `menuCollapseOffsetPx(cardWidthPx, peekPx) = max(0, cardWidthPx - max(0, peekPx))` 仅露一条圆角边。露边/卡片点击或拖动呼出（`DecelerateInterpolator(1.7f)` + `VelocityTracker` 吸附，展开 220ms / 收回 260ms），展开后空闲 `menuAutoCollapseMs=2800ms` 自动贴边；API 29+ 在 `LandDrawerDock.onLayout` 对右缘 `menuGrabWidthDp = menuPeekDp + 8dp` 调用 `setSystemGestureExclusionRects`，避免系统右缘返回手势抢占拖动。
+- 阴影裁切修复：卡片 `elevation=dp(8)`、`translationZ=dp(1)`、圆角 `dp(10)`，`landMenuDock` / `landArticlePane` / `landRoot` 均 `setClipChildren(false)` / `setClipToPadding(false)`，四边柔和阴影完整不被祖先裁切。
+- 图标居中与顺序：左右内边距对称 `peekPad = round(dp(2) + menuPeekDp(shortDp)*density)`（左侧留白同时覆盖露边、避免误触按钮），分隔线左右 margin 同等于 `peekPad`；按钮顺序调整为「全屏 → AI 翻译 → 更多」，`landTranslateBtn` 居第二位。
+- 手机/平板分级尺寸（`RssLandscape.menuButtonSizeDp` / `menuPeekDp`）：按钮平板（shortDp≥600）46dp、手机 `clamp(shortDp*0.105, 38, 42)dp`；露边平板 12dp、手机 `clamp(shortDp*0.020, 7, 10)dp`，全部由短边 dp 驱动，不写死像素。
+- 单测：新增 `testV72j` 并同步 v7.2g / v7.2c 断言，Unit50 **pass=1266 fail=0**；`bash /tmp/build50b.sh` 打包成功（版本仍 5.6.50 / 3079）。
+- 模拟器实测（rss35，演示库，mock 翻译服务 8799）：
+  - 默认手机横屏（2400×1080 @ 420dpi）浅色：收起态仅露右侧一点点圆角边、无图标文字外泄、阴影完整；点击/拖动露边平滑呼出，2.8s 自动收回；三按钮居中且顺序为全屏/AI 翻译/更多，分隔线与图标等宽对齐；「更多」弹原版菜单、「AI 翻译」注入译文并激活蓝图标；全屏与深色表现一致；`FATAL EXCEPTION` 0。
+  - 平板横屏（2560×1600 @ 320dpi）：按钮 92px（46dp @ density 2.0）、三图标中心 x 均为 2486 严格居中，卡片窄而协调、露边 12dp、阴影完整；`FATAL EXCEPTION` 0。
+- 截图：`work/shots/v72k/`（含 `phone_expanded.png` / `phone_peek.png` / `tablet_expanded.png` / `tablet_peek.png`），已同步仓库 `screenshots/v72k/`。
+- APK 三处同步见 v7.2k 节（同一次构建产物，v7.2k 在其上追加导航栏沉浸）。
+
+## 十、v7.2k 横屏导航栏沉浸（本地试用，2026-12-24）
+
+- 需求：横屏要适配导航栏沉浸。按长期约定不升版本、不提交、不推送。
+- 根因：竖屏自 v5.6.17 已做 true edge-to-edge（`RssSystemBars.apply` 透明状态栏 + API 30+ `setDecorFitsSystemWindows(false)` + 透明导航栏 + `setNavigationBarContrastEnforced(false)` + `APPEARANCE_LIGHT_NAVIGATION_BARS` 明暗图标同步），列表用 `applyBottomInset` 加底部 padding（`clipToPadding=false`）让内容滚到导航栏后方；但横屏 `applyHostInsets()` 却把 `landInsetBottom`/`landInsetRight` 作为 host 的整块 padding，把三栏顶起 63px、导航栏后面只剩纯色 host 背景，滚动内容无法延伸到导航栏后面，不是真正沉浸。
+- 实现（`RssFragment.applyHostInsets` / `applyLandNavInsets`）：
+  - `host.setPadding(0, top, 0, 0)`：底部与右侧 padding 归零，横屏 shell 与竖屏一致延伸到透明导航栏后面（顶部 `top = landArticleFullscreen ? 0 : landInsetTop` 逻辑不变，全屏连状态栏一起沉浸）。
+  - 新增 `applyLandNavInsets()` 由各栏自行消费安全区，与竖屏 `applyBottomInset` 对齐：左侧栏设置按钮 `bottomMargin = dp(10) + bottom`；分类列 `landTabScroll` 底部 `padding = dp(4) + bottom`；文章列表复用 `applyBottomInset(bottom)`（listView / 空态视图）；文章正文 `landArticleBody` 与空态 `landArticleEmpty` 底部 padding = `bottom`，背景铺满到导航栏后方而正文末行避开手势条；悬浮菜单 `landMenuDock` 右侧 `rightMargin = landInsetRight`，避开个别设备横屏右缘导航栏/挖孔，`LandDrawerDock` 手势排除区保持相对卡片右缘。
+  - `applyLandInsets()` 与 `applyLandscapeChrome(true)` 均调用 `applyLandNavInsets()`，旋转/主题切换/insets 变化时即时刷新。
+- 单测：新增 `testV72k` 并同步 v7.2e host padding 断言，Unit50 **pass=1268 fail=0**；`bash /tmp/build50b.sh` 打包成功（版本仍 5.6.50 / 3079）。
+- 模拟器实测（rss35，演示库）：
+  - 手机横屏（2400×1080 @ 420dpi）浅色：底部 y=1017 中心由原纯白变为正文色，正文/列表延伸到导航栏后方，手势条清晰、正文末行避开手势条；深色手势条浅色、与深底协调。
+  - 平板横屏（2560×1600 @ 320dpi）深色：底部内容延伸到底、手势条可见不压正文；全屏双栏分页下顶部状态栏图标清晰（浅色对深底）、正文从状态栏后方铺满、底部手势条与页码「1 / 2」正常；`FATAL EXCEPTION` 0。
+  - 测完已重置模拟器显示参数并关闭模拟器与本地服务，无残留进程。
+- 截图：`work/shots/v72k/`（12 张，含 `nav_light_article.png` / `nav_light_bottom.png` / `nav_dark_article.png` / `nav_dark_tablet.png` / `nav_dark_tablet_bottom.png` / `nav_dark_fullscreen.png` / `nav_dark_fullscreen_top.png`），已同步仓库 `screenshots/v72k/`。
+- APK 三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72k.apk` = `smartisan-reader/锤子阅读-RSS版.apk`），19,983,418 字节，sha1 `4e0a24a84048956cbf7b0a8ac850699befc939db`，sha256 `d304bd9a06f8b5fda3d965b80655d5685bf6fb3ffb86a544368cd6fed6f8fa58`；aapt 校验 `3079 / 5.6.50`；未升版本、未提交、未推送。
+
+## 十一、v7.2l 分类标签以右整体左靠 + 全屏毛发线与横滑跟手（本地试用，2026-12-24）
+
+- 需求：横屏下分类标签往左挪、使整个界面更协调更省空间；「分类标签以右的界面元素都要往左靠一点」；「文章全屏模式，最右边的毛发线去掉」；「文章全屏模式，文章横向滑动翻页不跟手」。期间曾尝试把胶囊与文字左对齐，用户反馈「不对。标签怎么歪了」，已回退并坚持严格居中对称胶囊。按长期约定不升版本、不提交、不推送。
+- 标签选中胶囊与列宽（`RssLandscape` / `RssTabStrip` / `RssFragment.applyTabLayout`）：胶囊与文字保持居中对称（48dp 外框高度 + 按列宽比例 `verticalChipSideInsetDp` 居中，绝不做不对称 padding）；标签列宽继续收紧——`tabHorizontalPadDp` 平板 8dp / 手机 6dp，`tagMinWidthDp` 平板 72dp / 手机 `clamp(shortDp*0.155,54,68)dp`，`tagMaxWidthDp` 平板 116dp / 手机 `clamp(shortDp*0.22,78,94)dp`，`tagColumnWidthPx` 附加间距 `dp(14) → dp(8)`；全部由短边 dp 与实测文字宽驱动，不写死像素。
+- 标签以右整体左靠（`RssLandscape.landListWeight` / `landArticleWeight`）：重平衡列表/详情权重，把分隔线、列表、详情与悬浮菜单重心整体左移——宽屏手机 `1.08 / 1.00 → 0.98 / 1.02`，平板 `0.95 / 1.05 → 0.88 / 1.12`，仍按实测纵横比分级，不写死像素。
+  - 实测分隔线：平板 `x=282 / 1364 → x=256 / 1270`（左移 26px / 94px）；手机 `x=347 / 1413 → x=307 / 1333`（左移 40px / 80px）；列表文字起点平板 `x=294`、手机 `x=294`，选中胶囊严格居中不歪。
+- 全屏去毛发线（`RssLandscapeReader.pagedJs` + `RssFragment.applyLandMenuPanelBg`）：
+  - 根因：分页 CSS 的 `column-rule:1px solid rgba(128,128,128,.16)` 在双页中缝绘出贯穿竖线（深色 `(44,44,44)`、浅色 `(235,235,235)`）；全屏时悬浮菜单卡片 `gd.setStroke(0.5dp, divider)` 又在右缘露边处留下细描边。
+  - 修复：分页 CSS 改为 `column-rule:0!important;-webkit-column-rule:0!important;`；`applyLandMenuPanelBg()` 在 `landArticleFullscreen` 下不设描边，并在 `applyLandArticleChrome()` 中随全屏态刷新背景。深/浅全屏中缝与右缘竖线均消失，仅保留正文图片占位框自身边框。
+- 全屏横滑跟手（`RssLandscapeReader.pagedJs().onMove`）：根因 `off = base - dx` 方向与手指相反（左滑 `dx<0` 内容却右移，松手才跳页）。修复为 `off = base + dx`，边缘阻尼同步改为 `(page===0&&dx>0)||(page>=pages-1&&dx<0)` 时 `off = base + dx*0.3`，与 `onEnd` 的 `dx < -STEP*0.12 → page++` / `dx > STEP*0.12 → page--` 方向一致。
+- 单测：新增 `testV72l`（标签列宽、居中对称、权重左靠、全屏跟手与去毛发线）并同步 `testV72e` 权重断言，Unit50 **pass=1272 fail=0**；`bash /tmp/build50b.sh` 打包成功（aapt 校验 `3079 / 5.6.50` 不变）。
+- 模拟器实测（rss35，演示库）：
+  - 平板横屏（2560×1600 @ 320dpi）深色：切换「阅读 (2)」胶囊居中不歪；全屏双页中缝 x=1279/1280 竖线与右缘描边均消失；用 7 页长文模拟分步触摸，左滑 `dx=-600` 时内容 1:1 跟手左移（图片右框 `1226 → 626`）、松手翻到「2 / 7」，右滑返回「1 / 7」；单页 `dx=-600` 按 0.3 阻尼左移 `180px` 并回弹。
+  - 手机横屏（2400×1080 @ 420dpi）浅色：首页胶囊居中、列表/详情左靠；全屏中缝与右缘无毛发线，页码「1 / 2」与底部手势条正常；菜单露边/展开、阴影完整；`FATAL EXCEPTION` 0。
+- 截图：`work/shots/v72l/`（12 张，含 `tablet_dark_home.png` / `tablet_dark_tab2.png` / `phone_light_home.png` / `tablet_dark_fullscreen.png` / `tablet_dark_paged_p1.png` / `tablet_dark_swipe_follow.png` / `tablet_dark_paged_p2.png` / `phone_light_fullscreen.png`），已同步仓库 `screenshots/v72l/`。
+- APK 三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72l.apk` = `smartisan-reader/锤子阅读-RSS版.apk`），19,983,418 字节，sha1 `78327113feb72da507956282a5af80074225a4db`，sha256 `1d4135532500f639234cc7411f70be9c6e00fd695b49e0f12288db781deb7587`；未升版本、未提交、未推送。
+- 勘误（v7.2m 复核）：v7.2l 收紧标签列与胶囊宽度的方向理解有误——用户真实需求是「左平移压缩界面空间，不是把横屏的选中框缩小」，且「包含标签栏在内的所有界面都往左移，因为最左栏和标签栏之间有一段比较明显的空白，收出来的空间留给文章详情」。v7.2m 已回退胶囊缩小、保持选中框原尺寸，改为整体左移消除空白；v7.2l 的全屏去毛发线与横滑跟手两项修复仍然有效并保留。
+
+## 十二、v7.2m 图标栏不动 + 标签栏整体左移压缩空白（本地试用，2026-12-24）
+
+- 需求：用户发红框标注「最左栏和标签栏之间有一段比较明显的空白」，明确「没改对啊，我是让你左平移压缩界面空间，不是把横屏的选中框缩小」「是包含标签栏在内的所有界面都往左移……收出来的空间留给文章详情」,最后强调「图标栏不要动」。按长期约定不升版本、不提交、不推送。
+- 图标栏完全不动（回退中途尝试）：`RssLandscape.sideRailWidthDp` 恢复 v7.2e 原值平板 44dp / 手机 `clamp(shortDp*0.10,40,46)dp`，`sideButtonSizeDp` = `min(46, rail-2)`；`RssSideIcon.drawStockGlyph()` 恢复 36dp box 居中绘制，移除中途的 `railGlyph` 缩放/右贴逻辑。图标栏宽度、按钮与图标视觉均保持原样。
+- 整体左移压缩空白（`RssLandscape.tagShiftLeftDp` + `RssFragment.applyLandscapeColumnMetrics`）：给 `landTabsCol` 设置负 `leftMargin = -round(tagShiftLeftDp(shortDp)*d)`，把标签栏连同其右侧的分隔线、列表、详情、悬浮菜单整体向左平移，吞掉图标栏右侧那一段空白竖带，腾出的宽度留给文章详情。`tagShiftLeftDp = max(4, sideRailWidthDp*0.5 - 14)`（平板 8dp、默认手机 6.55dp、真机 363.4dp 短边 6dp），按图标 24dp 视觉右缘 `railW/2 + 12dp` 再留 ~2dp 呼吸推导，绝不覆盖图标、不写死像素。
+- 胶囊保持原尺寸且大字体不截断（`RssLandscape.chipBaseWidthDp` / `chipWidthDp` / `verticalChipSidePadDp` / `tagColumnWidthPx` + `RssTabStrip.verticalChipFrameWidthPx`）：`chipBaseWidthDp` 平板 75dp / 手机 `clamp(shortDp*0.17,58,68)dp` 为 v7.2k 基准，胶囊宽度解耦于标签列与左侧空白，按实测最宽纯文字宽 `maxLabelWidthPx/d + 2*tabHorizontalPadDp(shortDp) + 4`（`tabHorizontalPadDp` 平板 14/手机 10dp）增长，上限平板 160dp/手机 130dp；`verticalChipSidePadDp` 压到 1dp，标签列只留极小边距、胶囊严格居中对称（48dp 外框高度），既不缩小也不在 `font_scale=1.15` 下 ellipsize「全部 (4)」。`RssFragment.applyLandscapeColumnMetrics` 改为只量 `tv.getPaint().measureText()` 纯文字宽传入 `chipWidthDp`。
+- 单测：更新 `testV72l` 为 v7.2m 断言（胶囊不缩、标签列紧贴、图标栏不动、负 margin 左移、`RssSideIcon` 居中不变），同步 `testV72e` / `testV72f` 的 `sideRailWidthDp` 断言，Unit50 **pass=1274 fail=0**；`bash /tmp/build50b.sh` 打包成功。
+- 模拟器实测（rss35，演示库）：
+  - 用户真机参数（2772×1272 @ 560dpi、`font_scale=1.15`）深色/浅色：图标栏图标完整不遮挡，「全部 (4)」胶囊左缘由 x=140 左移到 x=119（与图标栏右缘之间空白明显收窄），胶囊居中对称、文字完整不截断。
+  - 默认手机（2400×1080 @ 420dpi）深色：分隔线 `x=289 / 1323`（较 v7.2l `307 / 1333` 进一步左移，空间让给详情）；平板（2560×1600 @ 320dpi）深色同样紧凑；文章页菜单「全屏 → 翻译 → 更多」居中、全屏分页「1 / 20」无中缝/右缘毛发线、左滑翻到「2 / 20」跟手正常；`FATAL EXCEPTION` 0。
+- 截图：`work/shots/v72m/`（8 张，含 `phone_real_dark_home.png` / `phone_real_light_home.png` / `phone_dark_home.png` / `tablet_dark_home.png` / `phone_dark_article.png` / `phone_dark_menu.png` / `phone_dark_fullscreen.png` / `phone_dark_paged_p2.png`），已同步仓库 `screenshots/v72m/`。
+- APK 三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72m.apk` = `smartisan-reader/锤子阅读-RSS版.apk`），19,983,418 字节，sha1 `252ba48158135b3fa576e3f902c01f89cf579ff9`，sha256 `bef7a504840dbf67d68de3f5c2ccad7fc4f15e91690dfa544e6536b4e663ef43`；未升版本、未提交、未推送。
+
+## 十三、v7.2n 横屏文章页右上角可收纳菜单按钮（本地试用，2026-12-24）
+
+- 需求：「把横屏文章页面的悬浮菜单改成右上角的可收纳菜单按钮，点击展开菜单，样式要适配界面风格」。按长期约定不升版本、不提交、不推送。
+- 交互重构（`RssFragment`）：移除 v7.2j 的右缘露边抽屉与跟手拖拽（删除 `LandDrawerDock`、`landMenuDragging`、`landMenuPeekPx` / `landMenuCollapseDistancePx`），`landMenuDock` 改为普通 `FrameLayout`，`Gravity.TOP | Gravity.END` 固定右上角，内含纵向 `menuStack`：顶部为圆形菜单按钮 `landMenuToggle`（`RssSideIcon.ICON_MENU` 三横线，新增于 `RssSideIcon`），下方 6dp 间距挂原有动作卡片（全屏 → AI 翻译 → 更多，顺序与功能不变）。
+- 样式与界面统一：按钮与卡片共用 `RssDialog` 表面 token——按钮为 `GradientDrawable.OVAL`（`RssColors.dialogBg` + 0.5dp `RssColors.divider` 描边，8dp elevation），卡片保持 10dp 圆角、同色底与发丝描边；展开时按钮 `setActive(true)` 变为强调色（与侧栏/标签激活态一致），收起恢复。深浅主题切换在 `applyLandscapeTheme` 中同步 `applyLandMenuToggleBg()` 与按钮调色板刷新。
+- 展开/收起（`animateLandMenuTo`）：点击按钮切换，卡片从右上角为轴心缩放 0.88→1 并淡入（170ms，DecelerateInterpolator）；收起淡出缩回后置 `INVISIBLE` 不再拦截文章触摸（140ms，`withEndAction`）；点击文章（`onLandArticleTap`）、切换全屏/普通模式、打开新文章及闲置 2.8s（`menuAutoCollapseMs`）均自动收起。菜单完全不挤压文章正文。
+- 安全区（`applyLandMenuDockMargins`）：右边距 `6dp + landInsetRight`，上边距 `6dp + (全屏 ? landInsetTop : 0)`，自适应挖孔、状态栏与右侧导航栏；全屏分页阅读时按钮仍保留在右上角可随时退出全屏，且位于正文上缘之上不遮挡文字。
+- 单测：`testV72j` 改写为 v7.2n 断言（右上角按钮、圆形对话框表面、点击切换/自动收起、安全区边距、旧抽屉类与函数已移除），同步 `testV72g` / `testV72k` / `testV72l` 中旧抽屉断言，Unit50 **pass=1274 fail=0**；`bash /tmp/build50b.sh` 打包成功。
+- 模拟器实测（rss35，演示库）：
+  - 默认手机（2400×1080 @ 420dpi）深/浅色：右上角圆形按钮（42dp）与下拉卡片位置协调；点击展开「全屏 / 翻译 / 更多」，再点收起、点文章收起、闲置 2.8s 自动收起；全屏进入/退出正常，全屏分页「1 / 20」无中缝/右缘毛发线、按钮不压正文。
+  - 平板（2560×1600 @ 320dpi）深色：按钮 46dp 自适应放大，卡片比例协调。
+  - 用户真机参数（2772×1272 @ 560dpi、`font_scale=1.15`）深色：按钮避让状态栏与挖孔，与文章标题无重叠；`FATAL EXCEPTION` 0。
+- 截图：`work/shots/v72n/`（7 张：`phone_dark_home.png` / `phone_dark_article.png` / `phone_dark_menu.png` / `phone_dark_fullscreen.png` / `phone_light_menu.png` / `tablet_dark_menu.png` / `real_dark_menu.png`），已同步仓库 `screenshots/v72n/`。
+- APK 三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72n.apk` = `smartisan-reader/锤子阅读-RSS版.apk`），19,983,418 字节，sha1 `3a06c5d7c59103773d05c2e4492b8e2f4c95083c`，sha256 `af7d59cce0a4b0062ff95a112ba4a16f8a0cd82d92aa907a37b4b92f73601cfc`；未升版本、未提交、未推送。
+
+## 十四、v7.2o 横屏文章页顶部居中横向常驻工具栏（本地试用，2026-12-24）
+
+- 需求：v7.2n 右上角可收纳按钮反馈「有点遮挡视线，能不能改成放在文章居中正上方，横向放置，不用收纳」。按长期约定不升版本、不提交、不推送。
+- 布局重构（`RssFragment`）：删除 v7.2n 的圆形按钮与整套收纳交互（`landMenuToggle`、`landMenuExpanded`、`landAutoHideTask`、`animateLandMenuTo` / `collapseLandMenu` / `scheduleLandAutoHide` / `cancelLandAutoHide` / `onLandArticleTap`、`applyLandMenuToggleBg`、`RssSideIcon.ICON_MENU`、`RssLandscape.menuAutoCollapseMs` 全部移除）；`landMenuPanel` 改为 `LinearLayout.HORIZONTAL`、`Gravity.CENTER_VERTICAL`，动作顺序仍为「全屏 → AI 翻译 → 更多」，之间用 `makeLandMenuVDivider`（1px × 22dp 竖向发丝线，左右 2dp 边距）分隔。
+- 样式：工具栏为胶囊卡片，`GradientDrawable` 圆角 24dp、`RssColors.dialogBg` 底 + 0.5dp `RssColors.divider` 描边 + 8dp elevation，与对话框/分类胶囊风格统一；`applyLandMenuPanelBg` 同步分隔线颜色，深浅主题切换由 `applyLandscapeTheme` 刷新。
+- 居中常驻（`applyLandMenuDockMargins`）：`landMenuDock` 位于 `landArticlePane`，`Gravity.TOP | Gravity.CENTER_HORIZONTAL`，上边距 `8dp +（全屏 ? landInsetTop : 0）`，左右 0，始终显示不收纳、不响应文章点击收起。
+- 不遮挡正文（`applyLandArticleBodyPadding`）：`landArticleBody` 顶部预留 `8dp +（全屏 ? landInsetTop : 0）+ 按钮尺寸 + 2×4dp 内边距 + 6dp` 的工具栏条带，正文从工具栏下方开始；`applyLandNavInsets` 与 `applyLandMenuMetrics` 统一调用，底部仍保留导航栏安全区。
+- 单测：`testV72j` 改写为 v7.2o 断言（横向常驻、无收纳逻辑、胶囊表面、竖向分隔线、正文顶部预留），同步 `testV72g` / `testV72i` / `testV72k` / `testV72l`，Unit50 **pass=1274 fail=0**；`bash /tmp/build50b.sh` 打包成功。
+- 模拟器实测（rss35，演示库）：
+  - 默认手机（2400×1080 @ 420dpi）深/浅色：工具栏在文章区顶部水平居中，胶囊样式协调，文章标题/正文从工具栏下方开始不被遮挡；全屏分页工具栏仍居中、标题 y=428 位于工具栏（底 y=205）下方，左滑「1 / 33 → 2 / 33」跟手、无中缝/右缘毛发线，点工具栏可退出全屏。
+  - 平板（2560×1600 @ 320dpi）深色与用户真机参数（2772×1272 @ 560dpi、`font_scale=1.15`）深色：工具栏按按钮 dp 自适应、水平居中，避让状态栏与挖孔，不压标题；`FATAL EXCEPTION` 0。
+- 截图：`work/shots/v72o/`（6 张：`phone_dark_home.png` / `phone_dark_article.png` / `phone_dark_fullscreen.png` / `phone_light_article.png` / `tablet_dark_article.png` / `real_dark_article.png`），已同步仓库 `screenshots/v72o/`。
+- APK 三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72o.apk` = `smartisan-reader/锤子阅读-RSS版.apk`），19,983,418 字节，sha1 `8f6f8f664a64eef98c47a4ee44c40fe47fea135b`，sha256 `d287f26bcd1d498d64bb7ce9f536ae33565d6cebd456b4bc37742bd507a20def`；未升版本、未提交、未推送。
+
+## 十五、v7.2p 工具栏自动隐藏 + 轻点唤出 + 圆角修正（本地试用，2026-12-24）
+
+- 需求：v7.2o 常驻工具栏反馈「不行，这个样式太遮挡视线了，你帮我想一个更好的方案吧」，随后补充「注意这个菜单的圆角」。按长期约定不升版本、不提交、不推送。
+- 方案：改为阅读态完全隐藏、按需出现——顶部居中横向菜单默认不可见，不占正文空间、不常驻遮挡；进入文章/切换全屏时短暂显示约 2.8s 后自动淡出隐藏，阅读中轻点正文（普通模式由 WebView 触摸监听、全屏分页由 JS `RssReader.onTap()` 桥接）可随时唤出/再次轻点收起；无文章选中时保持隐藏。`RssLandscape.menuAutoHideMs()=2800L`。
+- 实现（`RssFragment`）：新增 `landMenuVisible` 与 `landMenuHideTask`；`showLandMenuTemporarily()` 淡入 + 从 -6dp 归位（160ms），`hideLandMenu(boolean)` 淡出后置 `INVISIBLE`（160ms，`withEndAction`）不拦截触摸，`toggleLandMenu()` 切换，`scheduleLandMenuHide` / `cancelLandMenuHide` 管理自动隐藏；移除 `applyLandArticleBodyPadding`，正文恢复无顶部预留、仍保留底部导航栏安全区；`openArticleInPane` / `setLandFullscreen` 调用短暂显示，`applyLandArticleChrome` 在无文章时直接隐藏。
+- 圆角修正：`applyLandMenuPanelBg()` 由 v7.2o 的 24dp 全胶囊改回 10dp 圆角矩形，与 `RssDialog` 及旧悬浮菜单卡片风格一致（深/浅色均使用 `dialogBg` + 0.5dp `divider` 描边 + 8dp elevation）。
+- 单测：`testV72j` 改写为 v7.2p 断言（默认隐藏、短暂显示与轻点切换、无正文顶部预留、10dp 圆角、竖向分隔线与按钮顺序），同步 `testV72g` / `testV72i` / `testV72k` / `testV72l`，Unit50 **pass=1274 fail=0**；`bash /tmp/build50b.sh` 打包成功。
+- 模拟器实测（rss35，演示库）：
+  - 默认手机（2400×1080 @ 420dpi）深/浅色：打开文章后工具栏短暂出现约 2.8s 自动隐藏；静置时正文完整无遮挡、无预留空白；轻点正文显示、再次轻点隐藏、闲置自动隐藏（像素采样验证 hidden/visible 切换）；首页无文章时工具栏不显示。
+  - 全屏分页：进入后短暂显示（1 / 20）再隐藏，隐藏态顶部完全干净；左滑「1 / 20 → 2 / 20」跟手、无中缝/右缘毛发线；轻点页面唤出后点「退出全屏」回到普通模式。
+  - 平板（2560×1600 @ 320dpi）深色与用户真机参数（2772×1272 @ 560dpi、`font_scale=1.15`）深色：工具栏 10dp 圆角、水平居中、避让状态栏与挖孔；`FATAL EXCEPTION` 0。
+- 截图：`work/shots/v72p/`（8 张：`phone_dark_home.png` / `phone_dark_article_hidden.png` / `phone_dark_article_menu.png` / `phone_dark_fullscreen_menu.png` / `phone_dark_fullscreen_hidden.png` / `phone_light_article_menu.png` / `tablet_dark_article_menu.png` / `real_dark_article_menu.png`），已同步仓库 `screenshots/v72p/`。
+- APK 三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72p.apk` = `smartisan-reader/锤子阅读-RSS版.apk`），19,983,418 字节，sha1 `4d4aa38f5e7ce7e8cc31c180956fdf8b0c657e03`，sha256 `963c4e51e1a55d3059d4e02ce2a399aa9887563a19acd90e6cc9426093459a91`；未升版本、未提交、未推送。
+
+## 十六、v7.2q 横屏悬浮工具栏轻量化（本地试用，2026-12-25）
+
+- 需求：「这个悬浮菜单样式有点厚重，能改轻量点不」。按长期约定不升版本、不提交、不推送。
+- 方案：保留 v7.2p 的顶部居中、按需出现、10dp 圆角与按钮顺序，仅把「厚重卡片」减重为轻量浮层：半透明胶囊底 + 极淡描边 + 极轻投影 + 更小按钮与图标 + 更短更淡分隔线。
+- 实现：
+  - `RssFragment.applyLandMenuPanelBg()`：日间 `panelBg`（#f1f2f4）86% 透明、夜间 `dialogBg`（#242424）85% 透明；描边 0.5dp 日间 `divider` 60% / 夜间 30%；分隔线 `dialogDivider` 日间 65% / 夜间 45%；按钮 `setGlyphScale(0.78f)` 缩小 stock 图标。
+  - `makeLandMenuVDivider()`：高 22dp → 14dp，边距 2dp → 1dp。
+  - `applyLandMenuMetrics()` / 创建处：内边距 4dp → 2dp，按钮初始 42dp → 36dp。
+  - 投影：`setElevation(8dp)` + `translationZ(1dp)` → `setElevation(2dp)`。
+  - `RssLandscape.menuButtonSizeDp()`：手机 38–42dp → 34–38dp（`shortDp*0.10`），平板 46dp → 40dp。
+  - `RssSideIcon`：新增 `glyphScale`（默认 1.0，侧栏不受影响）与 `setGlyphScale()`，`drawStockGlyph` 的 box 改为 `36dp * glyphScale`。
+  - 10dp 圆角保持（`gd.setCornerRadius(dp(10))`）。
+- 单测：新增 `testV72q`，同步 `testV72j` / `testV72g` / `testV72m` 断言，Unit50 **pass=1280 fail=0**；`bash /tmp/build50b.sh` 打包成功。
+- 实测（rss35 演示库）：手机深色/浅色、平板（2560×1600 @320dpi）深色、真机参数（2772×1272 @560dpi、`font_scale=1.15`）深色下工具栏明显变轻：半透明胶囊、几乎无阴影、图标缩小、分隔线短淡；浅色首版白底 90% 透明在白色文章上几乎不可见，改为浅灰 `panelBg` 86% + 60% 描边后清晰且轻量；侧栏图标保持原尺寸未受影响；`FATAL EXCEPTION` 0。
+
+## 十七、v7.2r 全屏模式侧滑返回退出全屏（本地试用，2026-12-25）
+
+- 需求：「文章全屏模式适配侧滑返回 退出全屏」。
+- 方案：横屏文章全屏时拦截系统返回（手势侧滑 / 返回键），先退出全屏回到三栏阅读，不关闭宿主 Activity；退出全屏或离开横屏即注销，恢复系统默认返回行为。
+- 实现：
+  - 新增 `RssBackCompat`：API 33+ 通过 `Activity.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(PRIORITY_DEFAULT, ...)` 注册 / 注销返回回调（targetSdk 35 在 Android 15 默认走预测性返回，普通 `KEYCODE_BACK` 监听不会触发）。
+  - `RssFragment`：新增 `landBackToken` 与 `releaseLandBack()`；`setLandFullscreen(true)` 注册回调（回调中 `if (landArticleFullscreen) setLandFullscreen(false)`）并 `landRoot.requestFocus()`，退出全屏 / `onDestroyView` / 横屏拆壳时注销；`landRoot` 同时挂 `OnKeyListener` 作为 Android 13 以下返回键兜底。
+- 单测：新增 `testV72r`，Unit50 **pass=1280 fail=0**。
+- 实测（rss35，手势导航模式 2，API 35）：手机深色全屏后从左边缘 / 右边缘侧滑均退出全屏恢复三栏、应用保持前台；全屏按返回键同样退出全屏；非全屏按返回键正常退回桌面（未被误拦截）；平板深色与真机参数深色同样通过；`FATAL EXCEPTION` 0。
+- 截图：`work/shots/v72q/`（10 张：`phone_dark_menu.png` / `phone_light_menu.png` / `phone_dark_fullscreen_menu.png` / `phone_dark_back_exit_fullscreen.png` / `tablet_dark_menu.png` / `tablet_dark_fullscreen.png` / `tablet_dark_back_exit_fullscreen.png` / `phone_real_dark_menu.png` / `phone_real_dark_fullscreen.png` / `phone_real_dark_back_exit_fullscreen.png`），已同步仓库 `screenshots/v72q/`。
+- APK 三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72r.apk` = `smartisan-reader/锤子阅读-RSS版.apk`），19,983,418 字节，sha1 `3a7b9846de663cf57b107d5b065b8b5775819b11`，sha256 `a1f39298261b419c28a90bb30faf225e76b0a427e2787ef29f3b1dab0448de03`；未升版本、未提交、未推送。
+
+## 十八、v7.2s 横屏图片代理 + 订阅源主页直入全屏 + 横屏 AI 总结面板（本地试用，2026-12-25）
+
+- 需求：「1、当横屏时从订阅源主页进入内容时还是竖屏，可以直接进入全屏模式，优化一下 2、https://sspai.com/post/121513 这个源的文章怎么有的图片显示不出来 3、横屏也加上ai总结面板吧：主界面-面板位于文章下方，全屏模式-面板位于文章右半侧下方；样式风格和竖屏统一」；补充「要重点关注平板界面」。按长期约定不升版本、不提交、不推送。
+- 方案：
+  - 需求 1：横屏下订阅源主页 sheet 点击文章不再启动竖屏 `RssArticleActivity`，改为通过 `RssBus` 回调宿主的 `RssFragment`，关闭 sheet 后直接在横屏文章区打开并进入全屏分页阅读。
+  - 需求 2：sspai 的 `cdnfile.sspai.com` 校验 Referer，无 Referer 返回 403。竖屏文章页有带 Referer/UA/磁盘缓存的图片代理，但横屏 WebView 完全没有代理，且 `isImageRequest` 中 `"imageMogr2"` 大小写写错导致无扩展名 URL 漏判，横屏打开摘要源时也不抓全文。抽出共享 `RssImageProxy` 并补全横屏全文抓取。
+  - 需求 3：横屏文章区新增与竖屏同风格的 AI 总结面板：三栏普通模式位于文章 pane 底部通栏；全屏分页模式位于文章右半侧下方（宽 = pane 宽 50%，`Gravity.BOTTOM | Gravity.END`）；磨砂玻璃背景（复用 `RssFrost` 模糊 WebView 快照 + 渐变面纱），顶部 14dp 圆角，标题「AI 总结」+ 右侧状态文案（点击展开 / 正在总结… / 已生成 · 点击展开 / 点击重试 / 收起），与竖屏共用缓存签名（`RssTranslate.cacheSig`）与 `saveAiSummary`。
+- 实现：
+  - 新增 `RssImageProxy`：`isImageRequest`（扩展名 + `lower.contains("imagemogr2")` 修复大小写）、`articleReferer`（`scheme://host/`）、`imageResponse`、`fetch`（读 `ImgLoader.readArticleImage` 磁盘缓存 → `HttpURLConnection` 带 `RssFetcher.UA`、文章 Referer、Accept image、透传 Cookie → 非 `image/*` 返回 null → 写 `ImgLoader.writeArticleImage`）。
+  - `RssArticleActivity.interceptFor` 改为委托 `RssImageProxy.fetch`；`RssFragment` 横屏 `landArticleWeb` 的两个 `shouldInterceptRequest` 重载接入同一代理。
+  - `RssBus`：新增 `LandArticleSink` 接口、`setLandArticleSink` 与 `openLandscapeFullscreen(RssItem)`；`RssFragment.buildLandscape` 注册（`openArticleInPane(it); setLandFullscreen(true);`），横屏拆壳与 `onDestroyView` 注销。
+  - `RssFeedDialog`：列表点击时 `isLandscapeHost()`（优先用 decor 实际宽高判断）成立则 `RssBus.openLandscapeFullscreen(it)`，成功即 `dismiss()` 并返回；否则走原竖屏入口。
+  - `RssLandscapeArticle`：抽出 `cleaned(RssItem)`，新增 `buildPlain(Context, RssItem)` 供横屏 AI 面板使用；`RssFragment.openArticleInPane` 后台线程对 `RssService.needsFullContent` 的文章调用 `fetchFullContent` 升级为全文后再渲染并计算 `plain`/`aiSig`/缓存摘要。
+  - `RssFragment` 横屏 AI 面板：`buildLandAiPanel` / `applyLandAiLayout` / `refreshLandAi` / `onLandAiToggleClick` / `expandLandAi` / `collapseLandAi` / `animateLandAiBody`（300ms/240ms 高度动画）/ `measureLandAiBody` / `capLandAiScroll`（正文最高 55% 屏高，超出由内部 `ScrollView` 滚动，展开动画结束与文案刷新/尺寸变化时重新限高，修复窄屏真机参数下面板撑满整屏并裁切底部的问题）/ `requestLandAiSummary`（`RssAi.summarize` + 重试回调 + `saveAiSummary` 持久化）/ `applyLandAiArticlePad`（非全屏时给文章底部注入留白，避免面板遮挡末段文字）/ `applyLandAiTheme` / `captureLandAiFrost`（350ms 周期模糊快照）/ `releaseLandAi`；`LandAiBg` Drawable 顶部 14dp 圆角 + 模糊快照 + 日夜渐变面纱。
+  - 面板随 `setLandFullscreen`、`applyLandArticleChrome`、`applyLandNavInsets`、`applyLandscapeTheme`、文章 pane 尺寸变化自动重排。
+- 单测：新增 `testV72s`（共享代理/Referer/磁盘缓存/imagemogr2 小写、订阅源主页直入全屏、AI 面板布局/磨砂/请求/缓存/签名/`buildPlain`/`applyLandAiArticlePad`/55% 限高滚动、横屏全文抓取），Unit50 **pass=1285 fail=0**；`bash /tmp/build50b.sh` 打包成功。
+- 实测（rss35 演示库新增少数派 feed 与 `https://sspai.com/post/121513` 摘要文章，mock AI `http://10.0.2.2:8799/v1`）：
+  - 手机横屏 2400×1080@420 深色：长按文章 → 查看主页 → 订阅源主页 sheet 点文章 → sheet 关闭并直接进入横屏全屏分页阅读（应用保持 `MainActivity_`，未起竖屏 `RssArticleActivity`）；全屏下 AI 面板位于右半侧下方，点击展开显示 mock 总结与「收起」；返回键退出全屏后 AI 面板回到文章 pane 底部通栏并保持展开；切换另一篇文章面板重置为「点击展开」；sspai 封面图/正文图片经代理正常显示，数据库确认正文已升级为全文。
+  - 平板 2560×1600@320 深色：三栏首页正常；打开 sspai 文章封面图与正文正常、底部通栏 AI 面板（磨砂、14dp 圆角）；全屏分页下 AI 面板位于屏幕右半侧下方（宽 1216px ≈ pane 宽一半），展开后总结完整显示；订阅源主页 sheet 点文章直接进入全屏分页，面板显示「已生成 · 点击展开」；退出全屏恢复三栏。
+  - 平板浅色：文章页、底部通栏 AI 面板（展开/收起）、全屏右下 AI 面板均为浅色磨砂、文字对比度正常。
+  - 真机参数 2772×1272@560、`font_scale=1.15` 深色：文章与 AI 面板正常；修复前展开后面板占满文章区且底部文字被裁，修复后正文限高 55% 屏高可滚动、文章标题仍可见。
+  - 竖屏 1080×2400@420 回归：首页/文章页正常，sspai 图片正常显示，竖屏 AI 面板不受影响；`FATAL EXCEPTION` 0。
+- 截图：`work/shots/v72s/`（17 张：`phone_dark_feed_home.png` / `phone_dark_feed_home_fullscreen.png` / `phone_dark_fullscreen_ai.png` / `phone_dark_article_ai.png` / `phone_dark_switch_article.png` / `tablet_dark_article.png` / `tablet_dark_article_ai.png` / `tablet_dark_fullscreen.png` / `tablet_dark_fullscreen_ai.png` / `tablet_dark_feed_home.png` / `tablet_dark_feed_home_fullscreen.png` / `tablet_light_article.png` / `tablet_light_ai.png` / `tablet_light_fullscreen_ai.png` / `phone_real_dark_article.png` / `phone_real_dark_ai.png` / `portrait_dark_article.png`），已同步仓库 `screenshots/v72s/`。
+- APK 三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72s.apk` = `smartisan-reader/锤子阅读-RSS版.apk`），19,991,610 字节，sha1 `870c0e4046153317f12ecafaec01e355da38601e`，sha256 `de387ff5a732280318d92d0ed298857d8032f5a3846d03f1da04dfd34ab77ef7`；未升版本、未提交、未推送。
+
+## 十九、v7.2t 横屏 AI 面板实时磨砂流畅度 + 侧滑返回跟手与过渡优化（本地试用，2026-12-25）
+
+- 用户反馈：①横屏总结面板透明滚动不流畅；②侧滑返回界面切换不够流畅细腻；延续要求「要重点关注平板界面」。
+- 需求 1：横屏 AI 面板磨砂改为 GPU 实时模糊（与竖屏同思路）
+  - 原 v7.2s 每 350ms 在主线程 `landArticleWeb.draw()` 抓 WebView 并同步 `RssFrost.blur`，滚动时主线程被软件绘制与 CPU 模糊阻塞，`LandAiBg` 每帧还重建 Path/渐变。
+  - `RssLandscapeArticle` 注入 `#rss-land-frost` 固定定位玻璃层（`backdrop-filter: blur(10px)`，直接挂 `document.body`，不受分页 `transform` 影响），由 Chromium GPU 每帧模糊背后正文，滚动 1:1 跟随、UI 线程零抓图；加载时通过 `window.RssReader.frostSupport(ok)` 检测 `CSS.supports` 上报能力，新文档 `onPageStarted` 重置能力标志。
+  - JS 接口 `window.__rssLandFrost(l,t,w,h,on)`：物理 px 按 `devicePixelRatio` 转 CSS px，额外上延 24 CSS px 配合 `clip-path: inset(24px 0 0 0 round 14px 14px 0 0)` 实现顶部柔化圆角边缘；普通模式面板宽通栏（`l=0`）与全屏 dock 右下（`l>0`）同步。dock 右下时把页码 `#rss-page-ind` 的 `right` 设为面板宽，让页码在左侧剩余区域居中、不再被面板压住。
+  - 原生侧：`RssFragment.syncLandAiGlass()` 计算面板在 WebView 坐标系的位置并调用 JS，玻璃就绪后 `LandAiBg.setLive(true)` 只画轻面纱（夜 `0x4d/0x8c`、日 `0x42/0x8a`）与少量展开遮罩（`setSolid`），不再画快照；圆角 Path 仅在 bounds 变化时重建。
+  - 底部 inset 收尾：`applyLandNavInsets()` 使 WebView 底早于面板底（如 2400×1080 下 WebView 底 y=1017、面板底 y=1080），用 `liveRatio` 在面板接缝上方 12dp 画透明→pageBg 渐变、接缝以下画不透明 pageBg。修复了画渐变前未清 `solidPaint` 残留 alpha/Shader 导致渐变只剩约 15% 强度的问题，实测像素平滑过渡无硬台阶。
+  - 降级快照（不支持 `backdrop-filter` 时）：移除 350ms 循环 `postDelayed`；改为 180ms 节流抓 1/8 小 Bitmap，放后台线程 `rss-land-frost-blur` 执行 `RssFrost.blur` 后经带 `gen` 守卫的任务回 UI 线程 `setSnapshot`；面板展开/收起/位置尺寸变化与 `onPageFinished` 时同步玻璃。
+  - 限高修正（真机参数实测发现并修复）：原 `capLandAiScroll` 把 55% 屏高全给正文滚动区，未扣标题栏（约 99px）与面板上下内边距（含底部导航 inset），在 2772×1272@560、`font_scale=1.15` 下面板总高占约 79% 屏高。新增 `landAiScrollMax(innerW)` 预算 header 实测高 + 面板上下 padding + 分割线与间距后再算 `scrollMax`，使整块面板（含头尾）稳定在约 55% 屏高（实测 708/1272 ≈ 55.7% 含底部 inset）。
+- 需求 2：侧滑返回跟手预览与界面过渡
+  - 根因：targetSdk 35 但清单默认未开 `enableOnBackInvokedCallback`，系统只回调 `onBackInvoked`（日志 `mIsAnimationCallback=false`、ShellBackPreview `Trigger back without dispatching to animator`），收不到手势进度。
+  - 最小范围开启：`work/apktool_full/AndroidManifest.xml` 仅给 `MainActivity_` 加 `android:enableOnBackInvokedCallback="true"`（不动 application 全局属性），开启后 `mIsAnimationCallback=true`，可收到约 60fps 进度；实测竖屏文章 back、横屏非全屏 back、全屏 back 行为与开启前一致。
+  - `RssBackCompat` 新增三参数 `register(Activity, Runnable, SwipePreviewListener)`（保留两参数重载兼容旧用例）：API 34+ 且 preview 非空时注册 `OnBackAnimationCallback`，分发 `onBackStarted` / `onBackProgressed(progress, fromRightEdge = EDGE_RIGHT)` / `onBackCancelled` / `onBackInvoked`；否则回退原 `OnBackInvokedCallback`；注销仍走 `unregisterOnBackInvokedCallback`。
+  - 跟手预览（`RssFragment.landBackPreviewListener`）：`onBackSwipeStart` 隐藏不参与缩放的悬浮工具栏（`hideLandMenu(false)`）并取消进行中过渡/预览动画；`onBackSwipeProgress` 以中心为 pivot 对 `landArticleBody` 与 `landAiPanel` 做纯渲染变换（`scale = 1 - 0.065p`、`alpha = 1 - 0.18p`、`translationX = dir * dp(20) * p`，右边缘侧滑 `dir=-1`、左边缘 `dir=+1`），不动布局参数、不触发每帧 layout；`onBackCancelled` 用 240ms `DecelerateInterpolator(1.4f)` 平滑回 identity。
+  - 提交接续不跳变：提交侧滑不再先把 transform 立即 snap 回 1；`releaseLandBack()` 仅注销 token 并 `removeAllListeners()` 取消 `landBackAnim`（不重置变换），`animateLandFullscreenSwitch` 直接读取当前 `scaleX/alpha/translationX` 作为过渡起点回到 `1/1/0`。
+  - 全屏进出过渡替换硬切：`animateLandFullscreenSwitch(entering)`（进入 280ms / 退出 320ms，`DecelerateInterpolator(1.5f)`）同时处理文章、AI 面板与三栏列（`landSidebar/landTabsCol/landListPane/landTabDivider/landListDivider` 从 `alpha=0, translationX=-dp(22)` 按 `i*0.06` 交错淡入归位）；取消旧动画先 `removeAllListeners()` 防止旧 `onAnimationEnd` 覆盖新动画变换；`onAnimationEnd` 统一 `resetLandSwitchTransforms()`。
+- 单测与打包：`testV72t` 新增 7 条断言（实时玻璃无 350ms 循环、降级节流后台模糊、预测返回进度接线、进出过渡、清单仅 MainActivity_ 开启标志、提交接续当前预览变换、55% 总高预算扣头尾）；Unit50 **RESULT pass=1292 fail=0**；`bash /tmp/build50b.sh` 打包成功，aapt 校验 APK 内 `MainActivity_` 含 `android:enableOnBackInvokedCallback(...)=true`。
+- 实测（rss35 手势导航 API 35，mock AI `http://10.0.2.2:8799/v1`）：
+  - 手机横屏 2400×1080@420 深色：普通展开 AI 面板磨砂实时更新（滚动中途玻璃内模糊内容随正文刷新）、面板文字清晰、约 55% 限高；全屏右下面板与页码「1 / 17」互不遮挡；侧滑中帧可见文章/面板缩小变淡并轻微位移，提交后回三栏无残留缩放/透明度且 `MainActivity_` 保持前台；`keyevent 4` 全屏只退全屏、非全屏正常退出。
+  - **平板 2560×1600@320（重点）**：深色普通底部通栏、全屏右下半侧下方 AI 面板磨砂与圆角边界准确、页码「1 / 6」居中于左侧不压面板；侧滑退出全屏恢复三栏且面板保持展开；浅色普通/全屏面纱不惨白不发灰、文字对比正常。
+  - 真机参数 2772×1272@560、`font_scale=1.15`：修复限高预算后普通与全屏展开面板总高均约 55.7% 屏高，圆角完整、正文上方露出充足；侧滑退出全屏正常。
+  - 竖屏 1080×2400@420、`font_scale=1.0` 深色回归：首页 → `RssArticleActivity`（AI 栏正常）→ 返回键回 `MainActivity_` 首页正常；全程 `FATAL EXCEPTION` = 0。说明：模拟器 `input swipe` 线性轨迹均触发提交，取消路径已通过代码审查与单测覆盖。
+- 截图：`work/shots/v72t/` 与仓库 `screenshots/v72t/` 各 14 张并一致。
+- APK 三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72t.apk` = `smartisan-reader/锤子阅读-RSS版.apk`），19,995,706 字节，sha1 `1ca8586622c44652e1ddf298c7d61c7780eacdc0`，sha256 `c3a5821b4e5aa6610f8910d3a0a4f76c84a9052f12486232ffb6728a2b9760bb`；未升版本、未提交、未推送。
+
+## 二十、v7.2u 横屏 AI 面板轮廓/浅色质感对齐竖屏 + 全屏切换顺滑场景过渡（本地试用，2026-12-25）
+
+- 用户需求：①AI 总结面板轮廓不够清晰、浅色模式太透，质感与竖屏统一；②补充要求：全屏与非全屏间的切换画面需要顺滑优雅细腻；延续「重点关注平板界面」。
+- 需求 1：横屏 AI 面板质感与竖屏 `aiCard` / `FrostBg` 统一
+  - **顶部柔和投影（轮廓清晰的关键）**：将 `RssArticleActivity` 的 `PanelShadow` 由 `private` 改为包级可见（竖屏绘制逻辑零改动），横屏复用同一类——20dp 渐变区 + 6dp sigma 模糊 + 14dp 圆角剪影挖空（不在玻璃内部留下灰带）。新增 `landAiShadow` View 加在 `landArticlePane` 中、位于 `landAiPanel` 正下方一层；`syncLandAiShadow()` 同步其宽度、`leftMargin`、gravity、`translationY = -panelH + dp(14) + panel.translationY` 与 alpha；日夜颜色与竖屏一致（日 `0x2c000000`、夜 `0x52000000`），`applyLandAiTheme` 随主题切换更新，`releaseLandAi` 清理。
+  - **玻璃高光与边缘亮线**：`LandAiBg` 移植竖屏 `FrostBg` 的顶部 sheen（16dp 渐变，日 `0x2c`、夜 `0x10`）与 specular rim stroke（0.75dp 宽、沿顶部 14dp 圆角向下 8dp 淡出，日 `0x66`、夜 `0x22`），在所有遮罩之后绘制，保证顶边与圆角轮廓利落清晰。
+  - **浅色奶润度与模糊**：针对横屏较矮、封面蓝图常垫在面板下半截的情况（竖屏手机高，顶图很少落在底部面板后），在竖屏 `0x58/0x92` 深色面纱基础上：浅色面纱调至日 `0x60` 顶 → `0x98` 底（实时与快照一致，避免模式切换色差），展开额外遮罩 `solid` 日 `0x58` / 夜 `0x52`（随展开进度渐变，替代 v7.2t 的 `0x26` 弱遮罩）；CSS `backdrop-filter` 由 `blur(10px)` 提至 `blur(14px)`，降级快照模糊半径同步 `10f → 14f`。实测浅色面板内原蓝块区像素由 v7.2t 的约 `(199,210,225)` 提升并柔化为 `(209~229, 218~234, 230~241)` 浅冰蓝，文字对比度约 10:1，保留玻璃色彩感而不干扰正文。
+  - **去掉底部纯白接缝带**：v7.2t 中 `landArticleBody` 底部垫了导航 inset 使 WebView 底早于面板底，原生只能用不透明 pageBg 收尾，浅色下形成约 63px 纯白底带（玻璃区 210–243、底带 255）。现改为与竖屏 `applyBottomInset` 一致：AI 面板可见时 `landArticleBody` 底部 padding 为 `0`，WebView 直接延伸到透明导航栏后方，玻璃铺满整个面板高度（`liveRatio ≈ 1`，底部无接缝）；无 AI 面板时仍保留 `bottom` inset。为避让全屏手势条与页码，`RssLandscapeReader` 在 `cssText()` 读取 `window.__rssBottomInset`（由原生 `injectPaged`/`syncLandBottomInsetJs` 写入 CSS px），分页底部内边距改为 `PADB+navB`、页码 `#rss-page-ind` `bottom` 改为 `12+navB`。
+  - **展开/收起动画与竖屏同曲线**：`animateLandAiBody` 改为 420ms 展开 / 340ms 收起，插值器与竖屏一致（展开 `PathInterpolator(0.22f,1f,0.36f,1f)`、收起 `PathInterpolator(0.4f,0f,0.2f,1f)`），同步插值高度、`topMargin`（0↔8dp，消除收拢末端 ~9dp 跳变）、正文 `alpha` 与 `translationY`（12dp 轻移归位）及玻璃 `solid` 遮罩；加 `if (landAiAnim != a) return;` 和 `prev.removeAllListeners()` 防打断回跳；`measureLandAiBody` 去掉重复计入的 `dp(8)` margin。
+  - **修复两处面板宽度/测量缓存问题（实测发现）**：①全屏面板宽度原先用进入前旧 `paneW*0.5` 固定像素值，布局回调再改宽导致面板外框 1280px 而子 View 仍按 587px 排布（文字挤在左半、右侧大块空白）；改为 `MATCH_PARENT` 宽度 + `leftMargin = Math.round(paneW*0.5f)`，FrameLayout 每次 measure 按剩余宽度重算子宽，`landAiShadow` 同步 `leftMargin`。②`landAiScrollMax` 不再对已布局的 `header` 调外部 `header.measure(EXACTLY,...)`（会污染 LinearLayout 测量缓存使标题栏比正文宽出一个 padH），改用已布局的 `header.getHeight()`。实测真机参数下 header 与 body 左右边界完全一致（1442–2716）。
+- 需求 2：全屏 ↔ 非全屏顺滑场景过渡（替换 v7.2t 即时 GONE/VISIBLE + 单层硬切）
+  - 原问题：`setLandFullscreen` 同一帧直接 `GONE`/`VISIBLE` 三栏列、WebView 宽度突变、`injectPaged` 异步 JS 重排与动画不同步，工具栏同时弹出。
+  - **切换前整幅快照**：状态修改前 `captureLandSwitchSnapshot()` 把当前 `landRoot` 绘制成 Bitmap 覆盖层（抓取时临时把 `landAiPanel`、`landAiShadow`、`landMenuDock` 设为 `INVISIBLE`——不触发 layout 且不留旧面板/工具栏重影）；若上一次切换动画仍在进行，先 `cancelLandPaneSwitch()` 清掉旧覆盖层再抓，避免把半透明快照套娃烘进新快照。
+  - **同步落定新布局再分页**：过渡开始时先把不透明快照 `ImageView` 加到 `landRoot` 顶层盖住画面，隐藏工具栏，然后对 `landRoot` 做两次同步 `measure/layout`（第一次触发的 `landArticlePane` 尺寸监听更新面板 margin 后再落定一次），随后执行 `injectPaged(entering)`，保证分页 JS 在最终 WebView 尺寸上同步重排，消除重排闪跳。
+  - **错峰 smoothstep 交叉淡化 + 轻微景深缩放**：进入 460ms / 退出 480ms，`PathInterpolator(0.4f,0f,0.2f,1f)`；旧快照 alpha 按 `1 - landSmoothstep(0.04, 0.80, t)` 提前褪净、scale 轻微 `1 → 0.955`（进）/ `1 → 1.03`（出），新 `landArticleBody` 以 `landSmoothstep(0.14, 0.92, t)` 淡入并从 `1.03`（进）/ `0.98`（出）微缩放归位——两组无关布局不会在 50% 浓度硬叠成脏乱双影，叠加区偏向纸白底色；退出时三栏各列按 `i*0.04` 错峰 smoothstep 淡入并左移 `14dp → 0`；AI 面板与投影条在各自最终位置纯 alpha 淡入（不平移面板，确保原生面纱与 CSS 玻璃始终像素对齐）。动画帧只做渲染变换，零 layout。
+  - **收尾与恢复**：结束（含 cancel，幂等 `landPaneAnim != anim` 守卫）通过 `clearLandSwitchOverlay()` 移除覆盖层并回收 Bitmap、`resetLandSwitchTransforms()` 复位变换（含 `translationY`），`syncLandAiGlass()` 后再调用 `showLandMenuTemporarily()` 让悬浮工具栏在场景落定后柔和淡入；`cancelLandPaneSwitch()`（如 `onBackSwipeStart` 中途侧滑、`releaseLandAi` 视图销毁）立即清覆盖层并归位变换。侧滑提交返回仍保留 v7.2t 的跟手预览，并在 `setLandFullscreen(false)` 把当前预览缩放/透明状态直接烘进切换前快照，无缝接续到三栏场景过渡。
+- 单测与打包：Unit50 新增 `testV72u`（9 条断言）并同步 `testV72k`/`testV72r`/`testV72s`/`testV72t`/`v7.1i` 对应字符串断言，**RESULT pass=1299 fail=0**；`bash /tmp/build50b.sh` 打包成功，aapt 复核 `MainActivity_` 的 `enableOnBackInvokedCallback` 仍在。
+- 实测（rss35 手势导航 API 35，mock AI `http://10.0.2.2:8799/v1`；用设备原始 framebuffer 高速连抓验证过渡中帧）：
+  - **平板 2560×1600@320（重点）深色 + 浅色**：普通底部通栏与全屏右下半侧 AI 面板轮廓投影清晰、圆角高光细腻、浅色奶润不发灰/不透蓝块干扰、底部无纯白接缝；全屏下 AI 正文铺满面板宽（内边距对称）且页码「1 / 6」在左半居中；侧滑退出全屏回三栏保持面板展开、应用前台；原始帧连抓确认进入/退出过渡中帧交叉淡化干净、无黑屏闪白；**4 轮成对快速打断压测**（每轮间隔 0.22s < 动画时长）后界面与干净三栏基准平均像素差仅 **0.36**，无残留覆盖层/透明度。
+  - 手机横屏 2400×1080@420 深色与浅色：普通与全屏面板质感/轮廓/宽度/页码均正常，侧滑退出全屏平滑恢复三栏。
+  - 真机参数 2772×1272@560、`font_scale=1.15` 浅色：普通与全屏面板总高约 55%（实测顶部 y=572 / 屏高 1272 ≈ 55%），标题栏与正文左右边界精确对齐（1442–2716），轮廓与浅色玻璃效果达标。
+  - 竖屏 1080×2400@420 浅色与深色回归：AI 面板与改动前完全一致（`FrostBg`/`aiCard` 未动），竖屏文章返回键正常回 `MainActivity_`；全程 `FATAL EXCEPTION` = 0。
+- 截图：`work/shots/v72u/` 与仓库 `screenshots/v72u/` 各 14 张并一致（主体截图均取自最终安装 APK）。
+- APK 三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72u.apk` = `smartisan-reader/锤子阅读-RSS版.apk`），19,999,802 字节，sha1 `085abf6ed139d3e58faf68317ff05fc6ff8f2eaf`，sha256 `377950421e2fde77e0eae21cf007b803389f1dfe06d16ea6f86aaeb59f3afb35`；未升版本、未提交、未推送。
+
+## 二十一、v7.2v 真机平板质感/裁切/透明与全屏左缘阴影适配（本地试用，2026-12-25）
+
+- 用户反馈（基于三张真机 2520×1680 平板横屏截图）：①「质感和竖屏还是有区别，而且边缘被裁切了，应该做好适配」；②「而且看起来太透了」；③追加「全屏模式总结面板展开左边完全没有阴影和边缘，这个要优化优化的」。延续「重点关注平板界面」。
+- 真机根因定位：
+  - **太透/正文与 AI 文字重叠**：真机 WebView 上 `window.devicePixelRatio` 与 WebView 物理 px → CSS px 的实际比例不一致，横屏 `#rss-land-frost` 用 `l/r` 换算导致玻璃层错位甚至落到面板外；而 v7.2t/u 的 `frostSupport` 只要 `CSS.supports` 为真就把 `landAiFrostReady = ok` 直接置真、live 模式完全跳过原生快照，于是真机上 CSS 磨砂既未生效又无快照兜底，正文清晰透出。竖屏 `FrostBg` 之所以正常，是因为始终先用原生快照覆盖、`frostReady` 两帧确认后才淡出。
+  - **边缘裁切**：全屏面板 `MATCH_PARENT` + `leftMargin=paneW*0.5` 直接顶到屏幕右缘，真机屏幕圆角/边距把右上角裁掉；底部与右侧未留呼吸空间。
+  - **左侧无阴影/无边缘**：`PanelShadow` 与 `LandAiBg` 的 sheen/rim 只定义了顶边（竖屏底部通栏只有顶边可见），全屏右下半侧卡片暴露出一整条左侧竖边，既无投影也无圆角亮线。
+- 修复实现：
+  - **坐标换算改为实测比例**：`RssLandscapeArticle.__rssLandFrost(l,t,w,h,on,webW)` 新增第 6 参 `webW`（WebView 物理宽），用 `document.documentElement.clientWidth / webW` 实时推导 CSS px 比例，不再依赖 `devicePixelRatio`；`frostSupport` 在 `CSS.supports` 之外再用 `getComputedStyle` 校验 `backdrop-filter` 实际含 `blur`，避免能力误报。
+  - **竖屏同款「快照兜底 + 确认淡出」**：`frostSupport` 不再直接把 `landAiFrostReady` 置真，先 `landAiBg.setLive(false)` 让原生 1/8 快照（`RssFrost.blur`，180ms 节流、后台线程）完全覆盖；`__rssLandFrost` 在几何稳定两帧后回调 `window.RssReader.frostReady()`，原生才 `LandAiBg.fadeSnapshotOut(220L)` 把 `snapOut` 从 1 淡到 0 切到实时 GPU 玻璃。`LandAiBg.draw` 按 `snapOutA = live ? snapOut : 1f` 用 `bmpPaint.setAlpha` 交叉淡化快照，`captureLandAiFrost` / `RssFrostBgTask` 不再因 `landAiCssFrost` 跳过，确保真机 CSS 玻璃未生效时始终有原生模糊兜底、正文绝不透出。
+  - **页码避让双路径**：抽出 `window.__rssLandPageInd(l,w,webW)`，live CSS 与 snapshot fallback 两条路径都按同一实测比例把 `#rss-page-ind` 从面板下方移到左半区居中，避免页码压到面板左缘。
+  - **全屏面板四边轮廓与右侧留白**：`applyLandAiLayout` 全屏时 `rightMargin = dp(10) + landInsetRight`，右上角与右缘不再贴边裁切；`LandAiBg.setEdgeLeft(landArticleFullscreen)` 在全屏改四角 14dp 圆角、增加 10dp 左侧竖向 sheen 与闭合四边的 rim 描边（自上而下渐变保底亮线），`outlineProvider` 同步四角圆；新增 `landAiLeftShadow`（14dp 水平渐变 `0 → 日 0x2c000000 / 夜 0x52000000`）仅全屏可见，`syncLandAiShadow` 同步其 `leftMargin = panelLeft - dp(14)`、高度、translationY 与 alpha，`applyLandAiTheme` 随主题更新颜色，`captureLandSwitchSnapshot` 与 `releaseLandAi` 一并处理。
+- 单测与打包：Unit50 新增 `testV72v`（3 条断言，覆盖实测比例换算、快照兜底与 frostReady 淡出、全屏左缘阴影/右留白/四角轮廓），同步 `testV72t` 的 `__rssLandFrost` 签名断言，**RESULT pass=1302 fail=0**；`bash /tmp/build50b.sh` 打包成功。
+- 实测（rss35 手势导航 API 35，mock AI `http://10.0.2.2:8799/v1`，重点覆盖真机截图尺寸 2520×1680）：
+  - **平板 2520×1680@320 浅色 + 深色（真机截图尺寸，重点）**：普通底部通栏与全屏右下半侧 AI 面板均不透正文、与竖屏奶润磨砂一致；全屏展开面板左侧柔和投影 + 圆角 + 亮边轮廓清晰自然，右侧留 10dp 呼吸且右上角圆角完整无裁切，页码「1 / 7」完整落在左半区不被面板压住；强制关闭 CSS 玻璃走快照兜底对照测试同样不透正文、轮廓一致。
+  - 平板 2560×1600@320 浅色、手机横屏 2400×1080@420 深色、真机参数 2772×1272@560 + `font_scale=1.15` 深色：普通与全屏面板轮廓/投影/圆角/页码/限高均正常，大字号下文字不裁切。
+  - 竖屏 1080×2400@420 浅色回归：AI 面板与改动前完全一致（`FrostBg`/`aiCard` 未动）；全程 `FATAL EXCEPTION` = 0。
+- 截图：`work/shots/v72v/` 与仓库 `screenshots/v72v/` 各 18 张并一致（含左/右缘放大与快照兜底对照）。
+- APK 三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72v.apk` = `smartisan-reader/锤子阅读-RSS版.apk`），20,003,898 字节，sha1 `84ba431a4c8ca4ad084e8198bf480dd4efba616c`，sha256 `3f31a08f703bdfd778bdcde6b2d8bf7770c665dd3ef9308f8c21090c6b5f4128`；未升版本、未提交、未推送。
+
+## 二十二、v7.2w 横屏 AI 面板纯原生磨砂重构 + 全屏四边轮廓阴影与测量缓存修复（本地试用，2026-12-25）
+
+- 用户反馈：「效果不行，再优化一下」（承接 v7.2v 后真机仍存在透正文、质感与竖屏不一致、全屏左缘无阴影/边缘、边缘裁切等问题）。
+- 深层根因复盘：
+  1. **CSS 磨砂握手只做几何检查**：v7.2v 的 `frostReady` 仅在 JS 中确认 `#rss-land-frost` 尺寸两帧稳定，无法证明真机 GPU 真正绘出模糊像素；220ms 后 `fadeSnapshotOut` 仍把原生快照淡成 `snapOut=0`，真机 WebView 上 `backdrop-filter` 静默不生效时，未模糊的正文就会直接透出并与 AI 文字重叠。
+  2. **外部 `landAiBody.measure()` 污染测量缓存**：原先 `measureLandAiBody` 与 `capLandAiScroll` 直接对已挂载的嵌套子 TextView 调外部 `measure(EXACTLY w)`。当先在普通模式展开面板再切全屏时，面板宽度缩半，`ScrollView`（`FrameLayout`）在 layout 阶段按被污染的 `measuredWidth`（实测 `1714px` vs 容器 `1053px`）布局 `landAiBody`，导致面板文字右侧整段裁切缺字。
+  3. **左缘无阴影与底部贴边**：手动 14dp 左阴影条 `0x2c000000` 在透明漏字的背景上不可见；面板 `bottomMargin=0` 贴屏幕底边，易被屏幕圆角或手势条压边。
+- 修复实现（v7.2w）：
+  - **彻底移除横屏 WebView CSS 磨砂**：`RssLandscapeArticle` 删除 `#rss-land-frost` DOM、样式与 `frostSupport` / `frostReady` JS 及桥接方法；只保留 `__rssLandPageInd(l,w,webW)`（全屏时按面板左缘精确 `width = l*r` 让页码在左半区居中）。
+  - **纯原生模糊快照磨砂 `LandAiBg`**：始终先画不透明 `basePaint` 底色，再画 **1/8 快照按 `designH` 底部锚定矩阵**绘制（抓 `capH = max(当前高, 展开预算高)` 整条，展开/收起动画只改变裁剪框不拉伸模糊背景），旧快照 `prevSnap` 与新快照 `snap` 以 160ms 交叉淡化；`RssFrost.blur` 在工作线程执行，sigma 提到 **14dp**（箱体半径按 `sigma` 公式换算），配合奶润面纱（日 `0x6c→0xa4` 白、夜 `0x5e→0x98` 黑）与展开遮罩（`0x50` / `0x4c * solid`）——正文绝不透出，同时保留柔和色云层次。`landAiFrostWatch` 每 200ms 探测底层文章 `__rssPager.cur() + window.scrollY`（新增 `__rssPager.cur()`），仅在文章滚动/翻页变化时抓取快照（分页切换后 +320ms 落定补抓），**AI 面板内部滚动不触发抓图**。
+  - **全屏改为真正的四边悬浮圆角卡片 + 原生硬件投影**：`applyLandAiLayout` 全屏使用 `leftMargin = round(paneW*0.5) + dp(8)`、`rightMargin = dp(16) + landInsetRight`、`bottomMargin = max(dp(16), landInsetBottom)`，`elevation = dp(20)`、`outline.setRoundRect` 四角 14dp 圆、`landArticlePane.setClipChildren(false)`；普通三栏模式仍为贴底通栏（顶角圆、`elevation=0`、保留竖屏同款 `PanelShadow` 顶部投影条）。移除旧手动 `landAiLeftShadow` 条，改由系统 RenderNode 在左上右下四边投出均匀柔和阴影；`LandAiBg` 全屏增加闭合 rim 亮线 + 0.5dp 中性细描边（日 `0x14000000` / 夜 `0x1fffffff`）保证白纸底上边缘也清晰；全屏底内边距回归 `padV=12dp`（底部安全距离由 `bottomMargin` 承担，不重复叠加）。`landAiScrollMax` 同时受屏高 55% 与 `paneH - bottomMargin - dp(20)` 约束。
+  - **测量链修复**：新增内部 `LandAiScrollView extends ScrollView` 在自身 `onMeasure` 内按父传 `widthMeasureSpec` 和 `landAiScrollMax` 限高；`measureLandAiBody` 改用 `StaticLayout` + `landAiBody.getPaint()` 计算高度——全类无任何外部 `landAiBody.measure(...)`。
+- 单测与打包：Unit50 `testV72w` 4 条新断言并更新旧玻璃/限高断言（含禁止 `landAiBody.measure(`），**RESULT pass=1302 fail=0**；`bash /tmp/build50b.sh` 打包成功。
+- 实测（rss35 手势导航 API 35，mock AI `10.0.2.2:8799`）：
+  - **重点 2520×1680@320 浅色/深色（真机截图尺寸）**：全屏展开（含翻页密集正文压在面板背后与缩放放大裁切检查）无任何正文透出；四边圆角完整、左缘阴影与顶/右/底阴影均匀清晰、底部抬离手势条，文字完整无缺字。普通三栏底部通栏面板顶投影/圆角与竖屏一致。
+  - 2560×1600@320 浅色、2400×1080@420 深色、真机参数 2772×1272@560 + `font_scale=1.15` 深色：全部先普通展开再切全屏的场景下文字完整换行（`dumpsys` 实测 `LandAiScrollView` 宽 `1053`、内层 `TextView` 宽同为 `1053`，修复前为 `1714`），无横向裁切。
+  - 竖屏 1080×2400@420 浅色回归：与原版完全一致；全程 `FATAL EXCEPTION` = 0。
+- 截图：`work/shots/v72w/` 与仓库 `screenshots/v72w/` 各 14 张一致（含全屏/普通放大细节与竖屏对照）。
+- APK 三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72w.apk` = `smartisan-reader/锤子阅读-RSS版.apk`），20,003,898 字节，sha1 `b8b4825e771b0e53a855e0aa1c02e6c5a030f9a3`，sha256 `9f3fa911226fe735cafe766794e117d9ff9a8eb18a49f007974ebc500dccc727`；未升版本、未提交、未推送。
+
+## 二十三、v7.2x 半露出贴底底栏造型 + 磨砂玻璃 60fps 实时跟手位移（2026-12-25）
+
+- 用户真机反馈（2772×1272 横屏全屏截图）：①「样式不对，应该是半露出的形式」——v7.2w 做成了四边悬空、底部留空隙的四角圆浮卡；②「面板磨砂玻璃滚动效果不好，不流畅，而且没有实时滚动」——纯原生静态快照只靠 200ms 轮询重抓，滚动间隔内背景不动、停下才跳变。
+- 半露出造型（对齐竖屏 `aiCard`，横屏普通三栏与全屏统一）：
+  - `applyLandAiLayout`：`bottomMargin = 0` 贴齐屏幕底缘，底内边距 `pb = padV + landInsetBottom`（手势条安全区由 padding 承担，不抬卡片）；`elevation = 0`；底角直角、仅两顶角 14dp 圆（`outline.setConvexPath` + `LandAiBg` clip/rim 均用 `{r,r,r,r,0,0,0,0}`）；全屏 `leftMargin = max(dp(200), round(paneW*0.5))`、`rightMargin = landInsetRight`（右半侧贴右缘半露出），普通三栏 `leftMargin/rightMargin = 0` 位于文章栏下方。
+  - 投影与边缘：`PanelShadow` 顶投影条在普通/全屏两种模式均显示（`MATCH_PARENT` 对齐面板左右 margin，`translationY = -panelH + dp(14) + panelTY`）；全屏左缘 `landAiLeftShadow`（12dp 宽，预计算 32×64 二维柔化 alpha 位图，横向由 0 渐入、纵向顶端 22% 柔淡入，避免硬截断横线，底边贴底），仅全屏显示。
+- 磨砂玻璃 60fps 实时跟手（彻底移除 `landAiFrostWatch` 200ms 轮询抓图）：
+  - 页面侧（`RssLandscapeArticle`）：注入 rAF `tick()` 循环，读 `window.scrollY`（非分页）或 `window.__rssPager.curX()`（分页实时 CSS `matrix`/`matrix3d` 的 translateX，真实反映手指拖拽与 300ms 翻页过渡的每一帧位移），用 `window.__rssWebW / document.documentElement.clientWidth` 实测比例换算成 WebView 物理像素 `(yp, xp)`，仅变化 ≥1px 时回调 `window.RssReader.onGlassScroll(yp, xp)`，静止零跨桥开销。
+  - 分页侧（`RssLandscapeReader`）：`offX` 变量同步拖拽位移，`__rssPager.curX()` 解析 `getComputedStyle(content).transform` 实时平移量；`destroy()` 清理 `__rssPager` 与 transform。
+  - 原生侧（`RssFragment`）：桥接 `onGlassScroll` 记录 `landGlassYPx/landGlassXPx` 并调用 `landAiBg.setScrollOffset(-(yPx - landFrostCapYPx), xPx - landFrostCapXPx)`，只改字段 + `invalidateSelf()`，GPU 端通过 `BitmapShader(TileMode.MIRROR, MIRROR)` + `LocalMatrix`（`postTranslate(b.left + dx, b.bottom - drawnH + dy)`）实时平移模糊背景——滚动帧内**零 `WebView.draw` 抓图、零主线程模糊**。同时 `scheduleLandAiFrostCapture(240L)` 防抖，停止滚动 240ms 后才后台重抓并 160ms 交叉淡化，`RssFrostBgTask` 落地时用 `-(landGlassYPx - capYPx)` 补偿模糊耗时期间的新位移，消除跳变。AI 面板内部文字滚动不触发底层文章位移回调，不做抓图。`onPageStarted` 重置偏移并清空 `landGlassLastCmd` 去重缓存；`syncLandAiGlass` 下发 `__rssWebW` 与页码避让。
+  - 保留 v7.2w 的不透明 `basePaint` 打底（零透字）、`LandAiScrollView` + `StaticLayout`（零外部 `landAiBody.measure`，杜绝右侧裁切缺字）。
+- 单测：`testV72x` 6 条断言（快照数学、实时 rAF/`curX`/`onGlassScroll`/`BitmapShader` 链路、异步模糊位移补偿、半露出造型、双模式 PanelShadow + 二维左柔影、禁外部测量），Unit50 **pass=1305 fail=0**。
+- 实测：
+  - 横屏截图矩阵（共 26 张含竖屏 2 张）：2772×1272@560 font 1.15（用户截图参数）深/浅、2520×1680@320 深/浅（平板重点）、2560×1600@320 浅、2400×1080@420 横屏手机浅，各拍普通收起/展开与全屏收起（半露出）/展开，全部贴底半露出、顶角圆与顶投影/左柔影自然、文字右侧完整无裁切（2520 展开整段完整显示至「进展。」）。
+  - 实时跟手定量验证：2772 全屏分页横向拖拽过程中连拍，玻璃平均亮度逐帧连续变化（`240.24→240.39→240.84→242.08→243.50→245.20→246.92→249.33`，停止后翻页稳定）；普通三栏非分页纵向滑动跨帧互相关位移 `dy=2/44/46/54px`（corr≈0.99）与停止后 `dy=0`；2520 展开态纵向慢滑玻璃亮度每帧持续变化（`+4.77/+8.33/+2.90/+3.70/-6.77/+6.72`），确认磨砂背景在手指滑动过程中实时跟随而非停下才跳。
+  - 竖屏 1080×2400@420 浅色 `aiCard` 回归完全一致；全程 `FATAL EXCEPTION` = 0。
+- 截图：`work/shots/v72x/` 与仓库 `screenshots/v72x/` 各 26 张一致。
+- APK 三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72x.apk` = `smartisan-reader/锤子阅读-RSS版.apk`），20,003,898 字节，sha1 `be2fa70dc2e53406be5782c00765629f34f78e85`，sha256 `be20a5b174ff95b0a91d45d10cddce481753f7ff66e28dad9dc71be4c0f74f04`；版本仍为 `5.6.50`，未升版本、未提交、未推送。
+
+## 二十四、v7.2z 横屏 AI 面板圆角阴影一体化 + 半露出视觉比例收敛（2026-12-25）
+
+- 用户真机反馈链：
+  1. v7.2x 实测后指出「圆角阴影不自然」+「而且露出高度太多了」：v7.2x 顶边用竖屏 `PanelShadow`（内部 box blur 贴到 view 边界被钳制）与独立的 12dp 左侧 `landAiLeftShadow` 条叠加，在圆角处形成阶梯拼接缝与竖直阴影硬断层；且 `padV=dp(12)`、`pb=padV+landInsetBottom` 导致收起探头偏高。
+  2. 面板宽度先后反馈「横屏主界面和全屏两个状态的面板宽度最好是一致的」→「全屏时候面板应该是右半边居中」→「我觉得在横屏主界面面板也不要横向撑满文章区域，左右往中间收一定距离，保持样式统一」→「宽度就不要苛求统一了，以视觉和谐为主」。
+- 最终实现（v7.2z，`RssFragment`）：
+  - **一体化二维柔影 `LandSheetShadow`**（取代 `PanelShadow` + `landAiLeftShadow` 组合）：
+    - 自定义 `Drawable`，将圆角卡片剪影（两顶角 14dp 圆、底角直角，底部延伸到 `h + radius` 以下）绘制在四周各留 `topZone/leftZone/rightZone = dp(24)` 安全边距的画布上，按 1/4 分辨率缩图后在内存像素上跑 `RssFrost.blur`（等效 sigma 7dp 盒模糊，`RssFrost.PASSES` 多轮逼近高斯）——**因为剪影四周有 24dp 零像素余量，模糊核不会撞到位图边缘产生钳制亮边/硬截断线**。
+    - 绘制时 `clipOutPath(hole)`（API<26 降级 `Region.Op.DIFFERENCE`）把卡片自身剪影挖空，只把外侧半影画在面板下层；`LandSheetShadow` 的 view bounds 与面板左/右/上外扩 24dp 对齐（`leftMargin = plm - padL, rightMargin = prm - padR, height = panelH + padT`），`translationY` 与 `alpha` 与面板完全同步，展开/收起动画无滞后、无重采样抖动（仅在尺寸变化时懒重建一次位图）。浅色 alpha `0x34`、夜间 `0x5a`，左右两侧在间隙处也能看到对称自然的半影。
+  - **半露出探头高度收敛**：`padV` 由 `dp(12)` 降为 `dp(7)`，`header.setMinimumHeight(dp(32))`（原 36dp），底内边距 `pb = dp(6) + Math.min(landInsetBottom, dp(10))`（手势条安全区封顶 10dp，不再把卡片整体抬高一大截），底边依然 `bottomMargin = 0` 贴齐屏幕底缘。正文 `landAiBody` 上下内边距改为 `dp(10)`。实测收起露出高度：2520×1680 为 140px（屏高 8.3%）、2560×1600 为 110px（6.9%）、2772×1272@font1.15 约 140px，仅露出标题栏形成标准半露出底栏。
+  - **以视觉和谐为主的宽度与位置**（不再强绑两种模式像素宽度相等）：
+    - 普通三栏：面板不再横向撑满文章栏，左右各内收 `insetH = dp(20)`（`wantLeft = wantRight = insetH`），底边贴齐屏幕底缘、右缘不顶屏幕右边，和全屏一样有左右留白。
+    - 全屏：面板水平居中于右半屏——`rightLeft = paneW/2`、`panelW = round((paneW - rightLeft) * 0.84f)`（夹在 `[dp(200), rightHalfW - dp(16)]` 内），`wantLeft = rightLeft + (rightHalfW - panelW)/2`、`wantRight = paneW - wantLeft - panelW`，左右两侧留白对称。
+  - 竖屏 `RssArticleActivity.aiCard` 零改动；v7.2x 的 60fps 实时玻璃位移（`onGlassScroll` + `BitmapShader` 平移 + 240ms 防抖快照补偿）与 `LandAiScrollView` 测量保护原样保留。
+- 验证：
+  - 单测 `testV72x` 更新断言（统一 `LandSheetShadow`、二维孔洞裁剪、收敛探头 padding、普通 `insetH` 内收与全屏右半侧居中公式），Unit50 **pass=1306 fail=0**。
+  - 实测 37 张截图（`work/shots/v72z/` 与仓库 `screenshots/v72z/` 一致）：2772×1272@560 font 1.15 深/浅、2520×1680@320 深/浅、2560×1600@320 深/浅、2400×1080@420 浅（各含普通收起/展开、全屏收起/展开、圆角左右局部 2x 放大合成图共 5 张）+ 竖屏 1080×2400 浅色收起/展开回归。
+    - 用 `uiautomator` 父链直接读取面板 bounds 逐一断言：`bottom == H` 贴底全部成立；全屏面板中心 X 与右半屏中心 `0.75*W` 偏差 ≤0.5px（如 2520 为 `1889.5/1890.0`、2560 为 `1919.5/1920.0`、2400p 为 `1800.0/1800.0`）；普通模式面板宽度小于右栏宽且左右内收 20dp。
+    - 2x 圆角放大图确认浅色/深色下顶边与左右边缘阴影连续包裹圆角、无竖向断层、无水平硬截断线；展开态文字左右对称 16dp 内边距、完整换行（2520 完整到「进展。」，面板外左右两侧露出的文字为底层正文正常边缘）。
+    - 横屏普通内收面板下继续纵向滑动正文，玻璃采样条亮度逐帧连续变化（`236.80→236.28→237.24→236.24→235.00→234.68`），实时跟手未回退；全程 `FATAL EXCEPTION = 0`。
+- 三处 APK 同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72z.apk` = `smartisan-reader/锤子阅读-RSS版.apk`），20,003,898 字节，sha1 `b433ac7145df2a011bb6a4993d9b3faefff6df92`，sha256 `c6a9a2d10aee06a9ac6deaa82e3cb32855e977034f17d48c5b2a54a29ed0864a`；版本仍为 `5.6.50`，未升版本、未提交、未推送。模拟器参数已重置并关闭，mock 已停止。
+
+## 二十五、v7.2aa 横屏实时磨砂改为页面内克隆层 CSS blur（2026-12-25）
+
+- 用户在 v7.2z 实测后反馈「模糊实时渲染还是有问题，解决一下」。
+- 根因（v7.2x/z 方案）：`BitmapShader(MIRROR, MIRROR)` 平移 1/8 静态快照只能近似跟手——镜像平铺重复、停顿时重新抓图的二次跳变、异步模糊完成时位移补偿不准、快照过期；本质是静态位图永远滞后于真实滚动/翻页。
+- 新方案（v7.2aa，彻底不用快照平移做实时背景，原生快照降级为兜底）：
+  - **新增 `RssLandscapeGlass.java`（页面内实时磨砂运行时）**：在文章页注入固定层 `#rss-land-glass`（`position:fixed`、`overflow:hidden`、仅两顶角 14dp 圆角、`isolation:isolate`），内部 `#rss-land-glass-blur` 用 CSS `filter:blur(14px)`（同时写 `-webkit-filter`）由 WebView 合成器实时模糊，外扩 `M=ceil(Bl*3.2)` 避免模糊边缘透空；克隆 `.rss-wrapper` 到 `#rss-land-glass-doc`（`sanitize` 去掉 script/iframe/video/canvas/link/id/tabindex，复制 body 字体与页面背景色，`pointer-events:none` 完全不拦截触摸）。rAF 每帧：普通模式把克隆层 `translate3d(0,-scrollY,0)`，全屏分页把克隆 `.content` 设为与 `__rssPager.curX()` 相同的 `translate3d(x,0,0)`；在 `#rss-land-glass-blur` 内位移克隆层等价于 60fps 实时跟手，不抓图、不跨桥逐帧通信、无镜像重复。克隆 DOM 变更用 `MutationObserver`（childList/subtree/characterData + `src/style/class` 属性，过滤掉根 `.content` 的 pager transform 变更）160ms 防抖重建，翻译/懒加载图片自动同步。桥事件仅 `ready / live / hidden / unsupported`；不支持 `filter` 或 live 关闭时仍走 `onGlassScroll` + 原生快照兜底。
+  - **`RssLandscapeArticle`**：删除旧 v7.2x 每帧 `onGlassScroll` 内联脚本，改为 `RssLandscapeGlass.runtimeJs()`。**`RssLandscapeReader`**：`curX()` 新增 `transUntil` 缓存——仅 300ms 翻页过渡/拖拽时读 `getComputedStyle`，其余直接返回 `-page*STEP` 或拖拽 `offX`，避免分页每帧强制样式计算。
+  - **`RssFragment` 状态机与原生交接**：新增 `landGlassJsReady/Unsupported/Live/Visible/SentCmd/HideToken/HideCb/FsPending`；`onGlassEvent(evt,yPx,xPx)` 驱动 `canLandGlassLive()`（仅在静态稳定态启用：非加载、无面板动画、无全屏切换覆盖层、面板可见且宽高有效）、`refreshLandGlassLive()`（取面板相对 WebView 的物理像素矩形 + 14dp 圆角/14dp 模糊 + webW 下发 `__rssLandGlassShow/Show` 并去重）、`hideLandGlassThen()`（隐藏握手 + 150ms 超时兜底）、`prepareLandFallbackForAnim()`（AI 展开/收起动画前、返回手势预览开始时先切不透底兜底并请页面隐藏克隆层后重抓干净快照）；`setLandFullscreen` 在抓切换快照前先等待 live 层隐藏再重入，切换动画结束/取消、收起动画结束、返回取消后均重进 live。`onPageStarted` 重置全部状态并清快照；`captureLandAiFrost` 在 live/visible/隐藏握手期间直接返回。
+  - **`LandAiBg`**：新增 `setLive(boolean live, boolean animate)`（180ms `liveMix` 0↔1）、`liveMix()`、`clearSnapshot()`；绘制时底图/快照 alpha 乘以 `1-liveMix` 淡出，只保留面纱/sheen/rim/展开 scrim 叠在页面模糊层之上；面纱随 `liveMix` 从兜底（日 `0x6c→0xa4`、夜 `0x5e→0x98`）过渡到与竖屏实时玻璃完全一致的日 `0x4e→0x8e`、夜 `0x58→0x92`，展开 scrim 上限也由日 `0x50`/夜 `0x4c` 收敛到竖屏 `0x44`，保证两方向质感统一。
+  - **实测中发现并修复的几何时序缺陷**：展开/收起动画结束时 `landAiPanel.getHeight()` 仍是动画中间态布局高度（如 125dp，实际收尾 209dp），导致页面磨砂层矩形偏短、面板顶部露出清晰原文（在 2560×1600 深色、2772×1272 截图放大时可复现）；在面板 `OnLayoutChangeListener` 中布局稳定后补调 `refreshLandGlassLive()`，并在隐藏握手回调 `finally` 中再同步一次，修复后磨砂矩形与面板最终几何逐像素对齐。
+- 验证：
+  - 单测更新 `testV72w/u/x` 并新增 `testV72aa` 6 条（克隆 DOM+CSS blur、rAF 滚动/分页变换、原生 `liveMix` 淡出与竖屏同款面纱、live 生命周期边界、动画/全屏/返回手势切换、物理→CSS 坐标换算），Unit50 **pass=1312 fail=0**。
+  - 通过 WebView devtools/CDP 直接读取页面状态逐帧验证：分页拖拽翻页（page 0→1）每帧克隆层 transform 与原 `.content` 完全相等（移动 `-50…-600`，过渡 `-729.145→-1038.9→-1220.76→-1244`，全程 `__rssLandGlassLive=1`）；停稳后原页与克隆层同为 `matrix(1,0,0,1,-1244,0)`、矩形同为 1260×840；普通模式纵向触摸滚动采样 scrollY `37→442` 与克隆层 `translate3d(0,-37…-442,0)` 逐采样精确一致。磨砂矩形同步：2520 普通收起 `[20,761,599,55]`、展开 `[20,608,599,209]`；全屏收起 `[681,785,529,55]`、展开 `[681,632,529,209]`（均贴底、全屏右半屏居中）；退出全屏后恢复 `[20,608,599,209]`、克隆容器 639×8931、doc 位移归零、实时层保持激活。
+  - 最终包 30 张截图：2520×1680@320 深/浅、2560×1600@320 深、2772×1272@560 font1.15 浅、2400×1080@420 浅（各主界面/收起/展开/展开滚动）、全屏展开、展开/收起动画中间帧 3 组、竖屏 1080×2400@420 主界面/文章页回归；磨砂背景柔和透色、面板顶部无清晰原文透出、无裁切错位，`FATAL EXCEPTION = 0`。
+- 三处 APK 同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72aa.apk` = `smartisan-reader/锤子阅读-RSS版.apk`），20,007,994 字节，sha1 `0fa82230e63df9f9b7ac8041a7a1972aac23ea6d`，sha256 `f64a0c6284576cdaac6ea7df5ec3a7b75d0c563fbcb54c7b85c495c5087649f9`；截图 `work/shots/v72aa/` 与仓库 `screenshots/v72aa/` 各 30 张一致；两份 `eval/report.md` 本段一致；版本仍为 `5.6.50`，未升版本、未提交、未推送；模拟器参数已重置并关闭，mock 已停止。
+
+## 二十六、v7.2ab 横屏面板展开/收起实时磨砂连续化（2026-12-25）
+
+- 用户在 v7.2aa 实测后反馈「展开和收起时，面板的透明效果还不够流畅，还有点延迟」。
+- 根因（v7.2aa 实现）：
+  1. `animateLandAiBody` 开头调 `prepareLandFallbackForAnim()`：瞬时 `disableLandGlassForFallback(true)`（关闭 live、清快照 → 面板退回不透明纯色底）、异步隐藏页面克隆层、重抓 1/8 快照+后台模糊+160ms 交叉淡化；动画结束再重新 `show` → 2 帧 rAF → `live` ack → 180ms `liveMix` 淡入。透明层全程经历「消失→不透明→快照→淡入」，即不流畅与延迟的来源。
+  2. 即便改为逐帧下发 `place`，外层窗口尺寸每帧变化会同步改变 `filter: blur()` 图层尺寸，合成器逐帧重建模糊表面；逐帧 `evalLandJs` 又受桥接/主线程延迟影响，实测高度呈阶梯（55→68→112→124→125 停顿后跳 209）。
+  3. `measureLandAiBody` 用 `StaticLayout` 估算，比真实 `WRAP_CONTENT` 少约一行：已加载内容展开动画落点 191 CSS、真实 208.5 CSS，动画结束瞬间面板与玻璃一起跳 ~17.5 CSS px；收起高度增量漏算 8dp 边距。
+  4. 首次展开时总结尚未返回，先按 2 行占位文本高度（130.5 CSS）展开，结果到达后文本变长，面板与玻璃瞬跳到 208.5 CSS。
+- 修复（v7.2ab）：
+  - **展开/收起不再回退快照**：`canLandGlassLive()` 允许 `landAiAnim != null`（仍拒绝 `landPaneAnim` / `landSwitchOverlay` / 页面加载 / 全屏切换待定）；`animateLandAiBody` 移除 `prepareLandFallbackForAnim()`（后者仅保留给返回手势预览），`LandAiBg.liveMix` 全程 1，底图/快照不淡出，面纱/描边/sheen 连续不闪。
+  - **`RssLandscapeGlass` 新增 `place()` 与 `animRect()`**：`place(l,t,w,h,rad,blur,webW)`（`window.__rssLandGlassPlace`）原位更新裁剪框；`animRect(dHpx,durMs,ease)`（`window.__rssLandGlassAnim`）把面板高度变化交给页面 CSS transition，时长/曲线与原生 ValueAnimator 一致（展开 420ms `cubic-bezier(0.22,1,0.36,1)`、收起 340ms `cubic-bezier(0.4,0,0.2,1)`），由 WebView 合成器驱动；`#rss-land-glass-blur` 改为 `position:fixed` + 视口恒定尺寸 + `translate3d` 平移补偿，裁剪窗口改变时不再重算模糊表面；`place()` 写入前清除 transition，`animRect` 从当前 `getBoundingClientRect()` 与当前 transition 状态续接，可中途反向/重定向。
+  - **精确几何与收尾**：`animateLandGlassLive()` 在动画启动时发一次 `animRect` 并清空 `landGlassSentCmd`，动画期间 `syncLandAiGlass()` 不再逐帧 `place`（无逐帧桥调用）；收起按真实结束边距 `endBodyMargin = expand ? endMargin : 0` 计算增量；`onAnimationEnd` 通过 `landAiPanel.post` 等 WRAP_CONTENT 布局落地后再 `syncLandAiGlass()/refreshLandGlassLive()`，避免旧矩形回跳；`refreshLandGlassLive()` 在 live 可见且几何变化时改为原位 `place`，不再隐藏重显与淡入。
+  - **精确目标高度**：新增 `measureLandAiBodyExact()`（临时 WRAP + `measure(EXACTLY parentW, UNSPECIFIED)` 走真实子树，失败回退原估算），展开/结果目标高度与最终 `WRAP_CONTENT` 一致，终点零跳变。
+  - **结果到达平滑过渡**：新增 `settleLandAiExpandedContent()`（`onResult` 与重试 `onAttempt` 展开态调用）：若仍在展开动画中则 `animateLandAiBody(true)` 从当前高度/透明度/位移重定向；否则以 260ms easeOut 高度动画 + 同曲线页面 `animRect` 过渡到新测量高度；`landAiPanel` 布局回调继续兜底对齐。
+- 验证：
+  - Unit50 更新 `testV72w/x/aa` 断言并新增 v7.2ab 断言，**pass=1315 fail=0**。
+  - CDP 逐帧采样（2520×1680 浅色，live 状态全程 `1`）：
+    - 首次展开（占位→总结返回重定向）：裁剪窗口 `55→138.5→191.8→204.3→208.5`（单段 420ms easeOut，`transition` 正确），随后处于 `208.5` 稳定；无 191→208.5 终点跳变、无隐藏/快照抓取；
+    - 已加载收起：`208.5→102.7→65.5→55`（340ms `cubic-bezier(0.4,0,0.2,1)`）；再展开：`55→191.2→206.7→208.5`（420ms），裁剪窗口与面板几何一致且贴底；
+    - 全屏右半屏居中：收起 `208.5→55`、展开 `55→208.5`，`live=1` 全程；浅色展开中间帧可见面板磨砂透出下方卡片，深色展开质感正常。
+  - 截图 25 张：2520×1680 浅/深、2560×1600 深、2772×1272@560 font1.15 浅、2400×1080@420 浅各 4 张（主界面/收起/展开/展开滚动），竖屏 1080×2400 主界面/文章页 2 张，全屏展开 1 张，展开/收起动画中间帧 2 张；`FATAL EXCEPTION = 0`；竖屏无回归。
+- 三处 APK 同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72ab.apk` = `smartisan-reader/锤子阅读-RSS版.apk`），20,012,090 字节，sha1 `6c36a2bb1001b7e8f03a0896f2cd0a5a5ab6396c`，sha256 `d0206a9dbc4291d8039737036df51f2f79051ac9c021b6cafa95cbeacafb3b67`；截图 `work/shots/v72ab/` 与仓库 `screenshots/v72ab/` 各 25 张一致；两份 `eval/report.md` 本段一致；版本仍为 `5.6.50`，未升版本、未提交、未推送；模拟器参数已重置并关闭，mock 已停止。
+
+## 二十七、v7.2ac 竖屏面板内收 / 长按菜单精简 / 全屏切换焕新 / 横竖屏方向跟随（2026-12-25）
+
+- 用户在 v7.2ab 交付后提出四项：
+  1. 「竖屏模式下，文章页面总结面板左右也不要撑满，统一视觉」；
+  2. 「文章列表长按菜单的字号调整可以去掉」；
+  3. 「再优化一下横屏下，全屏模式开启和退出时的过渡效果，需要足够细腻丝滑」；
+  4. 「文章界面支持随设备横竖屏切换，当竖屏退出时为竖屏模式，横屏退出时也保持横屏模式」。
+- 实现：
+  - **竖屏文章页 AI 面板内收**：`RssArticleActivity` 卡片 `lpCard.leftMargin = lpCard.rightMargin = dp(20)`（与横屏面板 20dp 内收统一）；`PanelShadow` 构造新增 `insetH`，剪影圆角矩形与 `draw()` 挖空 `holeRect` 同步按内收缩减，阴影与实时磨砂层贴合圆角；页面 CSS `#rss-frost{left:20px;right:20px;...}` 与 `bodyWidth()` 同步适配。
+  - **长按菜单精简**：`RssDialogs.showArticleMenu` 删除「字号」菜单项及 `showMenuChecked(activity,"文章字号",...)` 子菜单，仅保留「查看主页 / 标记为已读(未读) / 复制文章链接 / 用浏览器打开原文 / 分享」，`switch` 索引顺延。
+  - **全屏切换过渡重写**（`RssFragment`）：`setLandFullscreen` 在 API 26+ 走 `tryGrabLandSceneThen`——用 `PixelCopy.request(window, landRootRect, bmp, ...)` 抓取当前窗口真实像素帧（含实时磨砂面板、阴影、工具栏）作为覆盖层；新布局在覆盖层下同步 measure/layout、`injectPaged`、`syncLandAiGlass`、`refreshLandGlassLive` 就绪（`landFsKeepLive` 让 `canLandGlassLive()` 在切换期间保持实时磨砂，`landFsGrabPending` 防重入）；`animateLandFullscreenSwitchClean` 只溶解旧帧 alpha（`1 - landSmoothstep(0.02, 0.92, t)`，进入 400ms / 退出 360ms，`PathInterpolator(0.4, 0, 0.2, 1)`），旧帧以枢轴在 `landArticlePane` 中心的轻微缩放（进入 `1 → 0.97`、退出 `1 → 1.025`）表达方向，结束后清理覆盖层并重新同步实时玻璃；PixelCopy 失败/未就绪回退 `setLandFullscreenLegacy` 旧快照路径。
+  - **横竖屏方向跟随**：`AndroidManifest.xml` 的 `RssArticleActivity` 由 `portrait` 改为 `fullSensor`；`onConfigurationChanged` 切为横屏时 `handoffToLandscape()` 通过 `RssBus.requestLandscapeArticle(...)` 携带当前文章与范围（新增 `PendingArticle` 及 request/peek/take/clear 方法），以 `FLAG_ACTIVITY_CLEAR_TOP | FLAG_ACTIVITY_SINGLE_TOP` 拉起 `MainActivity_` 并 `finish()`，`overridePendingTransition(0, 0)`；宿主 `RssFragment.onResume` 与 `updateOrientationMode` 调用 `consumePendingLandscapeArticle()` → `openArticleInPane` + `setLandFullscreen(true)`，由竖屏文章页进入横屏后直接全屏分页；横屏下旋转回竖屏由 `updateOrientationMode()` 用携带文章重开竖屏文章页，竖屏退出回竖屏主页；横屏退出全屏（非旋转）保持横屏三栏。
+- 验证：
+  - Unit50 更新 `testV71j` / `testV71l` / `testV72t` / `testV72u` / `testV72w` / `testV72ab` 断言并新增 `testV72ac`（竖屏 20dp 内收 4 条，全屏 PixelCopy 切换 5 条，方向交接与宿主消费），**pass=1323 fail=0**。
+  - 模拟器 rss35（API 35）实测：
+    - 竖屏 1080×2400@420 浅/深色：文章页面板左右各内收 20dp、圆角/阴影/实时磨砂正常，展开文字完整；长按文章列表菜单为「查看主页 / 标记为未读 / 复制文章链接 / 用浏览器打开原文 / 分享」，无「字号」；
+    - 横屏 2520×1680@320 浅色、2560×1600@320 深色、2772×1272@560 font1.15 浅色、2400×1080@420 浅色：三栏收起/展开、进入全屏收起/展开、退出恢复三栏全部通过；2520×1680 退出全屏中间帧可见旧帧溶解缩放；退出后 CDP 读取 `#rss-land-glass` 仍 `live:true, disp:block, rect [518.5,585.1,403,54.9]`；
+    - 平板竖屏 1600×2560@320 深色：文章页总结面板左右 20dp 内收、展开正常；旋转交接 1600×2560 → 2560×1600 直接进入横屏全屏分页；
+    - 方向交接：竖屏文章页 → `wm size 2400x1080` 后 `RssArticleActivity` finish、`MainActivity_` 置顶并进入全屏分页，退出全屏落横屏三栏；横屏 `wm size 1080x2400` 重开竖屏 `RssArticleActivity` 文章页，返回落竖屏主页；全流程 `FATAL EXCEPTION = 0`。
+  - 截图 40 张（`work/shots/v72ac/` 与仓库 `screenshots/v72ac/` 完全一致）：竖屏浅/深色主界面·文章折叠/展开 7 张、长按菜单 1 张，2520×1680 浅色 7 张（含退出全屏中间帧），2560×1600 深色 6 张，2772×1272 浅色 6 张，2400×1080 浅色 6 张，方向交接 5 张，平板竖屏深色 3 张。
+- 三处 APK 同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72ac.apk` = `smartisan-reader/锤子阅读-RSS版.apk`），20,016,186 字节，sha1 `c792bd8aef7a9d34326d6ffb55fc25cb9d295ffd`，sha256 `e5df0af62269681fb30eb2aa5ca2effd5c87ef221fbd712153f7f9cdb33e2076`；aapt 校验 `3079 / 5.6.50`、`RssArticleActivity screenOrientation=fullSensor(0xa)`；仓库 `overlay/AndroidManifest.xml` 同步 `fullSensor`；版本仍为 `5.6.50`，未升版本、未提交、未推送；模拟器参数已重置并关闭，mock 已停止。
+
+## 二十八、v7.2ad 横竖屏翻译状态保持 / 顶部悬浮菜单图标统一 / iui.su 每日分享源优化（2026-12-25）
+
+- 用户在 v7.2ac 交付后提出：
+  1. 「横竖屏切换要记住翻译开启状态，不要一切换就切换状态」；
+  2. 「顶部的悬浮菜单图标要调整一下，线条粗细要和竖屏状态一致」；
+  3. 「https://iui.su/fx/ 顺便这个订阅源也优化一下」。
+- 实现：
+  - **跨方向翻译开关记忆**：`RssArticleActivity` 的会话翻译表 `TR_MANUAL_ON` 扩展为两种方向共享的选择，新增 `sessionTranslateChoice(RssItem)` / `rememberSessionTranslate(RssItem, boolean)`；`adoptRendered` 以模式默认值（翻译常开且非同语言 → on，否则 off）为底、显式会话选择优先（`trOn = trConfigured && (remembered != null ? remembered.booleanValue() : trDefault)`）并回写当前状态；`rememberTrChoice` 去掉 `aiTrAlwaysOn` 限制（常开模式下手动开/关也被记住），`onResume` 中设置模式变更引起的自动开/关同样写入记忆。
+  - 横屏 `RssFragment`：`openArticleInPane` 切换文章时先 `resetLandTranslate()` 再按共享记忆恢复 `landTrOn` 并刷新翻译按钮（`onPageFinished` 自动请求翻译）；`toggleLandTranslate` 的开/关均写回共享记忆；竖屏→横屏（`consumePendingLandscapeArticle`）、横屏→竖屏（`updateOrientationMode` 重开 `RssArticleActivity`）、横屏退出再进入等路径均保持最后状态（on/off 都保持，手动与常开模式一致）。
+  - **顶部悬浮菜单图标统一**：`RssFragment.applyLandMenuPanelBg` 取消 0.78 缩放（`setGlyphScale(1f)`），翻译/更多图标按 36dp 素材原尺寸绘制，与竖屏标题栏 36dp 图标一致；`RssSideIcon` 手绘全屏/退出全屏图标线宽由 `max(1.9dp, 2.2*s)` 改为 `1.5dp`，与 stock 图标线宽一致。
+  - **iui.su「每日分享」源优化**（`RssParser`）：新增 `isCounterImage(url)` 过滤访问计数器/点击徽章（`count.moeyy.cn`、`count.getloli.com`、`busuanzi`、`statcounter`、`histats`、`flagcounter`、`clustrmaps` 等及 `/@bsn*`、`name=bsn*` 签名）；`tidyMarkup` 从正文删除计数器图片并清理因此变空的 `<p>`；`extractImage` 跳过计数器图片，不再将其作为列表封面（此前列表右侧出现灰色占位、正文末尾出现无意义徽章/破图）；新增 `digestSummary` 对「≥2 个 `<h1>` 日期分节 + ≥8 个链接」的清单型文章，以最新日期分节及前三条链接标题生成列表摘要（如「12月24日：zxcs备份 · 套娃扑克 · 低价机票」），替代 feed 固定模板 description；普通文章摘要保持不变。
+- 验证：
+  - Unit50 更新 v5.6.42 / v5.6.46 / v7.2q 旧断言，新增 `testV72ad`（共享翻译记忆、横屏恢复/回写、图标 1.0 比例与 1.5dp 线宽）与 `testV72adFeed`（计数器过滤、封面跳过、摘要生成），**RESULT pass=1331 fail=0**。
+  - 模拟器 rss35（API 35）：竖屏 1080×2400@420 打开《宋代瓷器的颜色》开启翻译 → 切横屏 2400×1080 交接全屏分页，翻译保持开启（标题/正文译文、按钮激活、分页 1/24）；横屏点击关闭（Toast「已关闭 AI 翻译」、译文移除、按钮灰色）→ 切回竖屏，重开文章页保持关闭（无译文、按钮灰色）；再次竖屏开启后切横屏/竖屏保持；冷启后竖→横交接正常；`FATAL EXCEPTION = 0`。
+  - 悬浮菜单图标：2400×1080@420 下横屏顶部悬浮菜单三图标（全屏/翻译/更多）按 36dp 原始大小与 1.5dp 线宽绘制，与竖屏标题栏 36dp 图标逐项裁剪对比一致；平板 2560×1600@320 深色三栏/文章/菜单正常。
+  - iui.su 源：刷新后 10 篇文章摘要为「12月24日：zxcs备份 · 套娃扑克…」等（不再为模板），封面不再取 `count.moeyy.cn`（5/6/11/12 月等为 null，仅 3/4 月保留正文真实图片 `https://oe.do/b/i/aipy.webp`）；正文 DOM `img=0`、无 `count.moeyy`、尾部空段已清理；竖屏列表/文章顶部与底部（原计数器徽章消失）、横屏三栏（右侧正文与日期分节/链接样式）与平板深色三栏/文章均正常。
+  - 截图 20 张：`work/shots/v72ad/` 与 `smartisan-reader-rss/screenshots/v72ad/` 清单一致（iui 源列表与文章顶部/底部、翻译 on/off 在竖屏/横屏全屏/切回竖屏的保持与交接、横屏菜单图标、平板深色三栏/文章/菜单、图标裁剪对比 2 张）。
+- 三处 APK 同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72ad.apk` = `smartisan-reader/锤子阅读-RSS版.apk`），20,016,186 字节，sha1 `8a18c486329a3dfc3a2f6ba2e352b355fbc988c2`，sha256 `2113cd6e22cef56abc53bde89c318fcf54f07d6ed037726c45f42433bf3ef029`；aapt `3079 / 5.6.50`、`RssArticleActivity screenOrientation=fullSensor(0xa)`；版本仍 5.6.50，未升版本未提交未推送；模拟器参数已重置并关闭，mock 已停。
+
+## 二十九、v7.2ae 横竖屏切换改为跟随系统自动旋转 / 消除方向倒置不稳定 / 旋转交接稳态修复（2026-12-26）
+
+- 用户反馈：
+  1. 「横竖屏切换改成随设备自动旋转（关了就别切了）状态变化」；
+  2. 「另外在文章页面横竖屏切换的时候，旋转方向不稳定」。
+- 根因：
+  - v7.2ac 将 `MainActivity_`、`RssArticleActivity`、`RssManageActivity`、`RssSettingsActivity` 的 `screenOrientation` 设为 `fullSensor`：`fullSensor` 忽略用户旋转锁定（自动旋转关闭时仍随传感器旋转），并放开全部 4 个方向（含反向竖屏 180° 与反向横屏）。关闭自动旋转后依然横竖屏切换，且文章页/横屏壳偶发整个界面倒置（180°/反向），表现为旋转方向不稳定。
+  - `RssFragment.onResume` 中旋转交接的 `host.post` 用 `!isLandscapeNow()`（宿主布局尺寸，旋转后 resume 时仍为旋转前的竖屏尺寸）判断并 `clearPendingLandscapeArticle()`，会把有效交接文章丢弃，旋转落点（横屏全屏分页 / 三栏列表）不稳定。
+- 实现：
+  - 清单方向：`apktool_full/AndroidManifest.xml` 四个 Activity 的 `screenOrientation` 由 `fullSensor(0xa)` 改为 `user(0x2)`，仓库 `overlay/AndroidManifest.xml` 同步（MainActivity_ / RssArticleActivity / RssManageActivity / RssSettingsActivity 均 `user`，无 `fullSensor` 残留）。`user` 语义（AOSP `DisplayRotation.rotationForOrientation`）：旋转锁定时走 `mUserRotation`（关了自动旋转就不切）；未锁定时随传感器，反向竖屏 180° 对 `user` 且 `config_allowAllRotations=false`（手机）保持 `lastRotation`，不再出现倒置；`isValidRotationChoice` 同样排除 `ROTATION_180`。横竖屏外壳切换与文章页交接仍由配置变化驱动，无需额外开关判断。
+  - 交接稳态：`RssFragment` 新增 `displayLandscapeNow()`（`WindowManager.getDefaultDisplay().getRealSize()` 读当前显示方向，独立于宿主旧 bounds 与可能滞后的 Activity 配置）；`onResume` 的 `host.post` 先 `updateOrientationMode()` + `consumePendingLandscapeArticle()`，仅当显示确已回竖屏才 `clearPendingLandscapeArticle()`（不再用 `isLandscapeNow()` 的旧尺寸判断）；`onLayoutChange` 的 `post` 在 `updateOrientationMode()` 后若 `!landscapeMode` 且显示为竖屏才丢弃 pending。有效旋转会在随后的 landscape 布局 pass 中被 `updateOrientationMode()`/`consumePendingLandscapeArticle()` 消费，旋转回来后再取消交接也不会遗留 pending。
+  - `RssArticleActivity.handoffToLandscape()` 与 `RssFragment.updateOrientationMode()` 补充 `user` 方向语义注释。
+- 验证（rss35 API 35；用 `adb emu sensor set acceleration` 注入真实重力姿态驱动系统旋转，不再用 `wm size` 伪造方向）：
+  - 自动旋转开（`wm user-rotation free`，`accelerometer_rotation=1`）：竖屏首页 `(0,9.776,0)` → 倾斜 `(9.776,0,0)` 实测 `ROTATION_90`、`2400x1080`，首页切横屏三栏；返回竖屏正常。
+  - 文章页竖屏 → 倾斜：交接 `MainActivity_` 进入横屏全屏分页（分页指示 `1 / 21`、无三栏 placeholder / 分类页签）；回正 `(0,9.776,0)` → `RssArticleActivity` 竖屏文章页。8 轮（2.5s 停留）与 5 轮（1.3s 快速往返）传感器横竖交替，每轮横屏均为全屏阅读（`placeholder=0, tabs=0`），无一次落入三栏列表；另一侧横屏 `ROTATION_270`（`(-9.776,0,0)`）同样交接并回正回竖屏文章页。
+  - 锁定不切换：`wm user-rotation lock 0`（`accelerometer_rotation=0, user_rotation=0`）下文章页倾斜到横屏 → 实测仍 `ROTATION_0`、`topResumedActivity=RssArticleActivity`（竖屏文章页）；返回首页后倾斜同样保持 `ROTATION_0` 竖屏首页；`wm user-rotation free`（设备仍横置）→ 立刻 `ROTATION_90` 切横屏三栏。
+  - 倒置稳定：横屏下注入倒置 `(0,-9.776,0)` → 保持 `ROTATION_90` 不倒置；竖屏文章页注入同一姿态 → 保持 `ROTATION_0`、文章页正立（未出现 `ROTATION_180`）。
+  - 平板 2560×1600@320 深色：横屏三栏 → 点开文章右栏 → 旋到竖屏 `ROTATION_90 / 1600x2560` → 重开 `RssArticleActivity` 竖屏文章页；`wm user-rotation lock 1` 锁竖屏后回正传感器 → 保持 `ROTATION_90 / 1600x2560` 竖屏文章页；`wm user-rotation free` → `ROTATION_0 / 2560x1600` 交接横屏全屏分页（`1 / 7`）；全程 `FATAL EXCEPTION` 0 条。
+- 单测：Unit50 更新 v7.2/v7.2ac 清单断言（`user`、无 `fullSensor`）并新增 `testV72ae`（4 条：构建清单与 overlay 均为 `user`、`displayLandscapeNow()` 用 `getRealSize`、不按旧 `isLandscapeNow()` 丢弃 pending、`user` 语义注释），`pass=1335 fail=0`。
+- 产物：三处 APK 同步 `rss_signed_v72ae.apk`（20,016,186 字节，sha1 `54ad1991d8e732b4e7733f101087647ad63823a1`，sha256 `5a080a643766affed14f2cbf478ff22d885bb663d1c6d2852fb9b1fe181c3f26`，aapt `3079 / 5.6.50`）；截图 `work/shots/v72ae/` 与仓库 `screenshots/v72ae/` 各 16 张一致；两份报告一致；版本仍 5.6.50，未升版本未提交未推送。
+
 ## 一百零八、v5.6.50（3079）发布汇总与 GitHub 同步（2026-12-23）
 
 - 版本号：`5.6.49 / 3078` → `5.6.50 / 3079`（五处同步：`RssSettingsActivity` 关于卡片 7 处、`RssUpdate.CURRENT_VERSION`、`apktool_full/apktool.yml`、`AndroidManifest.xml` platformBuild、`eval/Compare.java` 标签）。

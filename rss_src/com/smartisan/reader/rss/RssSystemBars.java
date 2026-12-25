@@ -303,6 +303,14 @@ public final class RssSystemBars {
      * status bar / display cutout; {@code bottom} is the navigation bar inset only when the
      * content is drawn behind a transparent navigation bar ({@link #navBarOverlays()}).
      */
+    private static boolean isOverlayPanel(android.content.Context ctx) {
+        try {
+            return ctx instanceof Activity && RssLandscape.isLeftPanel((Activity) ctx);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     public static void listen(final View anchor, final InsetsListener cb) {
         if (anchor == null || cb == null) return;
         if (Build.VERSION.SDK_INT < 20) return;
@@ -325,6 +333,12 @@ public final class RssSystemBars {
                             }
                         } catch (Throwable ignored) {
                         }
+                    }
+                    if (isOverlayPanel(v.getContext())) {
+                        // v7.2d: the left overlay panel is pinned flush to x=0 and sized in dp;
+                        // cutout side insets here would indent its list cards a second time.
+                        left = 0;
+                        right = 0;
                     }
                     if (Build.VERSION.SDK_INT < 21) {
                         left = right = top = bottom = 0;

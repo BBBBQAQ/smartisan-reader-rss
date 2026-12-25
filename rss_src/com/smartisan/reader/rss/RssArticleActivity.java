@@ -355,6 +355,71 @@ public class RssArticleActivity extends BaseActivity {
         ctx.startActivity(i);
     }
 
+    /**
+     * v7.2ac: the article page follows the device orientation. Rotating to landscape hands the
+     * current article to the landscape host's fullscreen paged reader and finishes this page;
+     * leaving that reader then lands on the landscape shell (horizontal mode is kept). Rotating
+     * back to portrait is handled by the landscape shell's updateOrientationMode(), which
+     * reopens this page with the carried article.
+     *
+     * v7.2ae: this activity (and the host) declares screenOrientation="user" instead of
+     * "fullSensor" — the rotation follows the system auto-rotate switch (device rotation lock
+     * keeps the current orientation, no switch at all) and avoids reverse / upside-down
+     * orientations, so the rotation direction is stable.
+     */
+    private void handoffToLandscape() {
+        RssItem it = item != null ? item : itemFromIntent();
+        if (it == null) {
+            finish();
+            return;
+        }
+        RssBus.requestLandscapeArticle(it, scopeCategory, scopeKeyword, scopeFilter, scopeFeed);
+        try {
+            Intent home = new Intent();
+            home.setClassName(this, "com.smartisan.reader.activities.MainActivity_");
+            home.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(home);
+        } catch (Throwable ignored) {
+        }
+        finish();
+        try {
+            overridePendingTransition(0, 0);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** v7.2ac: minimal article from launch extras, used before the async load seeded {@link #item}. */
+    private RssItem itemFromIntent() {
+        try {
+            Intent i = getIntent();
+            if (i == null) return null;
+            long id = i.getLongExtra(EXTRA_ID, 0L);
+            RssItem it = new RssItem();
+            it.id = id;
+            it.title = i.getStringExtra(EXTRA_TITLE);
+            it.link = i.getStringExtra(EXTRA_LINK);
+            it.content = i.getStringExtra(EXTRA_CONTENT);
+            it.author = i.getStringExtra(EXTRA_AUTHOR);
+            it.feedTitle = i.getStringExtra(EXTRA_FEED);
+            if (id <= 0 && (it.title == null || it.title.length() == 0)
+                    && (it.link == null || it.link.length() == 0)) {
+                return null;
+            }
+            return it;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (newConfig == null) return;
+        if (newConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
+            if (!isFinishing()) handoffToLandscape();
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -372,6 +437,14 @@ public class RssArticleActivity extends BaseActivity {
             scopeFilter = RssStore.READ_FILTER_ALL;
         }
         scopeFeed = getIntent().getLongExtra(EXTRA_SCOPE_FEED, 0L);
+
+        // v7.2ac: opened while the device is already landscape — hand straight over to the
+        // landscape host's fullscreen reader instead of drawing a stretched portrait page.
+        if (getResources().getConfiguration().orientation
+                == android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
+            handoffToLandscape();
+            return;
+        }
 
         final RelativeLayout root = new RelativeLayout(this);
         root.setBackgroundColor(RssColors.pageBg(this));
@@ -491,6 +564,11 @@ public class RssArticleActivity extends BaseActivity {
         // v7.1: the article now runs behind the collapsed panel — it shows through as blurred
         // frosted glass — and the page gets bottom padding so the last lines can scroll above it.
         if (RssPrefs.aiEnabled(this)) {
+            // v7.2ac: inset the sheet from both screen edges (20dp each side, the same inset
+            // the landscape sheet uses) so the glass reads as a floating card rather than a
+            // full-bleed band. Bottom stays flush with the screen edge; only the top two
+            // corners repeat the 14dp radius.
+            final int panelInset = dp(20);
             // v7.1h: soft ambient shadow above the panel — gives the glass a clear edge and
             // depth without bringing back a hairline stroke (which read as a white/black rim).
             // The strip reaches 14dp behind the card's rounded top corners (the card is drawn
@@ -501,7 +579,7 @@ public class RssArticleActivity extends BaseActivity {
             float shadowR = dp(14);
             int shadowC = RssColors.isNight(this) ? 0x52000000 : 0x2c000000;
             aiShadow.setBackgroundDrawable(new PanelShadow(
-                    getResources().getDisplayMetrics().density, shadowR, dp(20), shadowC));
+                    getResources().getDisplayMetrics().density, shadowR, dp(20), shadowC, panelInset));
             aiShadow.setClickable(false);
             aiShadow.setFocusable(false);
             RelativeLayout.LayoutParams lpSh = new RelativeLayout.LayoutParams(
@@ -511,6 +589,8 @@ public class RssArticleActivity extends BaseActivity {
             RelativeLayout.LayoutParams lpCard = new RelativeLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lpCard.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+            lpCard.leftMargin = panelInset;
+            lpCard.rightMargin = panelInset;
             final View card = buildAiCard();
             root.addView(card, lpCard);
             card.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
@@ -746,14 +826,15 @@ public class RssArticleActivity extends BaseActivity {
         // so returning to the list and opening the same article again keeps its translation on
         // (or off) instead of dropping back to plain text / losing an early button tap.
         boolean trConfigured = RssAi.isTranslateConfigured(this);
-        if (RssPrefs.aiTrAlwaysOn(this)) {
-            // v5.6.46: unless "翻译系统相同语言内容" is on, always-on leaves articles that
-            // are already in the system language untouched (manual tap still works).
-            trOn = trConfigured && !trSkipSameLanguage(r);
-        } else {
-            Boolean remembered = trConfigured ? TR_MANUAL_ON.get(r.key) : null;
-            trOn = remembered != null && remembered.booleanValue();
-        }
+        // v5.5.4/v5.6.46: the mode decides the default — "翻译常开" starts translating every
+        // article (unless it is already in the system language), "手动启用" starts untranslated.
+        // v7.2ad: a session choice made in either orientation wins over that default, so
+        // rotating between the portrait page and the landscape reader keeps translation as the
+        // reader left it instead of flipping back to the mode default.
+        boolean trDefault = RssPrefs.aiTrAlwaysOn(this) && !trSkipSameLanguage(r);
+        Boolean remembered = trConfigured ? TR_MANUAL_ON.get(r.key) : null;
+        trOn = trConfigured && (remembered != null ? remembered.booleanValue() : trDefault);
+        if (trConfigured) rememberSessionTranslate(r.article, trOn);
         // v5.6.42: a toggle tapped while the page was still loading wins over the initial state
         if (trPending != 0) {
             boolean want = trPending > 0;
@@ -1164,7 +1245,7 @@ public class RssArticleActivity extends BaseActivity {
             // article that sits just above the panel, so content crossing the edge (a text line,
             // an image) bleeds softly into the glass instead of ending in a hard band.
             sb.append("<style id=\"rss-frost-css\">");
-            sb.append("#rss-frost{position:fixed;left:0;right:0;bottom:0;height:0;display:none;");
+            sb.append("#rss-frost{position:fixed;left:20px;right:20px;bottom:0;height:0;display:none;");
             sb.append("pointer-events:none;z-index:2147483000;");
             sb.append("-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);");
             sb.append("clip-path:inset(24px 0 0 0 round 14px 14px 0 0);}");
@@ -1360,13 +1441,36 @@ public class RssArticleActivity extends BaseActivity {
         return RssLang.sameAsSystem(sb.toString());
     }
 
-    /** v5.6.42: remembers the manual translation choice of the current article for this session. */
+    /**
+     * v7.2ad: remembers the user's translation choice for this article across orientations.
+     * Recorded in both modes (always-on included) so an explicit off/on survives a rotation.
+     */
     private void rememberTrChoice(boolean on) {
-        if (RssPrefs.aiTrAlwaysOn(this)) return;
         String key = trArticleKey;
         if ((key == null || key.length() == 0) && item != null) key = articleKey(item);
         if (key == null || key.length() == 0) return;
         TR_MANUAL_ON.put(key, Boolean.valueOf(on));
+    }
+
+    /**
+     * v7.2ad: session translation toggle of an article, shared by the portrait article page
+     * and the landscape host so switching orientations never flips translation on/off.
+     */
+    static Boolean sessionTranslateChoice(RssItem it) {
+        String key = articleKey(it);
+        if (key.length() == 0) return null;
+        synchronized (TR_MANUAL_ON) {
+            return TR_MANUAL_ON.get(key);
+        }
+    }
+
+    /** v7.2ad: records the current translation toggle (from either orientation) for this session. */
+    static void rememberSessionTranslate(RssItem it, boolean on) {
+        String key = articleKey(it);
+        if (key.length() == 0) return;
+        synchronized (TR_MANUAL_ON) {
+            TR_MANUAL_ON.put(key, Boolean.valueOf(on));
+        }
     }
 
     /** v5.6.7: true when the rendered page carries usable data-tr targets (body or title). */
@@ -1590,7 +1694,7 @@ public class RssArticleActivity extends BaseActivity {
      * State is tracked per block (data-tr-for) so duplicate / stale updates are ignored;
      * the scroll range is reported once each animation settles.
      */
-    private static String trRuntimeJs() {
+    static String trRuntimeJs() {
         StringBuilder sb = new StringBuilder(4600);
         // v7.1q: scroll anchoring — while a block changes height above the viewport, the text
         // the reader is looking at must not drift. A light rAF watcher keeps the first
@@ -1676,7 +1780,7 @@ public class RssArticleActivity extends BaseActivity {
      * the block animates in / cross-fades instead of appearing instantaneously; a plain
      * fallback keeps older documents working.
      */
-    private static String buildInjectJs(int idx, String translation, boolean error) {
+    static String buildInjectJs(int idx, String translation, boolean error) {
         StringBuilder sb = new StringBuilder(256);
         int st = translation == null ? 0 : (error ? 2 : 1);
         String txt = translation == null ? "正在翻译…" : translation;
@@ -1720,7 +1824,7 @@ public class RssArticleActivity extends BaseActivity {
      * the card — a true soft falloff that hugs the rounded corners (the strip continues 14dp
      * behind the card, which is drawn opaque over it, so only the corner gaps show the shadow).
      */
-    private static final class PanelShadow extends Drawable {
+    static final class PanelShadow extends Drawable {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final RectF dst = new RectF();
         private final RectF holeRect = new RectF();
@@ -1728,15 +1832,18 @@ public class RssArticleActivity extends BaseActivity {
         private final float density;
         private final float radius;
         private final float zone;
+        /** v7.2ac: horizontal inset of the card from the strip edges (same as lpCard margins). */
+        private final float insetH;
         private final int color;
         private Bitmap bmp;
         private int bmpW, bmpH;
 
-        PanelShadow(float density, float radius, float zone, int color) {
+        PanelShadow(float density, float radius, float zone, int color, float insetH) {
             this.density = density;
             this.radius = radius;
             this.zone = zone;
             this.color = color;
+            this.insetH = Math.max(0f, insetH);
         }
 
         private Bitmap build(int w, int h) {
@@ -1750,8 +1857,11 @@ public class RssArticleActivity extends BaseActivity {
                 p.setColor(0xff000000);
                 Path path = new Path();
                 // silhouette starts at the card top (zone below the strip top) and runs past
-                // the bottom edge so the blur clamps to full strength underneath the card
-                path.addRoundRect(new RectF(0, zone, w, h + radius),
+                // the bottom edge so the blur clamps to full strength underneath the card.
+                // v7.2ac: keep the silhouette horizontally inset to the card's own left/right
+                // edges (with empty strip margins) so the penumbra falls off naturally outside
+                // the inset sheet instead of clamping against the bitmap edges.
+                path.addRoundRect(new RectF(insetH, zone, Math.max(insetH, w - insetH), h + radius),
                         new float[]{radius, radius, radius, radius, 0, 0, 0, 0}, Path.Direction.CW);
                 c.drawPath(path, p);
                 int[] px = new int[bw * bh];
@@ -1779,7 +1889,8 @@ public class RssArticleActivity extends BaseActivity {
             // behind it would show through as a grey band ending in a hard line 14dp below the
             // card's top edge (the strip's bottom). Cut the card's rounded silhouette out of
             // the shadow so only the penumbra outside the glass is ever painted.
-            holeRect.set(b.left, b.top + zone, b.right, b.bottom + radius * 2f);
+            holeRect.set(b.left + insetH, b.top + zone,
+                    Math.max(b.left + insetH, b.right - insetH), b.bottom + radius * 2f);
             hole.reset();
             hole.addRoundRect(holeRect, new float[]{radius, radius, radius, radius, 0, 0, 0, 0},
                     Path.Direction.CW);
@@ -2124,7 +2235,9 @@ public class RssArticleActivity extends BaseActivity {
             // highlight along the rounded top edge that fades out down the sides. Together
             // with the blurred shadow above it reads as a lit, beveled glass edge.
             if (sheenShader == null || sheenTop != b.top) {
-                int sa = night ? 0x22 : 0x2c;
+                // v7.1ag: halve the night-mode top sheen and rim light — white highlights
+                // read too loud on the dark frosted glass; day keeps its original values.
+                int sa = night ? 0x10 : 0x2c;
                 sheenShader = new LinearGradient(0, b.top, 0, b.top + sheenH,
                         Color.argb(sa, 255, 255, 255), 0x00ffffff, Shader.TileMode.CLAMP);
                 sheenTop = b.top;
@@ -2132,7 +2245,7 @@ public class RssArticleActivity extends BaseActivity {
             sheenPaint.setShader(sheenShader);
             canvas.drawRect(b.left, b.top, b.right, Math.min(b.bottom, b.top + sheenH), sheenPaint);
             if (rimShader == null || rimTop != b.top) {
-                int ra = night ? 0x46 : 0x66;
+                int ra = night ? 0x22 : 0x66;
                 rimShader = new LinearGradient(0, b.top, 0, b.top + rimH,
                         Color.argb(ra, 255, 255, 255), 0x00ffffff, Shader.TileMode.CLAMP);
                 rimPaint.setShader(rimShader);
@@ -3093,7 +3206,9 @@ public class RssArticleActivity extends BaseActivity {
 
     private int bodyWidth() {
         int w = aiCard == null ? 0 : aiCard.getWidth() - aiCard.getPaddingLeft() - aiCard.getPaddingRight();
-        if (w <= 0) w = getResources().getDisplayMetrics().widthPixels - dp(32);
+        // v7.2ac: before the first layout, mirror the card occupying the screen minus its
+        // 20dp side insets and the 16dp inner padding on both sides (72dp total).
+        if (w <= 0) w = getResources().getDisplayMetrics().widthPixels - dp(72);
         return w;
     }
 
@@ -3290,67 +3405,10 @@ public class RssArticleActivity extends BaseActivity {
         return s;
     }
 
-    /** v4.7: referer sent with intercepted image requests: scheme://host/ of the article. */
-    private String articleReferer() {
-        return articleReferer(item);
-    }
-
-    private static String articleReferer(RssItem target) {
-        try {
-            if (target != null && !TextUtils.isEmpty(target.link)) {
-                URL url = new URL(target.link);
-                String protocol = url.getProtocol();
-                String host = url.getHost();
-                if (protocol != null && host != null) {
-                    return protocol + "://" + host + "/";
-                }
-            }
-        } catch (Throwable ignored) {
-        }
-        return null;
-    }
-
-    /** v4.7: true when a request is for an image (extension, Accept header, or CDN image suffix). */
-    private static boolean isImageRequest(String str, Map<String, String> map) {
-        if (str == null) return false;
-        String lower = str.toLowerCase(Locale.US);
-        int q = lower.indexOf('?');
-        String path = q >= 0 ? lower.substring(0, q) : lower;
-        if (path.endsWith(".jpg") || path.endsWith(".jpeg") || path.endsWith(".png")
-                || path.endsWith(".gif") || path.endsWith(".webp") || path.endsWith(".bmp")
-                || path.endsWith(".svg") || path.endsWith(".avif") || path.endsWith(".ico")) {
-            return true;
-        }
-        if (map != null) {
-            for (Map.Entry<String, String> e : map.entrySet()) {
-                if (e.getKey() != null && e.getKey().equalsIgnoreCase("Accept")
-                        && e.getValue() != null && e.getValue().toLowerCase(Locale.US).contains("image")) {
-                    return true;
-                }
-            }
-        }
-        return lower.contains("imageview2") || lower.contains("x-oss-process=image")
-                || lower.contains("imageMogr2");
-    }
-
-    /** v5.6.12: uniform WebResourceResponse for cached / freshly downloaded article images. */
-    private static WebResourceResponse imageResponse(String contentType, byte[] data) {
-        String ct = contentType == null ? "image/jpeg" : contentType;
-        int semi = ct.indexOf(';');
-        if (semi >= 0) ct = ct.substring(0, semi).trim();
-        if (!ct.toLowerCase(Locale.US).startsWith("image/")) ct = "image/jpeg";
-        HashMap<String, String> headers = new HashMap<String, String>();
-        headers.put("Access-Control-Allow-Origin", "*");
-        headers.put("Cache-Control", "public, max-age=86400");
-        String subtype = ct.substring(6);
-        if (subtype.length() == 0) subtype = "jpeg";
-        return new WebResourceResponse(subtype, "utf-8", 200, "OK", headers,
-                new ByteArrayInputStream(data));
-    }
-
     /**
-     * v4.7: images are fetched here so they carry a Referer of the article's site and a
-     * browser-like User-Agent (several CDNs reject hotlink requests with 403).
+     * v4.7/v7.2s: images are fetched through the shared proxy so they carry a Referer of the
+     * article's site and a browser-like User-Agent (several CDNs reject hotlink requests with
+     * 403, which made pictures in those feeds fail to load).
      */
     public WebResourceResponse intercept(String str, Map<String, String> map) throws Throwable {
         return interceptFor(item, str, map);
@@ -3358,82 +3416,7 @@ public class RssArticleActivity extends BaseActivity {
 
     /** v5.6.30: same image interception for a given article (preview uses its own referer). */
     private WebResourceResponse interceptFor(RssItem target, String str, Map<String, String> map) throws Throwable {
-        if (!isImageRequest(str, map)) return null;
-        if (!str.startsWith("http://") && !str.startsWith("https://")) return null;
-        // v5.6.12: hit the article-image disk cache first (reopening an article or changing
-        // font / theme no longer downloads every picture again).
-        try {
-            ImgLoader.ArticleImage cached = ImgLoader.readArticleImage(getApplicationContext(), str);
-            if (cached != null) return imageResponse(cached.mime, cached.data);
-        } catch (Throwable ignored) {
-        }
-        HttpURLConnection conn = null;
-        try {
-            conn = (HttpURLConnection) new URL(str).openConnection();
-            conn.setConnectTimeout(8000);
-            conn.setReadTimeout(15000);
-            conn.setInstanceFollowRedirects(true);
-            conn.setRequestProperty("User-Agent", RssFetcher.UA);
-            String referer = articleReferer(target);
-            if (referer != null) conn.setRequestProperty("Referer", referer);
-            conn.setRequestProperty("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8");
-            String cookie = null;
-            if (map != null) {
-                for (Map.Entry<String, String> e : map.entrySet()) {
-                    if (e.getKey() != null && e.getKey().equalsIgnoreCase("Cookie")) {
-                        cookie = e.getValue();
-                    }
-                }
-            }
-            if (cookie != null && cookie.length() > 0) conn.setRequestProperty("Cookie", cookie);
-            int code = conn.getResponseCode();
-            if (code >= 200 && code < 300) {
-                String contentType = conn.getContentType();
-                if (contentType == null) contentType = "image/jpeg";
-                int semi = contentType.indexOf(';');
-                if (semi >= 0) contentType = contentType.substring(0, semi).trim();
-                if (!contentType.toLowerCase(Locale.US).startsWith("image/")) {
-                    return null;
-                }
-                InputStream in = conn.getInputStream();
-                ByteArrayOutputStream bos = new ByteArrayOutputStream();
-                byte[] buf = new byte[8192];
-                int total = 0;
-                while (true) {
-                    int n = in.read(buf);
-                    if (n <= 0 || (total += n) > 16 * 1024 * 1024) break;
-                    bos.write(buf, 0, n);
-                }
-                try {
-                    in.close();
-                } catch (Throwable ignored) {
-                }
-                String encoding = conn.getContentEncoding();
-                byte[] data = bos.toByteArray();
-                if (encoding == null || encoding.length() == 0) {
-                    ImgLoader.writeArticleImage(getApplicationContext(), str, contentType, data);
-                    return imageResponse(contentType, data);
-                }
-                HashMap<String, String> headers = new HashMap<String, String>();
-                headers.put("Access-Control-Allow-Origin", "*");
-                headers.put("Cache-Control", "public, max-age=86400");
-                headers.put("Content-Encoding", encoding);
-                String subtype = contentType.substring(6);
-                if (subtype.length() == 0) subtype = "jpeg";
-                return new WebResourceResponse(subtype, "utf-8", 200, "OK", headers,
-                        new ByteArrayInputStream(data));
-            }
-            return null;
-        } catch (Throwable ignored) {
-            return null;
-        } finally {
-            if (conn != null) {
-                try {
-                    conn.disconnect();
-                } catch (Throwable ignored) {
-                }
-            }
-        }
+        return RssImageProxy.fetch(getApplicationContext(), target, str, map);
     }
 
     // ---- v5.6.30/v5.6.31: article hand-off (pull down at top = 上一篇, pull up at bottom = 下一篇) ----
@@ -4549,6 +4532,7 @@ public class RssArticleActivity extends BaseActivity {
                     if (skip) {
                         if (trOn) {
                             trOn = false;
+                            rememberTrChoice(false);
                             cancelTranslate();
                             trBusy = false;
                             refreshTranslateButton();
@@ -4556,12 +4540,14 @@ public class RssArticleActivity extends BaseActivity {
                         }
                     } else if (!trOn && RssAi.isTranslateConfigured(this)) {
                         trOn = true;
+                        rememberTrChoice(true);
                         refreshTranslateButton();
                         if (trParas.isEmpty() || !translationStampsReady()) reload();
                         else startTranslate();
                     }
                 } else if (modeChanged && trOn) {
                     trOn = false;
+                    rememberTrChoice(false);
                     cancelTranslate();
                     trBusy = false;
                     refreshTranslateButton();

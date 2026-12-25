@@ -8,6 +8,7 @@ import android.util.TypedValue;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.animation.Interpolator;
+import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 
@@ -128,7 +129,7 @@ public class RssTabStrip extends RadioGroup {
             invalidate();
             return;
         }
-        chipRect.set(checked.getLeft(), checked.getTop(), checked.getRight(), checked.getBottom());
+        chipBoundsFor(checked, chipRect);
         hasChip = true;
         sliding = false;
         invalidate();
@@ -142,7 +143,7 @@ public class RssTabStrip extends RadioGroup {
             invalidate();
             return;
         }
-        toRect.set(checked.getLeft(), checked.getTop(), checked.getRight(), checked.getBottom());
+        chipBoundsFor(checked, toRect);
         if (!animate || suppressSlide || !hasChip) {
             chipRect.set(toRect);
             hasChip = true;
@@ -267,9 +268,7 @@ public class RssTabStrip extends RadioGroup {
         if (!sliding && !hasChip) snapChip();
         if (!sliding && hasChip) {
             View checked = checkedChild();
-            if (checked != null) {
-                chipRect.set(checked.getLeft(), checked.getTop(), checked.getRight(), checked.getBottom());
-            }
+            if (checked != null) chipBoundsFor(checked, chipRect);
         }
     }
 
@@ -281,7 +280,7 @@ public class RssTabStrip extends RadioGroup {
         }
         if (pressedIndex >= 0 && pressedIndex < getChildCount() && press != null && pressAlpha > 0f) {
             View child = getChildAt(pressedIndex);
-            pressRect.set(child.getLeft(), child.getTop(), child.getRight(), child.getBottom());
+            chipBoundsFor(child, pressRect);
             int save = canvas.save();
             press.setAlpha(Math.round(255 * RssMotion.clamp01(pressAlpha)));
             press.setBounds(pressRect);
@@ -289,6 +288,51 @@ public class RssTabStrip extends RadioGroup {
             canvas.restoreToCount(save);
         }
         super.dispatchDraw(canvas);
+    }
+
+    /**
+     * v7.2g: the chip bubble style matches portrait (same stock 9-patch white / dark pill,
+     * same rounded corners, same soft shadow, same blue selected label). Only the outer
+     * frame matters for the 9-patch: a 48dp outer height yields portrait's ~23.3dp white
+     * body regardless of stretch width, and horizontal stretching only extends the flat
+     * middle section without altering corners. Width stays adaptive to the tag column
+     * width (column width minus proportional dp side insets), so all selected pills share
+     * a consistent column-fitting width on any device. The slide animation interpolates
+     * this frame directly so switching tabs glides smoothly.
+     */
+    private void chipBoundsFor(View child, Rect out) {
+        if (child == null) return;
+        if (getOrientation() != LinearLayout.VERTICAL) {
+            out.set(child.getLeft(), child.getTop(), child.getRight(), child.getBottom());
+            return;
+        }
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        float d = dm.density;
+        float shortDp = Math.min(dm.widthPixels, dm.heightPixels) / (d > 0f ? d : 1f);
+        float wPx = verticalChipFrameWidthPx(child.getWidth(), d, shortDp);
+        float hPx = verticalChipFrameHeightDp() * d;
+        float cx = (child.getLeft() + child.getRight()) * 0.5f;
+        float cy = (child.getTop() + child.getBottom()) * 0.5f;
+        int l = Math.round(cx - wPx * 0.5f);
+        int t = Math.round(cy - hPx * 0.5f);
+        out.set(l, t, l + Math.round(wPx), t + Math.round(hPx));
+    }
+
+    /** Stock chip outer frame height in dp — keeps the pill body height identical to portrait. */
+    static float verticalChipFrameHeightDp() {
+        return 48f;
+    }
+
+    /**
+     * v7.2m: chip outer width in px = column width minus only two tiny side pads, so the
+     * selected pill keeps its full v7.2k width (never shrunk) while the column hugs it
+     * tightly against the left icon rail. Always centred symmetrically, never crooked.
+     */
+    static float verticalChipFrameWidthPx(float childWidthPx, float density, float shortDp) {
+        if (childWidthPx <= 0f) return 0f;
+        float d = density > 0f ? density : 1f;
+        float padPx = RssLandscape.verticalChipSidePadDp(shortDp) * d;
+        return Math.max(0f, childWidthPx - 2f * padPx);
     }
 
     /** Starts fading the press overlay on {@code index} towards {@code target}. */

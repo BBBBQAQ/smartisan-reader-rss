@@ -77,4 +77,71 @@ public class RssBus {
             if (e != null) e.onRefreshRequested();
         }
     }
+
+    /**
+     * v7.2s: landscape shell entry used by the feed home sheet — opens an article in the
+     * right-hand pane and enters fullscreen paged reading straight away.
+     */
+    public interface LandArticleSink {
+        boolean openLandscapeFullscreen(RssItem it);
+    }
+
+    private static LandArticleSink sLandSink;
+
+    public static void setLandArticleSink(LandArticleSink sink) {
+        sLandSink = sink;
+    }
+
+    /** Returns true when the landscape shell handled the article (otherwise callers open the portrait page). */
+    public static boolean openLandscapeFullscreen(RssItem it) {
+        LandArticleSink sink = sLandSink;
+        if (sink == null || it == null) return false;
+        try {
+            return sink.openLandscapeFullscreen(it);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /**
+     * v7.2ac: article handed over from the portrait article page when the device rotates to
+     * landscape — the landscape shell opens it straight into the fullscreen paged reader.
+     */
+    public static final class PendingArticle {
+        public final RssItem item;
+        public final String category;
+        public final String keyword;
+        public final int readFilter;
+        public final long feedId;
+
+        PendingArticle(RssItem item, String category, String keyword, int readFilter, long feedId) {
+            this.item = item;
+            this.category = category;
+            this.keyword = keyword;
+            this.readFilter = readFilter;
+            this.feedId = feedId;
+        }
+    }
+
+    private static PendingArticle sPendingArticle;
+
+    public static void requestLandscapeArticle(RssItem it, String category, String keyword,
+                                                int readFilter, long feedId) {
+        if (it == null) return;
+        sPendingArticle = new PendingArticle(it, category, keyword, readFilter, feedId);
+    }
+
+    public static PendingArticle peekPendingLandscapeArticle() {
+        return sPendingArticle;
+    }
+
+    public static PendingArticle takePendingLandscapeArticle() {
+        PendingArticle p = sPendingArticle;
+        sPendingArticle = null;
+        return p;
+    }
+
+    public static void clearPendingLandscapeArticle() {
+        sPendingArticle = null;
+    }
 }

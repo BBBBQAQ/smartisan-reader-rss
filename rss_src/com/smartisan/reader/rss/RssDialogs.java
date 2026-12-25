@@ -68,7 +68,10 @@ public class RssDialogs {
         // v5.6.41: removed the never-populated modeRow (the mode switch lives in the button
         // row); it used to add an empty 8dp strip between the title and the input.
 
-        final EditText input = RssDialog.inputView(activity, "输入 RSS / Atom 链接或网站地址", "",
+        // v7.2c: the narrow overlay panel fits the shorter hint; the full wording clips there.
+        final String inputHint = RssLandscape.isCompactPanel(activity)
+                ? "输入 RSS / Atom 链接" : "输入 RSS / Atom 链接或网站地址";
+        final EditText input = RssDialog.inputView(activity, inputHint, "",
                 INPUT_URI);
         input.setImeOptions(EditorInfo.IME_ACTION_DONE);
         input.setId(0x7e500701);
@@ -476,7 +479,6 @@ public class RssDialogs {
         final String[] items = new String[]{
                 "查看主页",
                 it.read ? "标记为未读" : "标记为已读",
-                "字号",
                 "复制文章链接",
                 "用浏览器打开原文",
                 "分享"
@@ -495,29 +497,12 @@ public class RssDialogs {
                         if (onChanged != null) onChanged.run();
                         break;
                     case 2:
-                        // v5.6.5: quick article font size without leaving the article page (moved to 2nd slot)
-                        final int cur = RssPrefs.fontIndex(RssPrefs.articleFontClass(activity));
-                        RssDialog.showMenuChecked(activity, "文章字号", RssPrefs.FONT_LABELS, cur,
-                                new RssDialog.OnMenu() {
-                                    @Override
-                                    public void onItem(int idx) {
-                                        if (idx < 0 || idx >= RssPrefs.FONT_LABELS.length) return;
-                                        RssPrefs.setArticleFontClass(activity, RssPrefs.fontClassAt(idx));
-                                        Toast.makeText(activity, "文章字号：" + RssPrefs.FONT_LABELS[idx],
-                                                Toast.LENGTH_SHORT).show();
-                                        if (activity instanceof RssArticleActivity) {
-                                            ((RssArticleActivity) activity).applyFontSizeNow();
-                                        }
-                                    }
-                                });
-                        break;
-                    case 3:
                         copyLink(activity, it.link);
                         break;
-                    case 4:
+                    case 3:
                         openBrowser(activity, it.link);
                         break;
-                    case 5:
+                    case 4:
                         shareText(activity, it.title, it.link);
                         break;
                 }

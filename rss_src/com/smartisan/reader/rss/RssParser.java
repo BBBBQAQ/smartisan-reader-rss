@@ -133,6 +133,11 @@ public class RssParser {
         it.content = sanitize(rawBody, base);
         String summaryText = summaryFrom(descHtml != null ? descHtml : rawBody);
         if (summaryText.length() == 0) summaryText = summaryFrom(rawBody);
+        // v7.2ad: digest-style posts (dated <h1> sections followed by link lists, e.g. 不死鸟
+        // 「每日分享」) show the feed's fixed boilerplate as their description; use the latest
+        // dated section's link titles as the list summary so rows are actually distinguishable.
+        String digest = digestSummary(it.content);
+        if (digest.length() > 0) summaryText = digest;
         it.summary = summaryText;
         it.image = extractImage(item, it.content, rawBody, base);
         it.guidKey = guid != null && guid.trim().length() > 0 ? guid.trim()
@@ -168,6 +173,8 @@ public class RssParser {
         it.content = sanitize(rawBody, base);
         String summaryText = summaryFrom(summaryHtml != null ? summaryHtml : rawBody);
         if (summaryText.length() == 0) summaryText = summaryFrom(rawBody);
+        String digest = digestSummary(it.content);
+        if (digest.length() > 0) summaryText = digest;
         it.summary = summaryText;
         it.image = extractImage(entry, it.content, rawBody, base);
         it.guidKey = id != null && id.trim().length() > 0 ? id.trim()
@@ -265,20 +272,93 @@ public class RssParser {
             String url = e.attr("href");
             if (url != null && url.length() > 0) return abs(url, base);
         }
-        // first <img> in content
+        // first <img> in content (visitor counters / hit badges are never a cover)
         String html = cleanedContent != null && cleanedContent.length() > 0 ? cleanedContent : rawBody;
         if (html != null && html.indexOf("<img") >= 0) {
             try {
                 Document d = Jsoup.parseBodyFragment(html, base);
-                Element img = d.select("img").first();
-                if (img != null) {
+                for (Element img : d.select("img")) {
                     String src = img.attr("src");
-                    if (src != null && src.length() > 0) return abs(src, base);
+                    if (src == null || src.length() == 0) continue;
+                    String full = abs(src, base);
+                    if (isCounterImage(full)) continue;
+                    return full;
                 }
             } catch (Exception ignored) {
             }
         }
         return null;
+    }
+
+    /**
+     * v7.2ad: visitor-counter / hit-badge images (count.moeyy.cn, count.getloli.com,
+     * busuanzi, statcounter, …) are page decorations from the feed template, never article
+     * content or a cover. They used to be picked as the row thumbnail and left a meaningless
+     * picture at the end of digest posts.
+     */
+    public static boolean isCounterImage(String url) {
+        if (url == null) return false;
+        String u = url.trim().toLowerCase(Locale.US);
+        if (u.length() == 0) return false;
+        String host = "";
+        try {
+            host = new java.net.URL(u).getHost();
+            if (host == null) host = "";
+        } catch (Throwable ignored) {
+        }
+        if (host.startsWith("count.") || host.startsWith("counter.") || host.startsWith("stats.")
+                || host.contains("busuanzi") || host.contains("statcounter") || host.contains("histats")
+                || host.contains("flagcounter") || host.contains("clustrmaps")) {
+            return true;
+        }
+        // path / query signatures of embedded hit counters (e.g. /@bsn2612?name=bsn2612&theme=…)
+        return u.contains("/@bsn") || u.contains("name=bsn") || u.contains("name=busuanzi")
+                || (u.contains("getloli.com") && u.contains("/@"));
+    }
+
+    /**
+     * v7.2ad: builds a list summary for digest-style posts — at least two dated <h1>
+     * headings plus a healthy number of links. The first section's label and up to three of
+     * its link titles are joined ("12月24日：zxcs备份 · 套娃扑克 · 低价机票"). Returns "" for any
+     * other article so regular feeds keep their description summary untouched.
+     */
+    public static String digestSummary(String cleanHtml) {
+        if (cleanHtml == null || cleanHtml.length() == 0) return "";
+        try {
+            Document d = Jsoup.parseBodyFragment(cleanHtml);
+            Elements heads = d.select("h1");
+            if (heads.size() < 2) return "";
+            Elements links = d.select("a");
+            if (links.size() < 8) return "";
+            Element first = heads.first();
+            String label = first.text() == null ? ""
+                    : first.text().replace('\u00a0', ' ').replaceAll("\\s+", " ").trim();
+            List<String> titles = new ArrayList<String>();
+            Element cur = first.nextElementSibling();
+            while (cur != null && titles.size() < 3) {
+                String tag = cur.tagName().toLowerCase(Locale.US);
+                if (tag.equals("h1") || tag.equals("h2")) break;
+                Elements a = cur.select("a");
+                if (a.size() == 1) {
+                    String t = a.first().text();
+                    t = t == null ? "" : t.replace('\u00a0', ' ').replaceAll("\\s+", " ").trim();
+                    if (t.length() > 0 && !titles.contains(t)) titles.add(t);
+                }
+                cur = cur.nextElementSibling();
+            }
+            if (titles.isEmpty()) return "";
+            StringBuilder sb = new StringBuilder();
+            if (label.length() > 0) sb.append(label).append("：");
+            for (int i = 0; i < titles.size(); i++) {
+                if (i > 0) sb.append(" · ");
+                sb.append(titles.get(i));
+            }
+            String out = sb.toString();
+            if (out.length() > 88) out = out.substring(0, 86) + "…";
+            return out;
+        } catch (Throwable ignored) {
+            return "";
+        }
     }
 
     private static String abs(String url, String base) {
@@ -419,6 +499,19 @@ public class RssParser {
                 // tracking pixels (1x1 images) are never content
                 if (("1".equals(w) || "0".equals(w)) && ("1".equals(h) || "0".equals(h))) {
                     el.remove();
+                    continue;
+                }
+                // v7.2ad: drop visitor-counter / hit-badge decorations from the body
+                if (isCounterImage(src)) {
+                    Element holder = el.parent();
+                    el.remove();
+                    // a paragraph that only held the counter must not leave an empty gap
+                    if (holder != null && "p".equals(holder.tagName().toLowerCase(Locale.US))
+                            && holder.select("img, video, iframe, table, hr").isEmpty()
+                            && holder.text().replace('\u00a0', ' ').trim().length() == 0
+                            && holder.parent() != null) {
+                        holder.remove();
+                    }
                     continue;
                 }
                 // keep only src/alt/title; the CSS sizes images proportionally

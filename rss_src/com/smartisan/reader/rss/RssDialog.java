@@ -17,6 +17,7 @@ import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
 import android.text.InputType;
 import android.text.TextUtils;
+import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -34,6 +35,16 @@ import com.smartisan.reader.R;
  * card (12dp radius + soft shadow + hairline border) that adapts to light and dark.
  */
 public final class RssDialog {
+
+    /** v7.2c: true when the dialog is hosted by the narrow phone-shaped overlay panel. */
+    static boolean isPanel(Context ctx) {
+        return ctx instanceof Activity && RssLandscape.isLeftPanel((Activity) ctx);
+    }
+
+    /** v7.2d: compact dialog text metrics only when the panel itself is <330dp wide. */
+    static boolean isCompactPanel(Context ctx) {
+        return ctx instanceof Activity && RssLandscape.isCompactPanel((Activity) ctx);
+    }
 
     public interface OnConfirm {
         void onConfirm();
@@ -112,7 +123,8 @@ public final class RssDialog {
         card.setBackgroundDrawable(cardBg(ctx));
         // v5.6.40: compact shared dialog metrics — every dialog uses the same 16dp side
         // gutter and 12dp top/bottom so titles, copy, inputs, dividers and actions line up.
-        int hpad = dp(ctx, 16);
+        // v7.2c: inside the narrow overlay panel the gutter tightens to 12dp.
+        int hpad = dp(ctx, isCompactPanel(ctx) ? 12 : 16);
         int vpad = dp(ctx, 12);
         card.setPadding(hpad, vpad, hpad, vpad);
         return card;
@@ -176,10 +188,14 @@ public final class RssDialog {
     static TextView button(Context ctx, String text, int color) {
         TextView b = new TextView(ctx);
         b.setText(text);
-        b.setTextSize(15f);
+        // v7.2c: narrow panel — three-action rows (确定 / 取消 / 搜索订阅源) keep every
+        // label on one line with a slightly smaller label and tighter side padding.
+        boolean compact = isCompactPanel(ctx);
+        b.setTextSize(compact ? 13.5f : 15f);
+        b.setSingleLine(true);
         b.setGravity(Gravity.CENTER);
         b.setTextColor(color);
-        b.setPadding(dp(ctx, 12), dp(ctx, 7), dp(ctx, 12), dp(ctx, 7));
+        b.setPadding(dp(ctx, compact ? 8 : 12), dp(ctx, 7), dp(ctx, compact ? 8 : 12), dp(ctx, 7));
         b.setMinHeight(dp(ctx, 32));
         b.setClickable(true);
         b.setFocusable(true);
@@ -218,7 +234,27 @@ public final class RssDialog {
             window.setGravity(Gravity.CENTER);
             window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
             WindowManager.LayoutParams lp = window.getAttributes();
-            lp.width = WindowManager.LayoutParams.MATCH_PARENT;
+            // v7.2b: keep the dialog at its portrait width in landscape — the window is
+            // capped to the screen's short edge and centred, so cards are not stretched
+            // across a wide landscape screen (portrait width is unchanged).
+            int cap = 0, offsetX = 0;
+            try {
+                DisplayMetrics dm = activity.getResources().getDisplayMetrics();
+                if (RssLandscape.isLeftPanel(activity)) {
+                    // v7.2c: inside the phone-shaped overlay panel a dialog matches the panel
+                    // width and is centred on the panel (which hugs the left edge)
+                    cap = RssLandscape.panelWidth(activity);
+                    if (cap > 0) {
+                        int screenW = Math.max(dm.widthPixels, dm.heightPixels);
+                        offsetX = -Math.max(0, (screenW - cap) / 2);
+                    }
+                } else {
+                    cap = Math.min(dm.widthPixels, dm.heightPixels);
+                }
+            } catch (Throwable ignored) {
+            }
+            lp.width = cap > 0 ? cap : WindowManager.LayoutParams.MATCH_PARENT;
+            lp.x = offsetX;
             lp.height = WindowManager.LayoutParams.WRAP_CONTENT;
             lp.dimAmount = dimAmount;
             window.setAttributes(lp);
@@ -316,6 +352,11 @@ public final class RssDialog {
 
     public static View wrapInMargin(Context ctx, View card, float marginDp) {
         HaloFrame outer = new HaloFrame(ctx);
+        // v7.2c: inside the narrow phone-shaped overlay panel the 24dp side gutter is
+        // halved so dialogs keep a comfortable text column instead of wrapping every item.
+        if (marginDp > 12f && isPanel(ctx)) {
+            marginDp = 12f;
+        }
         // Visible card edge keeps the 24dp side gutter; the vertical padding gives the halo
         // (16dp blur + 3dp drop) room to fade out completely inside the dialog window.
         int hpad = dp(ctx, marginDp);
@@ -692,10 +733,12 @@ public final class RssDialog {
             final int which = i;
             TextView item = new TextView(activity);
             item.setText((i == checkedIndex ? "✓  " : "") + items[i]);
-            item.setTextSize(16f);
+            boolean compact = isCompactPanel(activity);
+            item.setTextSize(compact ? 15f : 16f);
             item.setGravity(Gravity.CENTER);
             item.setTextColor(i == checkedIndex ? RssColors.dialogAction(activity) : RssColors.dialogTitle(activity));
-            item.setPadding(dp(activity, 16), dp(activity, 12), dp(activity, 16), dp(activity, 12));
+            item.setPadding(dp(activity, compact ? 10 : 16), dp(activity, 12),
+                    dp(activity, compact ? 10 : 16), dp(activity, 12));
             item.setClickable(true);
             item.setFocusable(true);
             item.setBackgroundDrawable(pressBg(activity, 0));
@@ -730,10 +773,12 @@ public final class RssDialog {
             final int which = i;
             TextView item = new TextView(activity);
             item.setText(items[i]);
-            item.setTextSize(16f);
+            boolean compact = isCompactPanel(activity);
+            item.setTextSize(compact ? 15f : 16f);
             item.setGravity(Gravity.CENTER);
             item.setTextColor(i == dangerIndex ? RssColors.danger(activity) : RssColors.dialogTitle(activity));
-            item.setPadding(dp(activity, 16), dp(activity, 12), dp(activity, 16), dp(activity, 12));
+            item.setPadding(dp(activity, compact ? 10 : 16), dp(activity, 12),
+                    dp(activity, compact ? 10 : 16), dp(activity, 12));
             item.setClickable(true);
             item.setFocusable(true);
             item.setBackgroundDrawable(pressBg(activity, 0));
