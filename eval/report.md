@@ -3236,6 +3236,20 @@
 - 单测：Unit50 更新 v7.2/v7.2ac 清单断言（`user`、无 `fullSensor`）并新增 `testV72ae`（4 条：构建清单与 overlay 均为 `user`、`displayLandscapeNow()` 用 `getRealSize`、不按旧 `isLandscapeNow()` 丢弃 pending、`user` 语义注释），`pass=1335 fail=0`。
 - 产物：三处 APK 同步 `rss_signed_v72ae.apk`（20,016,186 字节，sha1 `54ad1991d8e732b4e7733f101087647ad63823a1`，sha256 `5a080a643766affed14f2cbf478ff22d885bb663d1c6d2852fb9b1fe181c3f26`，aapt `3079 / 5.6.50`）；截图 `work/shots/v72ae/` 与仓库 `screenshots/v72ae/` 各 16 张一致；两份报告一致；版本仍 5.6.50，未升版本未提交未推送。
 
+## 一百零九、v5.6.51（3080）发布汇总与 GitHub 同步（2026-12-26）
+
+- 版本号：`5.6.50 / 3079` → `5.6.51 / 3080`（五处同步：`RssSettingsActivity` 关于卡片 7 处、`RssUpdate.CURRENT_VERSION`、`apktool_full/apktool.yml`、`AndroidManifest.xml` platformBuild、`eval/Compare.java` 标签）；Unit50 旧版本断言同步更新（`isNewer` 用例改指向 `v5.6.52`）。
+- 合并内容（v7.1ag – v7.2ae 本地迭代统一随本版发布）：
+  - 横屏多栏与平板适配（v7.2 – v7.2z）：横屏三栏（图标栏 / 竖排分类 / 列表 / 详情）、覆盖式订阅管理与设置面板（自适应宽度、贴边避让挖孔、面板内弹窗保持竖屏比例）、竖屏原版样式分类胶囊列宽自适应、全屏双页分页（跟手翻页、左对齐流式标题、页码）、悬浮工具栏（默认隐藏 / 轻点唤出 / 自动收起）、侧滑与返回键退出全屏、PixelCopy 实帧溶解全屏过渡；手机与平板分级尺寸公式覆盖 2400×1080、2772×1272@560、2520×1680、2560×1600@320。
+  - 横屏 AI 与图片（v7.2s – v7.2ab）：横屏 AI 总结面板（普通三栏位于文章下方左右内收 20dp、全屏右半侧下方居中），半露出贴底造型、页面内克隆层实时磨砂 + 原生模糊快照兜底、圆角与投影一体化、与竖屏一致的质感与缓动；横屏 AI 翻译渐进译文与分页重排；共享 `RssImageProxy` 横屏图片代理（Referer / UA / 磁盘缓存），修复少数派等防盗链源；横屏下订阅源主页点文章直接进入全屏阅读。
+  - 横竖屏翻译记忆与图标统一（v7.2ad）：`RssArticleActivity.TR_MANUAL_ON` 升级为跨方向共享选择（`sessionTranslateChoice` / `rememberSessionTranslate`），竖屏 `adoptRendered` 与 `onResume` 各分支、横屏 `openArticleInPane` / `toggleLandTranslate` 读写同一记忆；横屏悬浮工具栏图标取消 0.78 缩放并按 1.5dp 描边，与竖屏标题栏 36dp 图标统一。
+  - 方向策略与交接稳态（v7.2ac / v7.2ae）：`RssArticleActivity` 支持随设备横竖屏切换并在退出时保持当前方向；四个 Activity 的 `screenOrientation` 最终统一为 `user(0x2)`（忽略 `fullSensor`，尊重系统自动旋转开关、关闭时不切换、避免 180° 倒置）；`RssFragment.displayLandscapeNow()` 以显示 `getRealSize` 判向，修复旋转交接中 pending 文章被旧宿主尺寸误清的竞态。
+  - 内容与细节：竖屏 AI 总结面板左右 20dp 内收；深色主题磨砂高光减弱；长按菜单移除「字号」；iui.su「每日分享」源优化（`RssParser.isCounterImage` 过滤访问计数器图片、`extractImage` 跳过计数器图、`tidyMarkup` 清理正文计数器图与空段、`digestSummary` 以日期分节条目生成摘要替代模板）。
+- 回归：Unit50 **pass=1335 fail=0**（新增 `testV72ae` 等）；模拟器 rss35（API 35）覆盖横屏手机 / 真机参数 / 平板深浅主题与竖屏回归、重力传感器自动旋转 / 锁定不切换 / 倒置稳定实测，`FATAL EXCEPTION` 0。
+- 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v5651.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（20,016,186 字节，sha1 `c43ebe3f74133379316233315226c3579b46f557`，sha256 `dad6e7ef772a0c555b920ddce2fb515b768bdefb418e08e67866cf2b51c0fe40`）；aapt 校验 `3080 / 5.6.51`、`RssArticleActivity screenOrientation=user(0x2)`；签名证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变。
+- 仓库同步：`rss_src`（49 个 Java 文件，含新增 `RssLandscape` / `RssLandscapeArticle` / `RssLandscapeReader` / `RssLandscapeGlass` / `RssImageProxy` / `RssSideIcon` / `RssBackCompat`）、overlay（`AndroidManifest.xml` `user` 方向、`apktool.yml` 版本）、eval（`Compare` 标签、`README`、`report`）、`CHANGELOG`（v5.6.51 条目）、`README`（徽章 / 下载名 / 差异表新增横屏与平板一行 / 功能特性新增横屏与平板模式 / 横屏与平板预览 4 张 / 源码规模 / 版本亮点）、`screenshots/v71ag` – `v72ae`（29 组）。
+- GitHub 同步：release 提交 `b7ccbff`（tag `v5.6.51`）已推送；Release https://github.com/BBBBQAQ/smartisan-reader-rss/releases/tag/v5.6.51 （Latest，资产 `smartisan-reader-rss-5.6.51.apk`，20,016,186 字节，sha256 `dad6e7ef…` 与本地一致，回下校验一致）；docs 提交记录本节。
+
 ## 一百零八、v5.6.50（3079）发布汇总与 GitHub 同步（2026-12-23）
 
 - 版本号：`5.6.49 / 3078` → `5.6.50 / 3079`（五处同步：`RssSettingsActivity` 关于卡片 7 处、`RssUpdate.CURRENT_VERSION`、`apktool_full/apktool.yml`、`AndroidManifest.xml` platformBuild、`eval/Compare.java` 标签）。
