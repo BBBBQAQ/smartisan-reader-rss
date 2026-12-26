@@ -490,22 +490,24 @@ public class RssArticleActivity extends BaseActivity {
             }
         });
         // v5.4: the top-right share button became the AI translation toggle (锤子风格图标)
-        translateBtn = tb.b(iconRes(R.drawable.standard_icon_share_selector, "rss_ic_translate_selector"), 1);
-        translateBtn.setContentDescription("AI 翻译");
-        translateBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                toggleTranslate();
-            }
-        });
-
-        ImageView moreBtn = tb.b(iconRes(R.drawable.ic_more_normal, "rss_ic_more_selector"), 2);
+        // v7.2af: the two top-right icons are swapped — "更多" takes the rightmost slot at the
+        // edge and the translation toggle sits to its left.
+        ImageView moreBtn = tb.b(iconRes(R.drawable.ic_more_normal, "rss_ic_more_selector"), 1);
         moreBtn.setContentDescription("更多");
         moreBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 if (item == null) return;
                 RssDialogs.showArticleMenu(RssArticleActivity.this, item, null);
+            }
+        });
+
+        translateBtn = tb.b(iconRes(R.drawable.standard_icon_share_selector, "rss_ic_translate_selector"), 2);
+        translateBtn.setContentDescription("AI 翻译");
+        translateBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                toggleTranslate();
             }
         });
 

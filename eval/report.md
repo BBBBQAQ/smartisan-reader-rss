@@ -3236,6 +3236,29 @@
 - 单测：Unit50 更新 v7.2/v7.2ac 清单断言（`user`、无 `fullSensor`）并新增 `testV72ae`（4 条：构建清单与 overlay 均为 `user`、`displayLandscapeNow()` 用 `getRealSize`、不按旧 `isLandscapeNow()` 丢弃 pending、`user` 语义注释），`pass=1335 fail=0`。
 - 产物：三处 APK 同步 `rss_signed_v72ae.apk`（20,016,186 字节，sha1 `54ad1991d8e732b4e7733f101087647ad63823a1`，sha256 `5a080a643766affed14f2cbf478ff22d885bb663d1c6d2852fb9b1fe181c3f26`，aapt `3079 / 5.6.50`）；截图 `work/shots/v72ae/` 与仓库 `screenshots/v72ae/` 各 16 张一致；两份报告一致；版本仍 5.6.50，未升版本未提交未推送。
 
+## 三十、v7.2af 竖屏文章页右上角图标顺序调换 / 横屏 AI 总结面板遵循总开关（2026-12-26）
+
+- 用户反馈：
+  1. 「把竖屏文章页面右上角小图标调换一下顺序」；
+  2. 「另外 ai 总结开关好像没有适配横屏」。
+- 实现：
+  - 竖屏标题栏（`RssArticleActivity`）：先添加「更多」（`tb.b(..., 1)` 占最右贴边位），再添加「AI 翻译」（`tb.b(..., 2)`，TitleBar 右侧列表插到最右项左侧），顶部两图标由「更多 · 翻译」调换为「翻译 · 更多」。
+  - 横屏总开关：`RssFragment` 新增 `landAiAllowed()`（读取 `RssPrefs.aiEnabled`，与竖屏 `build()` 的 `if (RssPrefs.aiEnabled(this))` 同门控）与 `syncLandAiEnabled()`：`onResume` 调用以同步从设置返回后的开关变化；`setLandAiArticle` 按 `landArticle != null && aiOn` 决定面板显隐，关闭时同时停请求、隐藏阴影与页面磨砂并移除文章底部内边距；`refreshLandAi` / `onLandAiToggleClick` / `expandLandAi` / `requestLandAiSummary` 增加关闭守卫；`applyLandAiArticlePad`、`applyLandArticleChrome` 同步按开关门控。
+- 验证（rss35 API 35）：
+  - 竖屏 1080×2400@420：《宋代瓷器的颜色》顶部图标左侧为 AI 翻译、右侧为更多（uiautomator `更多` bounds x=971..1065 贴右缘）；点更多弹出文章菜单（分享 / 复制链接 / 标记未读 / 查看主页等）正常。
+  - 横屏 2400×1080@420：文章全屏分页与退出全屏三栏均显示 AI 总结面板并可展开生成；在横屏侧栏进入设置 → 展开「AI 总结」→ 关闭「在文章页显示 AI 总结卡片」→ 返回：三栏面板消失、文章满高、无残留阴影与底部留白；重新开启后折叠面板恢复且可再次展开。全屏模式下关闭开关同样不显示面板，页码指示 `1 / 23` 在整屏居中。
+  - 平板 2560×1600@320 深色：三栏打开文章 AI 面板正常；设置中关闭总开关返回后面板消失、文章满高；`FATAL EXCEPTION` 0 条。
+  - 单测：Unit50 新增 `testV72af`（3 条：图标顺序、总开关门控、onResume 同步与请求/内边距/收缩守卫），`pass=1338 fail=0`。
+- 截图：`work/shots/v72af/` 与 `smartisan-reader-rss/screenshots/v72af/` 各 12 张（手机亮色 9 张、平板深色 3 张），清单一致。
+
+## 一百一十、v5.6.52（3081）发布汇总与 GitHub 同步：替换并撤下 v5.6.51（2026-12-26）
+
+- 版本号：`5.6.51 / 3080` → `5.6.52 / 3081`（五处同步：`RssSettingsActivity` 7 处、`RssUpdate.CURRENT_VERSION`、`apktool_full/apktool.yml`、`AndroidManifest.xml` platformBuild、`eval/Compare.java` 标签）；Unit50 版本断言同步（`isNewer` 用例指向 `v5.6.53`），`pass=1338 fail=0`。
+- 相对 v5.6.51 新增：竖屏文章页右上角「更多 / AI 翻译」图标顺序调换；横屏 AI 总结面板遵循「在文章页显示 AI 总结卡片」总开关（关闭隐藏面板 / 阴影 / 磨砂、停请求、去文章底部内边距，`onResume` 同步设置变化）。
+- 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v5652.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（20,016,186 字节，sha1 `f3c0d8dd635519d91166256c10c8989f21dbcd5d`，sha256 `7ce2063ed80c4c7a5016bc211f5ad2ab7bf2d0c4ebc9db77ce2052951187f49d`，aapt `3081 / 5.6.52`，四 Activity `screenOrientation=user(0x2)`，签名证书 SHA-1 `2c957481…` 不变）。
+- 仓库同步：`rss_src`（`RssArticleActivity` / `RssFragment` / `RssSettingsActivity` / `RssUpdate`）、overlay（`AndroidManifest.xml`、`apktool.yml`）、eval（`Compare.java`、`README`、`report`）、`CHANGELOG.md`（v5.6.52 条目并注明撤下 v5.6.51）、`README.md`（版本徽章 / 下载名 / 差异表 / 亮点）、`screenshots/v72af`（12 张）。
+- GitHub：撤下 Release v5.6.51 与远端 tag `v5.6.51`；发布 Release v5.6.52（Latest，资产 `smartisan-reader-rss-5.6.52.apk`，回下校验 sha256 一致）；release 提交与 tag `v5.6.52` 推送，docs 提交记录本节。
+
 ## 一百零九、v5.6.51（3080）发布汇总与 GitHub 同步（2026-12-26）
 
 - 版本号：`5.6.50 / 3079` → `5.6.51 / 3080`（五处同步：`RssSettingsActivity` 关于卡片 7 处、`RssUpdate.CURRENT_VERSION`、`apktool_full/apktool.yml`、`AndroidManifest.xml` platformBuild、`eval/Compare.java` 标签）；Unit50 旧版本断言同步更新（`isNewer` 用例改指向 `v5.6.52`）。

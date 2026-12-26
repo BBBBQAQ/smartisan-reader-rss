@@ -637,6 +637,7 @@ public class RssFragment extends a implements RssBus.Listener {
         super.onResume();
         RssBus.setListener(this);
         updateOrientationMode();
+        syncLandAiEnabled();
         if (RssBus.peekPendingLandscapeArticle() != null && host != null) {
             // v7.2ac/v7.2ae: an article handed over while rotating to landscape — the host
             // may still carry its pre-rotation bounds at resume, so re-check once the new
@@ -2913,7 +2914,7 @@ public class RssFragment extends a implements RssBus.Listener {
         applyLandMenuPanelBg();
         if (landArticle == null) hideLandMenu(false);
         applyHostInsets();
-        if (landArticle == null && landAiPanel != null) landAiPanel.setVisibility(View.GONE);
+        if ((landArticle == null || !landAiAllowed()) && landAiPanel != null) landAiPanel.setVisibility(View.GONE);
         applyLandAiLayout();
     }
 
@@ -3736,6 +3737,75 @@ public class RssFragment extends a implements RssBus.Listener {
         v.setShadowLayer(Math.max(1f, 3f * d), 0f, 0f, c);
     }
 
+    /** v7.2af: the "show AI summary card on article pages" switch (RssPrefs.aiEnabled) also
+     *  governs the landscape summary panel — the same gate the portrait page uses. */
+    private boolean landAiAllowed() {
+        Context c = getActivity();
+        if (c == null) c = getContext();
+        return RssPrefs.aiEnabled(c);
+    }
+
+    /**
+     * v7.2af: re-applies the AI summary switch after returning from settings (the settings
+     * page can be opened from the landscape rail while an article is already in the pane).
+     * Off → cancel in-flight work, hide the panel / shadow / page glass and drop the article
+     * bottom padding; on again → bring the collapsed panel back for the open article.
+     */
+    private void syncLandAiEnabled() {
+        if (landAiPanel == null) return;
+        if (!landAiAllowed()) {
+            landAiGen++;
+            if (landAiReq != null) {
+                landAiReq.cancel();
+                landAiReq = null;
+            }
+            cancelLandAiRetry();
+            landAiRequested = false;
+            landAiExpanded = false;
+            if ("loading".equals(landAiState)) {
+                landAiState = "";
+                landAiError = "";
+            }
+            if (landAiAnim != null) {
+                landAiAnim.cancel();
+                landAiAnim = null;
+            }
+            if (landAiBodyWrap != null) {
+                landAiBodyWrap.setVisibility(View.GONE);
+                ViewGroup.LayoutParams lp = landAiBodyWrap.getLayoutParams();
+                if (lp != null) {
+                    lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                    landAiBodyWrap.setLayoutParams(lp);
+                }
+            }
+            if (landAiBg != null) {
+                landAiBg.setLive(false, false);
+                landAiBg.clearSnapshot();
+            }
+            landGlassLive = false;
+            landGlassVisible = false;
+            evalLandJs("if(window.__rssLandGlassHide)window.__rssLandGlassHide();");
+            if (landAiPanel.getVisibility() != View.GONE) landAiPanel.setVisibility(View.GONE);
+            if (landAiShadow != null && landAiShadow.getVisibility() != View.GONE) {
+                landAiShadow.setVisibility(View.GONE);
+            }
+            applyLandAiArticlePad();
+            applyLandNavInsets();
+            return;
+        }
+        if (landArticle != null && landAiPanel.getVisibility() != View.VISIBLE) {
+            landAiPanel.setVisibility(View.VISIBLE);
+            refreshLandAi();
+            applyLandAiLayout();
+            applyLandNavInsets();
+            syncLandAiShadow();
+            applyLandAiArticlePad();
+            syncLandAiGlass();
+            refreshLandGlassLive();
+            scheduleLandAiFrostCapture(160L);
+        }
+    }
+
     /** v7.2s: resets the panel for a newly opened article (cached summary reused when valid). */
     private void setLandAiArticle(RssItem use, String plain, String sig, String cached) {
         if (landAiPanel == null) return;
@@ -3775,7 +3845,18 @@ public class RssFragment extends a implements RssBus.Listener {
             setLandAiTopMargin(landAiBodyWrap, dp(8));
         }
         if (landAiBg != null) landAiBg.setSolid(0f);
-        landAiPanel.setVisibility(landArticle != null ? View.VISIBLE : View.GONE);
+        // v7.2af: honour the AI summary switch in landscape too (off → no panel)
+        boolean aiOn = landAiAllowed();
+        if (!aiOn) {
+            if (landAiBg != null) {
+                landAiBg.setLive(false, false);
+                landAiBg.clearSnapshot();
+            }
+            landGlassLive = false;
+            landGlassVisible = false;
+            evalLandJs("if(window.__rssLandGlassHide)window.__rssLandGlassHide();");
+        }
+        landAiPanel.setVisibility(landArticle != null && aiOn ? View.VISIBLE : View.GONE);
         refreshLandAi();
         applyLandAiLayout();
         applyLandNavInsets();
@@ -3784,7 +3865,7 @@ public class RssFragment extends a implements RssBus.Listener {
         if (landAiBg != null) landAiBg.setSolid(0f);
         syncLandAiGlass();
         refreshLandGlassLive();
-        scheduleLandAiFrostCapture(160L);
+        if (aiOn) scheduleLandAiFrostCapture(160L);
     }
 
     /** v7.2s/w: full-width bottom sheet in the three-pane layout; floating rounded card in fullscreen. */
@@ -3840,6 +3921,8 @@ public class RssFragment extends a implements RssBus.Listener {
 
     private void refreshLandAi() {
         if (landAiPanel == null || landAiToggle == null || landAiBody == null) return;
+        // v7.2af: nothing to refresh while the AI summary switch is off
+        if (!landAiAllowed()) return;
         Context ctx = landAiPanel.getContext();
         boolean loading = "loading".equals(landAiState);
         String loadingText = landAiAttempt > 1
@@ -3887,6 +3970,7 @@ public class RssFragment extends a implements RssBus.Listener {
 
     private void onLandAiToggleClick() {
         if (landAiPanel == null || landAiBodyWrap == null) return;
+        if (!landAiAllowed()) return;
         if (!landAiExpanded) {
             expandLandAi();
             return;
@@ -3906,6 +3990,7 @@ public class RssFragment extends a implements RssBus.Listener {
 
     private void expandLandAi() {
         if (landAiPanel == null || landAiBodyWrap == null) return;
+        if (!landAiAllowed()) return;
         landAiExpanded = true;
         if ("".equals(landAiState) || "error".equals(landAiState)) requestLandAiSummary();
         refreshLandAi();
@@ -4307,6 +4392,8 @@ public class RssFragment extends a implements RssBus.Listener {
 
     private void requestLandAiSummary() {
         if (landAiRequested) return;
+        // v7.2af: never spend an AI call when the summary switch is off
+        if (!landAiAllowed()) return;
         final Activity act = getActivity();
         if (act == null) return;
         landAiRequested = true;
@@ -4400,7 +4487,7 @@ public class RssFragment extends a implements RssBus.Listener {
         if (landArticleWeb == null) return;
         float d = getResources().getDisplayMetrics().density;
         if (d <= 0f) d = 1f;
-        if (landArticleFullscreen || landAiPanel == null || landArticle == null) {
+        if (landArticleFullscreen || landAiPanel == null || landArticle == null || !landAiAllowed()) {
             evalLandJs("(function(){var s=document.getElementById('rss-land-ai-pad');"
                     + "if(s&&s.parentNode)s.parentNode.removeChild(s);})();");
             return;
