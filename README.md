@@ -10,7 +10,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Android-5.0%2B%20(API%2017)-3ddc84?logo=android&logoColor=white" alt="Android 5.0+">
-  <a href="https://github.com/BBBBQAQ/smartisan-reader-rss/releases/latest"><img src="https://img.shields.io/badge/version-5.6.52%20(3081)-4c75da" alt="v5.6.52"></a>
+  <a href="https://github.com/BBBBQAQ/smartisan-reader-rss/releases/latest"><img src="https://img.shields.io/badge/version-5.6.53%20(3082)-4c75da" alt="v5.6.53"></a>
   <img src="https://img.shields.io/badge/package-com.bbbbqaq.smartisan.reader-8a8072" alt="package">
   <img src="https://img.shields.io/badge/license-MIT-b25b3c" alt="MIT">
 </p>
@@ -48,16 +48,16 @@
 
 ### 下载安装
 
-前往 [Releases](https://github.com/BBBBQAQ/smartisan-reader-rss/releases/latest) 下载最新安装包（如 `smartisan-reader-rss-5.6.52.apk`）：
+前往 [Releases](https://github.com/BBBBQAQ/smartisan-reader-rss/releases/latest) 下载最新安装包（如 `smartisan-reader-rss-5.6.53.apk`）：
 
 - 支持 **Android 5.0+**（minSdk 17）；首次安装直接安装即可，若之前装过不同签名版本需先卸载
   （会清空本地数据，可先在「设置 → 订阅数据」导出 OPML 备份）。
-- 校验：`shasum -a 1 smartisan-reader-rss-5.6.52.apk` 应与 Release 说明中的 SHA-1 一致。
+- 校验：`shasum -a 1 smartisan-reader-rss-5.6.53.apk` 应与 Release 说明中的 SHA-1 一致。
 - 也可以按下方[「构建指南」](#构建指南)从源码自行构建。
 
 ### 与原版的差异与升级
 
-| 维度 | 原版 锤子阅读 2.0.2 | 锤子阅读 · RSS 版 5.6.52 |
+| 维度 | 原版 锤子阅读 2.0.2 | 锤子阅读 · RSS 版 5.6.53 |
 |---|---|---|
 | 定位 | 资讯聚合 + 账号 + 推送 + 商城 | **纯 RSS 阅读器** |
 | 账号 | 需要登录 | 无需登录，零账户、零云端 |
@@ -179,7 +179,7 @@
    ▼
 apktool b → 注入 classes3.dex → zipalign → apksigner
    ▼
-build/out/锤子阅读-RSS版-5.6.52.apk
+build/out/锤子阅读-RSS版-5.6.53.apk
 ```
 
 - `rss_src/`：本项目编写的全部 Java 源码（`com.smartisan.reader.rss`，49 个文件，约 3.1 万行）。
@@ -213,7 +213,7 @@ bash scripts/build.sh
 
 脚本会依次完成：反编译原版 APK → 打补丁 → 生成引用 jar → 编译 `rss_src` → `d8` →
 `apktool b` → 注入 `classes3.dex` → `zipalign` → 签名，并输出
-`build/out/锤子阅读-RSS版-5.6.52.apk`。
+`build/out/锤子阅读-RSS版-5.6.53.apk`。
 
 - 首次构建若 `keystore/rss.keystore` 不存在，会自动用 `keytool` 生成一个（不入库）；
   也可用环境变量 `KEYSTORE` 指定已有密钥，`KEY_ALIAS` / `KEY_PASS` 默认 `rss` / `android`。
@@ -328,18 +328,19 @@ apksigner sign --ks keystore/rss.keystore --ks-pass pass:android --key-pass pass
 │   └── layout-rules-v7.md    # v7.0 阅读版面优化：50 源页面逻辑调研与通用排版规则
 └── eval/
     ├── README.md             # 验收说明
-    └── report.md             # 逐版本验收报告（v5.3 – v5.6.52）
+    └── report.md             # 逐版本验收报告（v5.3 – v5.6.53）
 ```
 
 ---
 
 ## 版本历史
 
-当前版本 **v5.6.52（3081）**。完整逐版本记录见 [`CHANGELOG.md`](CHANGELOG.md)，
+当前版本 **v5.6.53（3082）**。完整逐版本记录见 [`CHANGELOG.md`](CHANGELOG.md)，
 逐版本验收记录见 [`eval/report.md`](eval/report.md)。
 
 近期亮点：
 
+- **v5.6.53**：竖屏 AI 总结面板补全左右两侧阴影——投影由仅覆盖卡片顶边的横带改为与横屏同构的 2D 连续投影，随卡片拖动 / 展开 / 收起同步；
 - **v5.6.52**：竖屏文章页右上角图标顺序调换；横屏 AI 总结面板遵循总开关；横屏与平板适配（三栏布局、全屏双页分页、横屏 AI 总结 / 翻译面板、悬浮工具栏、侧滑退出全屏、跟随系统自动旋转）；竖屏 AI 面板内收与长按菜单精简；横屏翻译状态跨方向保持；横屏图片代理修复少数派等防盗链源；iui.su「每日分享」源优化
 - **v5.6.50**：顶栏阴影固定满强度常显（不再淡入：有订阅时静置被列表遮住、下拉刷新才露出，无订阅空态常显），峰值日 7.5% / 夜 11.5%；首页分类栏、设置、订阅管理、文章页顶栏底部统一 2px 发丝线（首页顶栏保留，其余三页叠加在柔和阴影之上），首页标签栏底部发丝线移除、仅留阴影；背景条纹底纹再调淡至日 243/240、夜 28/27
 - **v5.6.49**：阅读版面优化（50 源调研与通用排版规则：副标题 / 作者行 / 小标题蓝条 / 封面与正文图圆角 / 署名行与推广导语清理，首图同主机文件名归一化去重）、底部 AI 总结面板实时磨砂玻璃、AI 翻译渐显与滚动锚定、首页三横条筛选图标（全部 / 未读 / 已读）、顶栏阴影重写为程序化渐变 + Bayer 抖动（首页阴影仅下拉刷新时淡入且不压列表）、背景条纹底纹锐化为 1:1 双色硬边瓦片（日 244/239、夜 28/26）、主题切换过渡放缓至 860ms

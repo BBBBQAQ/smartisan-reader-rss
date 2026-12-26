@@ -211,8 +211,10 @@ public class RssArticleActivity extends BaseActivity {
     // v7.1: AI panel = translucent frosted glass over the article behind it (collapsed and expanded)
     private FrostBg frostBg;
     private Bitmap frostBmp;
-    /** v7.1h: soft shadow strip sitting just above the panel (edge definition + depth). */
+    /** v7.1h: soft shadow around the panel (edge definition + depth). v7.2ag: full 2D wrap. */
     private View aiShadow;
+    /** v7.2ag: overhang of the shadow View beyond the card on the top / left / right. */
+    private int aiShadowPad;
     private int aiPadCss = -1;
     /** v7.1b: downscale factor of the blurred backdrop snapshot (1/8 of the panel size). */
     private static final int FROST_SCALE = 8;
@@ -571,22 +573,27 @@ public class RssArticleActivity extends BaseActivity {
             // full-bleed band. Bottom stays flush with the screen edge; only the top two
             // corners repeat the 14dp radius.
             final int panelInset = dp(20);
-            // v7.1h: soft ambient shadow above the panel — gives the glass a clear edge and
-            // depth without bringing back a hairline stroke (which read as a white/black rim).
-            // The strip reaches 14dp behind the card's rounded top corners (the card is drawn
-            // over it) so the shadow hugs the corner arcs instead of ending in a straight cut.
-            // v7.1j: the shadow was far too heavy (night 75% / day 54% black) — now a subtle
-            // penumbra that only hints at the edge.
+            // v7.2ag: ONE continuous 2D drop shadow wraps the floating card — top penumbra
+            // plus a soft falloff down both side gutters, matching the landscape sheet's
+            // LandSheetShadow (v7.2y). The shadow View overhangs the card by shadowPad on
+            // top / left / right so the blurred silhouette never clamps at the bitmap edges;
+            // the card's rounded silhouette is cut out of it so no grey builds up behind the
+            // translucent glass. It follows the card's height and drag translation (syncAiShadow).
+            final int shadowPad = dp(24);
+            aiShadowPad = shadowPad;
             aiShadow = new View(this);
             float shadowR = dp(14);
             int shadowC = RssColors.isNight(this) ? 0x52000000 : 0x2c000000;
             aiShadow.setBackgroundDrawable(new PanelShadow(
-                    getResources().getDisplayMetrics().density, shadowR, dp(20), shadowC, panelInset));
+                    getResources().getDisplayMetrics().density, shadowR,
+                    shadowPad, shadowPad, shadowPad, shadowC));
             aiShadow.setClickable(false);
             aiShadow.setFocusable(false);
             RelativeLayout.LayoutParams lpSh = new RelativeLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(20) + dp(14));
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(80));
             lpSh.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+            lpSh.leftMargin = panelInset - shadowPad;
+            lpSh.rightMargin = panelInset - shadowPad;
             root.addView(aiShadow, lpSh);
             RelativeLayout.LayoutParams lpCard = new RelativeLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -600,9 +607,17 @@ public class RssArticleActivity extends BaseActivity {
                 public void onLayoutChange(View v, int left, int top, int right, int bottom,
                                            int oldLeft, int oldTop, int oldRight, int oldBottom) {
                     if (bottom - top <= 0) return;
-                    // the shadow strip is bottom-aligned like the card; lifting it by the card
-                    // height parks its shadow line (20dp down) exactly on the card's top edge
-                    if (aiShadow != null) aiShadow.setTranslationY(-(bottom - top) + dp(14));
+                    // v7.2ag: the shadow View hugs the card's full height plus the top
+                    // overhang and mirrors its translation while dragging / snapping back.
+                    if (aiShadow != null) {
+                        int wantH = (bottom - top) + aiShadowPad;
+                        ViewGroup.LayoutParams slp = aiShadow.getLayoutParams();
+                        if (slp != null && slp.height != wantH) {
+                            slp.height = wantH;
+                            aiShadow.setLayoutParams(slp);
+                        }
+                        syncAiShadow();
+                    }
                     updateAiPad(false);
                     // v7.1j: at rest the page's live CSS frosted layer owns the backdrop (and its
                     // height follows the card); while the card animates it stays on the snapshot
@@ -1820,11 +1835,12 @@ public class RssArticleActivity extends BaseActivity {
      * surface. Only the top corners are rounded; the bottom edge runs into the screen edge.
      */
     /**
-     * v7.1i: realistic soft shadow for the AI panel. Instead of a linear gradient band it
-     * rasterises the panel's rounded-top silhouette at 1/4 scale, blurs it with the same
-     * gaussian-style blur used for the glass and stretches the result over the strip above
-     * the card — a true soft falloff that hugs the rounded corners (the strip continues 14dp
-     * behind the card, which is drawn opaque over it, so only the corner gaps show the shadow).
+     * v7.2ag: ONE continuous 2D rounded-rect drop shadow around the floating portrait AI
+     * card — the same construction as the landscape sheet's LandSheetShadow (v7.2y). The
+     * card's silhouette sits on a padded bitmap (topZone / leftZone / rightZone insets) so
+     * the box blur falls off naturally above the card and down both side gutters instead of
+     * clamping at the strip edges; the rounded silhouette is cut out so the translucent
+     * glass never shows a grey band behind it. Only the penumbra outside the card paints.
      */
     static final class PanelShadow extends Drawable {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -1833,19 +1849,20 @@ public class RssArticleActivity extends BaseActivity {
         private final Path hole = new Path();
         private final float density;
         private final float radius;
-        private final float zone;
-        /** v7.2ac: horizontal inset of the card from the strip edges (same as lpCard margins). */
-        private final float insetH;
+        private final float topZone;
+        private final float leftZone;
+        private final float rightZone;
         private final int color;
         private Bitmap bmp;
         private int bmpW, bmpH;
 
-        PanelShadow(float density, float radius, float zone, int color, float insetH) {
+        PanelShadow(float density, float radius, float topZone, float leftZone, float rightZone, int color) {
             this.density = density;
             this.radius = radius;
-            this.zone = zone;
+            this.topZone = topZone;
+            this.leftZone = leftZone;
+            this.rightZone = rightZone;
             this.color = color;
-            this.insetH = Math.max(0f, insetH);
         }
 
         private Bitmap build(int w, int h) {
@@ -1858,18 +1875,18 @@ public class RssArticleActivity extends BaseActivity {
                 Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
                 p.setColor(0xff000000);
                 Path path = new Path();
-                // silhouette starts at the card top (zone below the strip top) and runs past
-                // the bottom edge so the blur clamps to full strength underneath the card.
-                // v7.2ac: keep the silhouette horizontally inset to the card's own left/right
-                // edges (with empty strip margins) so the penumbra falls off naturally outside
-                // the inset sheet instead of clamping against the bitmap edges.
-                path.addRoundRect(new RectF(insetH, zone, Math.max(insetH, w - insetH), h + radius),
+                // silhouette sits on the padded bitmap: leftZone / rightZone / topZone match
+                // the View's overhang around the card, and the bottom runs past the bitmap
+                // edge so the blur stays at full strength below the card.
+                path.addRoundRect(new RectF(leftZone, topZone,
+                                Math.max(leftZone, w - rightZone), h + radius),
                         new float[]{radius, radius, radius, radius, 0, 0, 0, 0}, Path.Direction.CW);
                 c.drawPath(path, p);
                 int[] px = new int[bw * bh];
                 bm.getPixels(px, 0, bw, 0, 0, bw, bh);
-                // v7.1j: ~6dp sigma at 1/4 scale — a tighter, subtler penumbra (~18dp reach)
-                RssFrost.blur(px, bw, bh, Math.max(1, Math.round(6f * density / scale)), RssFrost.PASSES);
+                float sig = 7.0f * density / scale;
+                int r = Math.max(1, (int) Math.round((Math.sqrt(4.0 * sig * sig + 1.0) - 1.0) * 0.5));
+                RssFrost.blur(px, bw, bh, r, RssFrost.PASSES);
                 bm.setPixels(px, 0, bw, 0, 0, bw, bh);
             } catch (Throwable ignored) {
             }
@@ -1881,18 +1898,18 @@ public class RssArticleActivity extends BaseActivity {
             android.graphics.Rect b = getBounds();
             if (b.isEmpty()) return;
             if (bmp == null || bmpW != b.width() || bmpH != b.height()) {
+                if (bmp != null && !bmp.isRecycled()) bmp.recycle();
                 bmp = build(b.width(), b.height());
                 bmpW = b.width();
                 bmpH = b.height();
             }
             paint.setAlpha(Color.alpha(color));
             dst.set(b.left, b.top, b.right, b.bottom);
-            // v7.1l: the card is translucent glass, so the part of the shadow strip that sits
-            // behind it would show through as a grey band ending in a hard line 14dp below the
-            // card's top edge (the strip's bottom). Cut the card's rounded silhouette out of
-            // the shadow so only the penumbra outside the glass is ever painted.
-            holeRect.set(b.left + insetH, b.top + zone,
-                    Math.max(b.left + insetH, b.right - insetH), b.bottom + radius * 2f);
+            // v7.1l: the card is translucent glass, so the part of the shadow that sits
+            // behind it would show through as a grey band; cut the card's rounded silhouette
+            // out of the shadow so only the penumbra outside the glass is ever painted.
+            holeRect.set(b.left + leftZone, b.top + topZone,
+                    Math.max(b.left + leftZone, b.right - rightZone), b.bottom + radius * 2f);
             hole.reset();
             hole.addRoundRect(holeRect, new float[]{radius, radius, radius, radius, 0, 0, 0, 0},
                     Path.Direction.CW);
@@ -2898,6 +2915,7 @@ public class RssArticleActivity extends BaseActivity {
                             // follow the finger; the card never moves above its resting place
                             float ty = Math.max(0f, dy);
                             aiCard.setTranslationY(ty);
+                            syncAiShadow();
                             // v7.1k: keep the snapshot glued to the article while the card is
                             // dragged (its resting capture is offset back by the translation)
                             if (frostBg != null) frostBg.setContentShift(-ty);
@@ -2995,6 +3013,7 @@ public class RssArticleActivity extends BaseActivity {
         }
         aiExpanded = true;
         aiCard.setTranslationY(0f);
+        syncAiShadow();
         if ("".equals(aiState) || "error".equals(aiState)) {
             requestAiSummary();
         }
@@ -3016,6 +3035,12 @@ public class RssArticleActivity extends BaseActivity {
 
     private ValueAnimator cardBackAnim;
 
+    /** v7.2ag: keeps the portrait AI card's 2D shadow glued to the card's drag translation. */
+    private void syncAiShadow() {
+        if (aiShadow == null || aiCard == null) return;
+        aiShadow.setTranslationY(aiCard.getTranslationY());
+    }
+
     /**
      * v7.1k: eases the dragged card back to its resting translation while keeping the snapshot
      * glued to the article (contentShift = -translationY), so the glass does not slide over the
@@ -3032,6 +3057,7 @@ public class RssArticleActivity extends BaseActivity {
         final float startTy = aiCard.getTranslationY();
         if (Math.abs(startTy) < 0.5f) {
             aiCard.setTranslationY(0f);
+            syncAiShadow();
             if (frostBg != null) frostBg.setContentShift(0f);
             if (liveAfter) frostUseLive(false);
             return;
@@ -3044,6 +3070,7 @@ public class RssArticleActivity extends BaseActivity {
             public void onAnimationUpdate(ValueAnimator a) {
                 float ty = ((Float) a.getAnimatedValue()).floatValue();
                 if (aiCard != null) aiCard.setTranslationY(ty);
+                syncAiShadow();
                 if (frostBg != null) frostBg.setContentShift(-ty);
             }
         });
@@ -3053,6 +3080,7 @@ public class RssArticleActivity extends BaseActivity {
                 if (cardBackAnim != a) return;
                 cardBackAnim = null;
                 if (aiCard != null) aiCard.setTranslationY(0f);
+                syncAiShadow();
                 if (frostBg != null) frostBg.setContentShift(0f);
                 if (liveAfter) frostUseLive(false);
             }
@@ -3258,7 +3286,10 @@ public class RssArticleActivity extends BaseActivity {
                 aiBodyWrap.setLayoutParams(lp);
             }
         }
-        if (aiCard != null) aiCard.setTranslationY(0f);
+        if (aiCard != null) {
+            aiCard.setTranslationY(0f);
+            syncAiShadow();
+        }
         frostCaptureScrollY = 0;
         if (frostBg != null) {
             frostBg.setSolid(0f);

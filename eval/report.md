@@ -3251,6 +3251,22 @@
   - 单测：Unit50 新增 `testV72af`（3 条：图标顺序、总开关门控、onResume 同步与请求/内边距/收缩守卫），`pass=1338 fail=0`。
 - 截图：`work/shots/v72af/` 与 `smartisan-reader-rss/screenshots/v72af/` 各 12 张（手机亮色 9 张、平板深色 3 张），清单一致。
 
+## 三十一、v7.2ag 竖屏 AI 总结卡片补全左右两侧阴影 / 2D 连续投影（2026-12-26）
+
+- 用户反馈：「ai总结在竖屏的阴影表现不对，两边没阴影」。
+- 根因：竖屏 `RssArticleActivity` 的 `PanelShadow` 仍是 v7.1 时代的 34dp 横带（`dp(20) + dp(14)`，只位于卡片顶边上下），剪影虽内缩 20dp 让上方 blur 落入左右边距，但卡片顶边以下沿高度的两侧完全没有阴影层，视觉上只有「顶上一道影」，浮起卡片的两侧发虚。
+- 实现：
+  - 竖屏阴影改为与横屏 `LandSheetShadow`（v7.2y）同构的单一 2D 圆角矩形投影：`PanelShadow(float density, float radius, float topZone, float leftZone, float rightZone, int color)`，剪影 `RectF(leftZone, topZone, Math.max(leftZone, w - rightZone), h + radius)` 绘于带留白的 1/4 位图再 `RssFrost.blur`（7dp 等效 sigma），`holeRect` 仍按卡片圆角轮廓裁空，只绘制玻璃外的半影。
+  - 阴影 View 顶部 / 左右各外扩 `shadowPad = dp(24)`（`lpSh.leftMargin/rightMargin = panelInset - shadowPad`），高度随卡片 `(bottom - top) + aiShadowPad` 在 `onLayoutChange` 中同步，覆盖卡片整个高度；日 / 夜色值保持 `0x2c000000 / 0x52000000` 不变。
+  - 新增 `syncAiShadow()` 将 `aiCard.getTranslationY()` 同步到阴影，在拖动跟随、回弹动画每帧、展开 / 收起与切文章复位处调用，保证阴影与卡片始终贴合不脱节。
+- 验证（rss35 API 35）：
+  - 手机 1080×2400@420 亮色：《宋代瓷器的颜色》折叠与展开状态卡片左右 20dp 边距均出现由卡边向外渐隐的柔和阴影（横向采样：屏幕边 255 → 卡边 239），展开后阴影沿整高两侧连续；标题栏下拉收起后阴影随卡片回落正常。
+  - 手机深色：折叠 / 展开两侧阴影正常（屏幕边 27 → 卡边 24），横屏旋转再转回竖屏后阴影随重建卡片恢复；`FATAL EXCEPTION` 0 条。
+  - 平板 2560×1600@320 深色：三栏 + 横屏文章（走 `LandSheetShadow`）显示不受影响；1600×2560 竖屏文章页卡片两侧阴影正常。
+  - 单测：Unit50 新增 `testV72ag`（4 条：阴影 View 外扩、三段 zone 与 7dp blur、`syncAiShadow` 跟随高度与拖动、复位路径），并更新 v7.1h / v7.1j / v7.1l / v7.2ac 旧断言，`pass=1342 fail=0`。
+- 截图：`work/shots/v72ag/` 与 `smartisan-reader-rss/screenshots/v72ag/` 各 8 张（手机亮色 3、手机深色 3、平板深色 2），清单一致。
+- 产物：三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72ag.apk` = 顶层 `锤子阅读-RSS版.apk`，20,016,186 字节，sha1 `eb213e88078c146c5792d81812779520852c04a5`，sha256 `ef50d728349dc207a943c5bdfc770707b88a82436d4613a24a236e69b88cbc21`，aapt 仍 `5.6.52 / 3081`）；按默认约定未升版本号、未提交、未推送。
+
 ## 一百一十、v5.6.52（3081）发布汇总与 GitHub 同步：替换并撤下 v5.6.51（2026-12-26）
 
 - 版本号：`5.6.51 / 3080` → `5.6.52 / 3081`（五处同步：`RssSettingsActivity` 7 处、`RssUpdate.CURRENT_VERSION`、`apktool_full/apktool.yml`、`AndroidManifest.xml` platformBuild、`eval/Compare.java` 标签）；Unit50 版本断言同步（`isNewer` 用例指向 `v5.6.53`），`pass=1338 fail=0`。
