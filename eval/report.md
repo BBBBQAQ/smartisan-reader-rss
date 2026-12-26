@@ -3267,6 +3267,15 @@
 - 截图：`work/shots/v72ag/` 与 `smartisan-reader-rss/screenshots/v72ag/` 各 8 张（手机亮色 3、手机深色 3、平板深色 2），清单一致。
 - 产物：三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72ag.apk` = 顶层 `锤子阅读-RSS版.apk`，20,016,186 字节，sha1 `eb213e88078c146c5792d81812779520852c04a5`，sha256 `ef50d728349dc207a943c5bdfc770707b88a82436d4613a24a236e69b88cbc21`，aapt 仍 `5.6.52 / 3081`）；按默认约定未升版本号、未提交、未推送。
 
+## 一百一十一、v5.6.53（3082）发布汇总与 GitHub 同步（2026-12-26）
+
+- 版本号：`5.6.52 / 3081` → `5.6.53 / 3082`（五处同步：`RssSettingsActivity` 7 处、`RssUpdate.CURRENT_VERSION`、`apktool_full/apktool.yml`、`AndroidManifest.xml` platformBuild、`eval/Compare.java` 标签）；Unit50 版本断言同步（`isNewer` 用例改指向 `v5.6.54`、`!isNewer` 指向 `v5.6.53`），`pass=1342 fail=0`。
+- 合并内容：v7.2ag 竖屏 AI 总结卡片阴影修复（见第三十一节）——`PanelShadow` 2D 连续投影补全卡片左右两侧阴影并随卡片拖动 / 展开 / 收起同步。
+- 验证（rss35 API 35）：安装新包后打开设置页滚动至底部，关于卡片显示「版本 5.6.53」，`FATAL EXCEPTION` 0；阴影行为沿用 v7.2ag 实测（手机亮 / 深色折叠与展开、下拉收起、横竖屏往返，平板三栏与竖屏）。
+- 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v5653.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（20,016,186 字节，sha1 `f34bff813e231f15b41e9b3a5a42c382a3c4f61e`，sha256 `805a7bb15fa224e72f0ab56fcb51aea96999d1ce2a5f286c5c72533b386042e5`，aapt `3082 / 5.6.53`，签名证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变）。
+- 仓库同步：`rss_src`（`RssArticleActivity` / `RssSettingsActivity` / `RssUpdate`）、overlay（`AndroidManifest.xml`、`apktool.yml`）、eval（`Compare.java`、`README`、`report`）、`CHANGELOG.md`（v5.6.53 条目）、`README.md`（版本徽章 / 下载名 / 差异表 / 亮点）、`screenshots/v72ag`（8 张）与 `screenshots/v5653`（1 张，设置页版本号）。
+- GitHub：release 提交 `370a53a`（tag `v5.6.53`）已推送；Release https://github.com/BBBBQAQ/smartisan-reader-rss/releases/tag/v5.6.53 （Latest，资产 `smartisan-reader-rss-5.6.53.apk`，20,016,186 字节，回下 sha1 / sha256 与本地一致）；docs 提交记录本节。
+
 ## 一百一十、v5.6.52（3081）发布汇总与 GitHub 同步：替换并撤下 v5.6.51（2026-12-26）
 
 - 版本号：`5.6.51 / 3080` → `5.6.52 / 3081`（五处同步：`RssSettingsActivity` 7 处、`RssUpdate.CURRENT_VERSION`、`apktool_full/apktool.yml`、`AndroidManifest.xml` platformBuild、`eval/Compare.java` 标签）；Unit50 版本断言同步（`isNewer` 用例指向 `v5.6.53`），`pass=1338 fail=0`。
