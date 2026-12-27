@@ -10,7 +10,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Android-5.0%2B%20(API%2017)-3ddc84?logo=android&logoColor=white" alt="Android 5.0+">
-  <a href="https://github.com/BBBBQAQ/smartisan-reader-rss/releases/latest"><img src="https://img.shields.io/badge/version-5.6.53%20(3082)-4c75da" alt="v5.6.53"></a>
+  <a href="https://github.com/BBBBQAQ/smartisan-reader-rss/releases/latest"><img src="https://img.shields.io/badge/version-6.0.0%20(3083)-4c75da" alt="v6.0.0"></a>
   <img src="https://img.shields.io/badge/package-com.bbbbqaq.smartisan.reader-8a8072" alt="package">
   <img src="https://img.shields.io/badge/license-MIT-b25b3c" alt="MIT">
 </p>
@@ -42,33 +42,33 @@
 **锤子阅读 · RSS 版**（包名 `com.bbbbqaq.smartisan.reader`）基于原版「锤子阅读」2.0.2 深度改造，
 是一个**纯 RSS 阅读器**：不登录、不推送、无广告、无统计，数据全部保存在本机 SQLite。
 
-新增功能全部以独立模块 `com.smartisan.reader.rss` 编写（49 个文件、约 3.1 万行 Java），
+新增功能全部以独立模块 `com.smartisan.reader.rss` 编写（52 个文件、约 3.3 万行 Java），
 编译为 `classes3.dex` 后注入原版 APK；原版仅保留界面骨架、WebView 与少量基础组件，
 其余登录、推送、统计、播放器等组件均已移除。
 
 ### 下载安装
 
-前往 [Releases](https://github.com/BBBBQAQ/smartisan-reader-rss/releases/latest) 下载最新安装包（如 `smartisan-reader-rss-5.6.53.apk`）：
+前往 [Releases](https://github.com/BBBBQAQ/smartisan-reader-rss/releases/latest) 下载最新安装包（如 `smartisan-reader-rss-6.0.0.apk`）：
 
 - 支持 **Android 5.0+**（minSdk 17）；首次安装直接安装即可，若之前装过不同签名版本需先卸载
   （会清空本地数据，可先在「设置 → 订阅数据」导出 OPML 备份）。
-- 校验：`shasum -a 1 smartisan-reader-rss-5.6.53.apk` 应与 Release 说明中的 SHA-1 一致。
+- 校验：`shasum -a 1 smartisan-reader-rss-6.0.0.apk` 应与 Release 说明中的 SHA-1 一致。
 - 也可以按下方[「构建指南」](#构建指南)从源码自行构建。
 
 ### 与原版的差异与升级
 
-| 维度 | 原版 锤子阅读 2.0.2 | 锤子阅读 · RSS 版 5.6.53 |
+| 维度 | 原版 锤子阅读 2.0.2 | 锤子阅读 · RSS 版 6.0.0 |
 |---|---|---|
 | 定位 | 资讯聚合 + 账号 + 推送 + 商城 | **纯 RSS 阅读器** |
 | 账号 | 需要登录 | 无需登录，零账户、零云端 |
-| 内容来源 | 官方推荐频道 | 任意 RSS / Atom 订阅；粘贴网站地址可自动发现订阅源；支持关键词搜索订阅源 |
+| 内容来源 | 官方推荐频道 | 任意 RSS / Atom 订阅；粘贴网站地址可自动发现订阅源；支持关键词搜索订阅源；添加订阅内置 5 类 18 个精选中文 RSS 推荐（可按分类切换，长按查看主页预览） |
 | 订阅组织 | 单一列表 | 分类文件夹：新建 / 重命名 / 排序 / 删除；OPML 导入导出 |
 | 首页 | 原版信息流 | 分类标签 + 未读角标、筛选（全部 / 未读 / 已读）、关键词搜索、下拉刷新、分页加载、返回保持位置 |
 | 订阅源主页 | 无独立入口 | 订阅源「查看主页」弹窗式媒体主页：封面报头（最新文章首图，无图时随机传统色纯色封面＋思源宋体标题与文章计数）、「标为已读」「刷新」胶囊操作栏、本源文章列表；上下篇限定在本源内 |
 | 文章排版 | 官方正文 | **规则排版引擎**：正文提取、图片保全与图注、广告 / 分享 / 导航噪音清理、代码块、表格自适应不重叠、中文两端对齐、引用、小标题层级统一 |
 | 上下篇 | 返回列表再点下一篇 | 文章页顶部下拉读上一篇、尾部上滑读下一篇：随页 1:1 平滚、双页零重载交接、居中胶囊提示（带柔和晕影）；只看未读模式下按进入时的有序序列判定，来回切换不跳篇 |
 | 横屏与平板 | 仅竖屏 | 横屏自动切换多栏布局：侧栏图标 + 竖排分类 + 列表 + 详情，手机 / 平板自适应；全屏双页分页阅读、横向跟手翻页；横屏 AI 总结与翻译面板；横竖屏翻译状态保持；方位遵循系统自动旋转开关 |
-| 弹窗 | 无独立弹窗样式 | 所有弹窗统一 16dp 内容槽位、紧凑高度；四周半分辨率位图自绘柔和晕影，浅 / 深色随主题 |
+| 弹窗 | 无独立弹窗样式 | 所有弹窗统一 16dp 内容槽位、紧凑高度；四周半分辨率位图自绘柔和晕影，浅 / 深色随主题；横屏统一居中于屏幕中央 |
 | 字体 | 系统默认 | 内置思源黑体 / 思源宋体，字号五档分别可调，文章页内可快捷切换 |
 | 外观 | 浅色 | 跟随系统 / 浅色 / 深色，夜间模式完整适配列表、文章与弹窗；全界面 edge-to-edge 沉浸系统栏，文本对比度按 WCAG 2.1 校准（≥ 4.5:1） |
 | 刷新 | 在线拉取 | 条件请求（ETag / Last-Modified）与 304 复用、最多 4 线程并发、单源保留 200 篇并只清理已读旧文 |
@@ -85,9 +85,9 @@
 
 ### 订阅与更新
 
-- **任意 RSS / Atom**：粘贴订阅链接，或直接粘贴网站地址自动发现订阅源；支持关键词搜索公开订阅源。
+- **任意 RSS / Atom**：粘贴订阅链接，或直接粘贴网站地址自动发现订阅源；支持关键词搜索公开订阅源；添加订阅弹窗内置 5 类 18 个精选中文 RSS 推荐，按分类切换，点击即可订阅、长按可查看主页预览。
 - **分类文件夹**：订阅按分类整理，文件夹可新建、重命名、排序、删除，首页标签顺序同步；OPML 导入去重、导出保留分类。
-- **订阅源主页**：以弹窗卡片展示单个订阅的封面报头与本源文章列表，支持一键「标为已读」「刷新」，上下篇只在本源内切换。
+- **订阅源主页**：以弹窗卡片展示单个订阅的封面报头与本源文章列表，支持一键「标为已读」「刷新」，上下篇只在本源内切换；推荐列表长按亦可只读预览主页。
 - **高效刷新**：ETag / Last-Modified 条件请求与 304 复用，最多 4 线程并发，单个订阅保留最近 200 篇。
 - **后台定时刷新**：关 / 30 分钟 / 1 小时 / 6 小时 / 24 小时，开机自动恢复，未联网时跳过。
 
@@ -179,10 +179,10 @@
    ▼
 apktool b → 注入 classes3.dex → zipalign → apksigner
    ▼
-build/out/锤子阅读-RSS版-5.6.53.apk
+build/out/锤子阅读-RSS版-6.0.0.apk
 ```
 
-- `rss_src/`：本项目编写的全部 Java 源码（`com.smartisan.reader.rss`，49 个文件，约 3.1 万行）。
+- `rss_src/`：本项目编写的全部 Java 源码（`com.smartisan.reader.rss`，52 个文件，约 3.3 万行）。
 - `overlay/`：写入反编译工程的配置与资源 —— 精简后的 `AndroidManifest.xml`、`apktool.yml`、
   新增的选择器与图标（含夜间版、自适应应用图标）、`layout-night` / `values-night`、思源字体、桌面小部件布局与资源、一个新增 smali 内部类，
   以及 11 枚重新绘制的标题栏图标。
@@ -213,7 +213,7 @@ bash scripts/build.sh
 
 脚本会依次完成：反编译原版 APK → 打补丁 → 生成引用 jar → 编译 `rss_src` → `d8` →
 `apktool b` → 注入 `classes3.dex` → `zipalign` → 签名，并输出
-`build/out/锤子阅读-RSS版-5.6.53.apk`。
+`build/out/锤子阅读-RSS版-6.0.0.apk`。
 
 - 首次构建若 `keystore/rss.keystore` 不存在，会自动用 `keytool` 生成一个（不入库）；
   也可用环境变量 `KEYSTORE` 指定已有密钥，`KEY_ALIAS` / `KEY_PASS` 默认 `rss` / `android`。
@@ -315,6 +315,8 @@ apksigner sign --ks keystore/rss.keystore --ks-pass pass:android --key-pass pass
 │       ├── RssAutoRefresh.java / RssRefreshReceiver.java / RssBootReceiver.java  # 后台定时刷新
 │       ├── RssDiskCache.java / ImgLoader.java  # 缩略图与文章图片缓存
 │       ├── RssDialog.java / RssDialogs.java    # 弹窗与交互
+│       ├── RssRecommends.java        # 精选中文 RSS 推荐数据（5 类 18 源）
+│       ├── RssSites.java / RssOschina.java  # 推荐源站点级排版清理与开源中国接口正文
 │       ├── RssFeedDialog.java        # 订阅源「媒体主页」弹窗（封面报头、操作栏、本源文章列表）
 │       ├── RssThemeTransition.java   # 主题切换「开灯 / 关灯」快照溶解过渡
 │       └── ...
@@ -328,18 +330,19 @@ apksigner sign --ks keystore/rss.keystore --ks-pass pass:android --key-pass pass
 │   └── layout-rules-v7.md    # v7.0 阅读版面优化：50 源页面逻辑调研与通用排版规则
 └── eval/
     ├── README.md             # 验收说明
-    └── report.md             # 逐版本验收报告（v5.3 – v5.6.53）
+    └── report.md             # 逐版本验收报告（v5.3 – v6.0.0）
 ```
 
 ---
 
 ## 版本历史
 
-当前版本 **v5.6.53（3082）**。完整逐版本记录见 [`CHANGELOG.md`](CHANGELOG.md)，
+当前版本 **v6.0.0（3083）**。完整逐版本记录见 [`CHANGELOG.md`](CHANGELOG.md)，
 逐版本验收记录见 [`eval/report.md`](eval/report.md)。
 
 近期亮点：
 
+- **v6.0.0**：添加订阅弹窗新增 5 类 18 个精选中文 RSS 推荐（分类标签切换、点击订阅、长按查看主页预览），18 个推荐源逐站排版与抓取优化（什么值得买桌面 UA 抓取全文、界面新闻图文去重与导语 / 署名整理等）；AI 总结面板收起态更低调、展开按内容自适应，生成后柔和展开；添加订阅窗口从编辑窗返回后不再缩小；横屏全部弹窗统一居中于屏幕中央；订阅管理页长按订阅源改为弹出管理菜单；
 - **v5.6.53**：竖屏 AI 总结面板补全左右两侧阴影——投影由仅覆盖卡片顶边的横带改为与横屏同构的 2D 连续投影，随卡片拖动 / 展开 / 收起同步；
 - **v5.6.52**：竖屏文章页右上角图标顺序调换；横屏 AI 总结面板遵循总开关；横屏与平板适配（三栏布局、全屏双页分页、横屏 AI 总结 / 翻译面板、悬浮工具栏、侧滑退出全屏、跟随系统自动旋转）；竖屏 AI 面板内收与长按菜单精简；横屏翻译状态跨方向保持；横屏图片代理修复少数派等防盗链源；iui.su「每日分享」源优化
 - **v5.6.50**：顶栏阴影固定满强度常显（不再淡入：有订阅时静置被列表遮住、下拉刷新才露出，无订阅空态常显），峰值日 7.5% / 夜 11.5%；首页分类栏、设置、订阅管理、文章页顶栏底部统一 2px 发丝线（首页顶栏保留，其余三页叠加在柔和阴影之上），首页标签栏底部发丝线移除、仅留阴影；背景条纹底纹再调淡至日 243/240、夜 28/27

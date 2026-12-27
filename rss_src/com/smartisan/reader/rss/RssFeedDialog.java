@@ -89,6 +89,10 @@ public final class RssFeedDialog implements RssBus.Listener {
     private final Activity activity;
     private final Context appCtx;
     private final long feedId;
+    /** v7.2ap: preview mode — a recommended feed viewed before subscribing (no DB writes). */
+    private final boolean preview;
+    private final String previewInput;
+    private final String previewCategory;
     private final Runnable onDismiss;
     private String feedTitle;
 
@@ -133,6 +137,21 @@ public final class RssFeedDialog implements RssBus.Listener {
         this.activity = activity;
         this.appCtx = activity.getApplicationContext();
         this.feedId = feedId;
+        this.preview = false;
+        this.previewInput = null;
+        this.previewCategory = null;
+        this.feedTitle = title;
+        this.onDismiss = onDismiss;
+    }
+
+    /** v7.2ap: preview sheet for a feed that is not subscribed yet. */
+    private RssFeedDialog(Activity activity, String title, String feedUrl, String category, Runnable onDismiss) {
+        this.activity = activity;
+        this.appCtx = activity.getApplicationContext();
+        this.feedId = 0L;
+        this.preview = true;
+        this.previewInput = feedUrl;
+        this.previewCategory = category;
         this.feedTitle = title;
         this.onDismiss = onDismiss;
     }
@@ -156,6 +175,20 @@ public final class RssFeedDialog implements RssBus.Listener {
         RssFeedDialog prev = active();
         if (prev != null) prev.dismiss();
         RssFeedDialog d = new RssFeedDialog(activity, feedId, title, onDismiss);
+        d.open(pickFallbackTint());
+    }
+
+    /**
+     * v7.2ap: opens the media-home sheet for a recommended feed without subscribing to it.
+     * The feed is fetched in memory (no DB rows, no unread counts); the sheet hides
+     * "标为已读" and shows a "预览" meta line instead.
+     */
+    public static void showPreview(Activity activity, String title, String feedUrl,
+                                   String category, Runnable onDismiss) {
+        if (activity == null || TextUtils.isEmpty(feedUrl) || activity.isFinishing()) return;
+        RssFeedDialog prev = active();
+        if (prev != null) prev.dismiss();
+        RssFeedDialog d = new RssFeedDialog(activity, title, feedUrl, category, onDismiss);
         d.open(pickFallbackTint());
     }
 
@@ -368,6 +401,7 @@ public final class RssFeedDialog implements RssBus.Listener {
 
         markBtn = pillButton("标为已读", true, fallbackTint);
         markBtn.setContentDescription("标为已读");
+        if (preview) markBtn.setVisibility(View.GONE);
         markBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -426,6 +460,7 @@ public final class RssFeedDialog implements RssBus.Listener {
         }
         adapter = new RssAdapter(activity);
         adapter.setHideFeedTitle(true);
+        if (preview) adapter.setPreviewMode(true);
         listView.setAdapter(adapter);
         listView.setNoMoreText(getString(R.string.no_article));
         listView.setVisibility(View.VISIBLE);
@@ -436,6 +471,16 @@ public final class RssFeedDialog implements RssBus.Listener {
                 if (idx < 0 || idx >= adapter.getCount()) return;
                 RssItem it = (RssItem) adapter.getItem(idx);
                 if (it == null) return;
+                if (preview) {
+                    // v7.2ap: preview articles are not in the DB — open them directly and
+                    // leave read state / feed scope untouched.
+                    if (isLandscapeHost() && RssBus.openLandscapeFullscreen(it)) {
+                        dismiss();
+                        return;
+                    }
+                    RssArticleActivity.open(activity, it, null, null, false, 0L);
+                    return;
+                }
                 RssStore.get(appCtx).setRead(it.id, true);
                 it.read = true;
                 adapter.notifyDataSetChanged();
@@ -784,9 +829,14 @@ public final class RssFeedDialog implements RssBus.Listener {
             feedTitle = title;
         }
         titleView.setText(title);
-        String cat = RssStore.displayCategory(feed == null ? "" : feed.category);
+        String cat = preview
+                ? RssStore.displayCategory(previewCategory == null ? "" : previewCategory)
+                : RssStore.displayCategory(feed == null ? "" : feed.category);
         String sub;
-        if (feedError) {
+        if (preview) {
+            if (feedError) sub = cat + " · 预览加载失败";
+            else sub = cat + " · 预览 · " + totalCount + " 篇文章";
+        } else if (feedError) {
             sub = cat + " · " + totalCount + " 篇文章 · 上次刷新失败";
         } else if (unreadCount > 0) {
             sub = cat + " · " + totalCount + " 篇文章 · " + unreadCount + " 篇未读";
@@ -923,12 +973,14 @@ public final class RssFeedDialog implements RssBus.Listener {
 
     @Override
     public void onFeedsChanged() {
+        if (preview) return;
         loadHeaderOnly();
         loadData(false);
     }
 
     @Override
     public void onArticlesChanged() {
+        if (preview) return;
         loadHeaderOnly();
         loadData(false);
     }
@@ -943,6 +995,10 @@ public final class RssFeedDialog implements RssBus.Listener {
     }
 
     private void loadHeaderOnly() {
+        if (preview) {
+            bindHeader();
+            return;
+        }
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -1002,7 +1058,138 @@ public final class RssFeedDialog implements RssBus.Listener {
         }
     }
 
+    // ------------------------------------------------------------------ preview (v7.2ap)
+
+    /** Fetches the recommended feed in memory and fills the list without touching the DB. */
+    private void loadPreview(final boolean showLoading) {
+        final int gen = ++loadGen;
+        pullResetSeq++;
+        loading = true;
+        loadingMore = false;
+        hasMore = false;
+        if (showLoading && stateView != null) stateView.b();
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                RssService.PreviewResult pr = null;
+                String err = null;
+                try {
+                    pr = RssService.previewFeed(previewInput);
+                } catch (Throwable t) {
+                    err = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+                }
+                final RssService.PreviewResult fPr = pr;
+                final String fErr = err;
+                runOnUi(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (dismissed || gen != loadGen) return;
+                        loading = false;
+                        applyPreview(fPr, fErr);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private boolean refreshPreview() {
+        refreshing = true;
+        pullResetSeq++;
+        resetListAnchor();
+        armRefreshWatchdog();
+        final int gen = ++loadGen;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                RssService.PreviewResult pr = null;
+                String err = null;
+                try {
+                    pr = RssService.previewFeed(previewInput);
+                } catch (Throwable t) {
+                    err = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+                }
+                final RssService.PreviewResult fPr = pr;
+                final String fErr = err;
+                runOnUi(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (dismissed || gen != loadGen) return;
+                        finishRefresh();
+                        resetPullState(1);
+                        applyPreview(fPr, fErr);
+                        if (fPr == null) {
+                            toast("刷新失败，请检查网络连接");
+                        } else if (fPr.items == null || fPr.items.isEmpty()) {
+                            toast("该订阅源暂无文章");
+                        } else {
+                            toast("已刷新");
+                        }
+                    }
+                });
+            }
+        }).start();
+        return true;
+    }
+
+    private void applyPreview(RssService.PreviewResult pr, String err) {
+        if (adapter == null) return;
+        if (pr == null) {
+            feedError = true;
+            totalCount = 0;
+            unreadCount = 0;
+            hasMore = false;
+            adapter.setItems(new ArrayList<RssItem>());
+            showPreviewError(err);
+            updateFooterState();
+            bindHeader();
+            return;
+        }
+        feedError = false;
+        List<RssItem> items = new ArrayList<RssItem>();
+        if (pr.items != null) {
+            for (int i = 0; i < pr.items.size(); i++) {
+                RssItem src = pr.items.get(i);
+                if (src == null) continue;
+                // never persisted: zero ids keep read-state and neighbour lookups away from the DB
+                src.id = 0L;
+                src.feedId = 0L;
+                src.read = false;
+                if (TextUtils.isEmpty(src.feedTitle)) src.feedTitle = feedTitle;
+                items.add(src);
+            }
+        }
+        totalCount = items.size();
+        unreadCount = 0;
+        hasMore = false;
+        adapter.setItems(items);
+        if (items.isEmpty()) {
+            showEmptyState(false);
+        } else if (stateView != null) {
+            stateView.a();
+        }
+        updateFooterState();
+        bindHeader();
+    }
+
+    private void showPreviewError(String err) {
+        if (stateView == null) return;
+        final View.OnClickListener retry = new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (!refreshCurrent()) resetPullState(1);
+            }
+        };
+        String detail = err == null || err.length() == 0 ? "请检查网络后重试" : err;
+        stateView.a(false, "预览加载失败", detail, getString(R.string.refresh), retry);
+        styleStateActionButton();
+    }
+
     private void loadData(boolean first) {
+        if (preview) {
+            boolean showLoading = adapter == null || adapter.getItems().isEmpty();
+            loadPreview(showLoading);
+            return;
+        }
         final int gen = ++loadGen;
         pullResetSeq++;
         loading = true;
@@ -1139,6 +1326,10 @@ public final class RssFeedDialog implements RssBus.Listener {
     }
 
     private void loadMore() {
+        if (preview) {
+            resetPullState(0);
+            return;
+        }
         if (loading || loadingMore || refreshing || !hasMore) return;
         if (adapter == null || adapter.getCount() == 0) return;
         final int gen = loadGen;
@@ -1239,6 +1430,7 @@ public final class RssFeedDialog implements RssBus.Listener {
 
     private boolean refreshCurrent() {
         if (dismissed || refreshing) return false;
+        if (preview) return refreshPreview();
         refreshing = true;
         pullResetSeq++;
         resetListAnchor();
@@ -1281,6 +1473,7 @@ public final class RssFeedDialog implements RssBus.Listener {
     // ------------------------------------------------------------------ mark read
 
     private void markAllRead() {
+        if (preview) return;
         new Thread(new Runnable() {
             @Override
             public void run() {

@@ -32,6 +32,8 @@ public class RssAdapter extends BaseAdapter {
     private final int marginRightWithThumb;
     /** v5.6.45: when true the meta line omits the feed title (used inside a feed's own page). */
     private boolean hideFeedTitle;
+    /** v7.2ap: feed preview sheet — bright titles and no unread dots (nothing is tracked). */
+    private boolean previewMode;
 
     public RssAdapter(Context context) {
         this.context = context;
@@ -63,6 +65,14 @@ public class RssAdapter extends BaseAdapter {
     public void setHideFeedTitle(boolean hide) {
         if (hideFeedTitle != hide) {
             hideFeedTitle = hide;
+            notifyDataSetChanged();
+        }
+    }
+
+    /** v7.2ap: preview rows are not subscribed articles, so unread styling is suppressed. */
+    public void setPreviewMode(boolean preview) {
+        if (previewMode != preview) {
+            previewMode = preview;
             notifyDataSetChanged();
         }
     }
@@ -101,7 +111,7 @@ public class RssAdapter extends BaseAdapter {
         }
         RssItem it = items.get(position);
         h.title.setText(it.title == null ? "" : it.title);
-        h.title.setTextColor(it.read ? RssColors.titleRead(context) : RssColors.title(context));
+        h.title.setTextColor((it.read && !previewMode) ? RssColors.titleRead(context) : RssColors.title(context));
 
         String sum = it.summary == null ? "" : it.summary.trim();
         if (sum.length() == 0) sum = RssParser.summaryFrom(it.content);
@@ -145,7 +155,7 @@ public class RssAdapter extends BaseAdapter {
             h.thumb.setVisibility(View.GONE);
             h.thumb.setTag(0x7e500001, null);
         }
-        h.dot.setVisibility(it.read ? View.INVISIBLE : View.VISIBLE);
+        h.dot.setVisibility((it.read || previewMode) ? View.INVISIBLE : View.VISIBLE);
         return convertView;
     }
 

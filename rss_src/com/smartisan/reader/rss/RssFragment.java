@@ -132,6 +132,11 @@ public class RssFragment extends a implements RssBus.Listener {
     /** v7.2r: API 33+ back callback token while the article is fullscreen. */
     private Object landBackToken;
     // ---- v7.2s: landscape AI summary panel ----
+    /** v7.2ah: compact collapsed bar — 5dp top + 30dp header + 4dp bottom = 39dp (was 45dp). */
+    private static final int LAND_AI_BAR_PAD_V = 5;
+    private static final int LAND_AI_BAR_HEADER = 30;
+    private static final int LAND_AI_BAR_PAD_B = 4;
+    private static final int LAND_AI_BAR_DP = LAND_AI_BAR_PAD_V + LAND_AI_BAR_HEADER + LAND_AI_BAR_PAD_B;
     private LinearLayout landAiPanel;
     private View landAiShadow;
     private boolean landAiShadowNight;
@@ -3509,13 +3514,14 @@ public class RssFragment extends a implements RssBus.Listener {
             } catch (Throwable ignored) {
             }
         }
-        int padH = dp(16), padV = dp(7);
-        landAiPanel.setPadding(padH, padV, padH, dp(6) + Math.min(landInsetBottom, dp(10)));
+        int padH = dp(16), padV = dp(LAND_AI_BAR_PAD_V);
+        landAiPanel.setPadding(padH, padV, padH,
+                dp(LAND_AI_BAR_PAD_B) + Math.min(landInsetBottom, dp(8)));
 
         LinearLayout header = new LinearLayout(ctx);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setMinimumHeight(dp(32));
+        header.setMinimumHeight(dp(LAND_AI_BAR_HEADER));
 
         landAiTitle = new TextView(ctx);
         landAiTitle.setText("AI 总结");
@@ -3531,7 +3537,8 @@ public class RssFragment extends a implements RssBus.Listener {
         landAiToggle.setTextColor(RssColors.meta(ctx));
         applyLandAiTextHalo(landAiToggle);
         landAiToggle.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        landAiToggle.setPadding(dp(10), dp(6), dp(4), dp(6));
+        // v7.2ah: slimmer vertical padding keeps the label comfortably inside the 30dp header.
+        landAiToggle.setPadding(dp(10), dp(4), dp(4), dp(4));
         landAiToggle.setClickable(true);
         landAiToggle.setFocusable(true);
         landAiToggle.setBackgroundDrawable(null);
@@ -3907,8 +3914,8 @@ public class RssFragment extends a implements RssBus.Listener {
         if (Build.VERSION.SDK_INT >= 21) {
             if (Math.abs(landAiPanel.getElevation()) > 0.1f) landAiPanel.setElevation(0f);
         }
-        int padH = dp(16), padV = dp(7);
-        int pb = dp(6) + Math.min(landInsetBottom, dp(10));
+        int padH = dp(16), padV = dp(LAND_AI_BAR_PAD_V);
+        int pb = dp(LAND_AI_BAR_PAD_B) + Math.min(landInsetBottom, dp(8));
         if (landAiPanel.getPaddingLeft() != padH || landAiPanel.getPaddingTop() != padV
                 || landAiPanel.getPaddingRight() != padH || landAiPanel.getPaddingBottom() != pb) {
             landAiPanel.setPadding(padH, padV, padH, pb);
@@ -4024,7 +4031,7 @@ public class RssFragment extends a implements RssBus.Listener {
                 // never call header.measure() on an already-laid-out child here: an external
                 // EXACTLY measure pollutes LinearLayout's measure cache and makes header wider
                 // than bodyWrap. Collapsed header height is already laid out and exact.
-                chrome += header.getHeight() > 0 ? header.getHeight() : dp(44);
+                chrome += header.getHeight() > 0 ? header.getHeight() : dp(LAND_AI_BAR_HEADER);
             }
         }
         return Math.max(dp(36), maxTotal - chrome);
@@ -4321,7 +4328,8 @@ public class RssFragment extends a implements RssBus.Listener {
             refreshLandGlassLive();
             return;
         }
-        body.setAlpha(1f);
+        // v7.2aj: the new copy fades in under the growth instead of popping at full opacity
+        body.setAlpha(0f);
         body.setTranslationY(0f);
         ViewGroup.LayoutParams lp = body.getLayoutParams();
         if (lp != null) {
@@ -4330,14 +4338,14 @@ public class RssFragment extends a implements RssBus.Listener {
         }
         setLandAiTopMargin(body, dp(8));
         if (landAiBg != null) landAiBg.setSolid(1f);
-        final long dur = 260L;
+        final long dur = 300L;
         ValueAnimator anim = ValueAnimator.ofFloat(0f, 1f);
         landAiAnim = anim;
         anim.setDuration(dur);
         if (Build.VERSION.SDK_INT >= 21) {
-            anim.setInterpolator(new PathInterpolator(0.22f, 1f, 0.36f, 1f));
+            anim.setInterpolator(new PathInterpolator(0.25f, 0.1f, 0.25f, 1f));
         } else {
-            anim.setInterpolator(new DecelerateInterpolator(1.6f));
+            anim.setInterpolator(new AccelerateDecelerateInterpolator());
         }
         final int fromH = curH, toH = targetH;
         anim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
@@ -4350,6 +4358,7 @@ public class RssFragment extends a implements RssBus.Listener {
                     lp2.height = h;
                     body.setLayoutParams(lp2);
                 }
+                body.setAlpha(Math.min(1f, f * 1.15f));
                 syncLandAiShadow();
                 syncLandAiGlass();
             }
@@ -4386,7 +4395,7 @@ public class RssFragment extends a implements RssBus.Listener {
                 }
             }
         });
-        animateLandGlassLive(dH, dur, "cubic-bezier(0.22,1,0.36,1)");
+        animateLandGlassLive(dH, dur, "cubic-bezier(0.25,0.1,0.25,1)");
         anim.start();
     }
 
@@ -4492,7 +4501,7 @@ public class RssFragment extends a implements RssBus.Listener {
                     + "if(s&&s.parentNode)s.parentNode.removeChild(s);})();");
             return;
         }
-        int padCss = 60 + Math.round(landInsetBottom / d) + 12;
+        int padCss = LAND_AI_BAR_DP + Math.round(landInsetBottom / d) + 12;
         evalLandJs("(function(){var s=document.getElementById('rss-land-ai-pad');"
                 + "if(!s){s=document.createElement('style');s.id='rss-land-ai-pad';"
                 + "(document.head||document.documentElement).appendChild(s);}"
@@ -4782,7 +4791,7 @@ public class RssFragment extends a implements RssBus.Listener {
         if (praw instanceof FrameLayout.LayoutParams) {
             bottomMargin = ((FrameLayout.LayoutParams) praw).bottomMargin;
         }
-        int headerH = dp(44);
+        int headerH = dp(LAND_AI_BAR_HEADER);
         View hc = landAiPanel.getChildCount() > 0 ? landAiPanel.getChildAt(0) : null;
         if (hc != null && hc.getHeight() > 0) headerH = hc.getHeight();
         int innerW = Math.max(1, w - landAiPanel.getPaddingLeft() - landAiPanel.getPaddingRight());

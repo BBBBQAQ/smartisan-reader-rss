@@ -221,6 +221,12 @@ public final class RssDialog {
     /**
      * v5.6.45: same builder with a caller-chosen dim amount, used by the large feed home
      * sheet (a slightly deeper dim so the card reads as a floating sheet above the page).
+     *
+     * v7.2aq: every dialog is centred on the whole display in landscape, including dialogs
+     * hosted by a left-edge landscape panel (manage / settings / feed sheet): the old
+     * left-panel x offset is gone, so menus, confirmations, editors and the add-subscription
+     * card all appear in the same place — the middle of the interface — while panel-hosted
+     * cards keep their portrait-like width (the panel width).
      */
     public static Dialog show(Activity activity, View content, boolean withKeyboard, float dimAmount) {
         Dialog dialog = new Dialog(activity);
@@ -237,24 +243,21 @@ public final class RssDialog {
             // v7.2b: keep the dialog at its portrait width in landscape — the window is
             // capped to the screen's short edge and centred, so cards are not stretched
             // across a wide landscape screen (portrait width is unchanged).
-            int cap = 0, offsetX = 0;
+            int cap = 0;
             try {
                 DisplayMetrics dm = activity.getResources().getDisplayMetrics();
                 if (RssLandscape.isLeftPanel(activity)) {
                     // v7.2c: inside the phone-shaped overlay panel a dialog matches the panel
-                    // width and is centred on the panel (which hugs the left edge)
+                    // width; v7.2aq: it stays centred on the screen (x = 0) like every other
+                    // landscape dialog instead of being shifted onto the left panel.
                     cap = RssLandscape.panelWidth(activity);
-                    if (cap > 0) {
-                        int screenW = Math.max(dm.widthPixels, dm.heightPixels);
-                        offsetX = -Math.max(0, (screenW - cap) / 2);
-                    }
                 } else {
                     cap = Math.min(dm.widthPixels, dm.heightPixels);
                 }
             } catch (Throwable ignored) {
             }
             lp.width = cap > 0 ? cap : WindowManager.LayoutParams.MATCH_PARENT;
-            lp.x = offsetX;
+            lp.x = 0;
             lp.height = WindowManager.LayoutParams.WRAP_CONTENT;
             lp.dimAmount = dimAmount;
             window.setAttributes(lp);
@@ -264,6 +267,24 @@ public final class RssDialog {
             }
         }
         dialog.show();
+        return dialog;
+    }
+
+    /**
+     * v7.2ak: centred card like {@link #show(Activity, View, boolean)}, but the soft keyboard
+     * stays down on open and only rises when the user taps a field. The add-feed dialog uses
+     * this so its curated recommendation list is fully visible instead of half hidden by the
+     * IME; the window still resizes above the keyboard once typing starts.
+     */
+    static Dialog showKeyboardOnDemand(Activity activity, View content) {
+        Dialog dialog = show(activity, content, false, 0.45f);
+        try {
+            Window w = dialog.getWindow();
+            if (w != null) {
+                w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            }
+        } catch (Throwable ignored) {
+        }
         return dialog;
     }
 

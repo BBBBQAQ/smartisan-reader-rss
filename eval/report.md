@@ -3267,6 +3267,189 @@
 - 截图：`work/shots/v72ag/` 与 `smartisan-reader-rss/screenshots/v72ag/` 各 8 张（手机亮色 3、手机深色 3、平板深色 2），清单一致。
 - 产物：三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72ag.apk` = 顶层 `锤子阅读-RSS版.apk`，20,016,186 字节，sha1 `eb213e88078c146c5792d81812779520852c04a5`，sha256 `ef50d728349dc207a943c5bdfc770707b88a82436d4613a24a236e69b88cbc21`，aapt 仍 `5.6.52 / 3081`）；按默认约定未升版本号、未提交、未推送。
 
+## 三十二、v7.2ah 收起态 AI 总结面板压低露出高度 / 展开按内容自适应（2026-12-26）
+
+- 用户反馈：「总结面板露出的部分可以调低一点」「尤其是竖屏的时候」「文字不要有任何裁切，界面要协调」「我说的是收起的时候」「展开的时候按内容长度自适应」。
+- 实现：
+  - 竖屏收起态露出高度 60dp → 48dp：`AI_BAR_PAD_V = 8`、`AI_BAR_HEADER = 32`（原 12 + 36 + 12），卡片底部仍承接导航 insets；收起栏操作文字 `aiToggle` 纵向 padding 6 → 4dp，32dp 头部内上下各留 ~7px 余量，字体不做任何裁剪。
+  - 展开态保持原 12dp 垂直内边距（`AI_EXP_PAD_V = 12`）：`animateAiBody` 在展开 / 收起动画中把卡片上下 padding 与正文高度、顶部间距一起从 8dp 平滑过渡到 12dp（中途反向从当前值续接）；`finishAiAnim` 落定对应状态，`resetAiForArticle` 复位收起态，`applyBottomInset` 保留当前 padding 只刷新底部 inset。
+  - 展开高度继续按内容长度自适应（不设固定高度）：正文 `WRAP_CONTENT`，动画目标高度由 `measureWrapHeight(body, bodyWidth())` 实测；短摘要只占一行高度，长摘要向上生长；横屏仍以 55% 屏高为上限在面板内滚动。
+  - 文章底部留白随收起栏收敛：`updateAiPad` 由 `60 + insetDp + 12` 改为 `AI_BAR_DP(48) + insetDp + 12`，初始占位 `96px → 84px`；末屏仍可滚到收起栏之上。
+  - 横屏收起条 45dp → 39dp（`LAND_AI_BAR_PAD_V = 5`、`LAND_AI_BAR_HEADER = 30`、`LAND_AI_BAR_PAD_B = 4`，底部 inset 上限 10 → 8dp），`landAiToggle` 纵向 padding 6 → 4dp，`applyLandAiArticlePad` 改为 `LAND_AI_BAR_DP(39) + insetDp + 12`，`capLandAiScroll` 头部回落值 44 → 30dp。
+- 验证（rss35 API 35）：
+  - 竖屏手机 1080×2400@420 亮色：收起态卡片顶 y≈2211（48dp 条），「AI 总结」y2245–2303、「已生成 · 点击展开」y2239–2309（高 70px，位于 84px 头部内上下各 7px，无裁切）；展开后恢复 12dp 内边距，7 行摘要完整显示，末行在导航条之上；深色折叠 / 展开一致。
+  - 展开自适应：短摘要（1 行）面板顶 y≈2082（高约 121dp）；默认 7 行 y≈1674（约 277dp）；长摘要 15 行向上生长至 y≈1334（约 406dp），末行「…几项更新与后续追踪线索。」完整显示无截断，短 / 长三档高度随内容变化。
+  - 横屏手机 2400×1080 深色全屏：39dp 收起条文字完整，展开 7 行完整；平板 2560×1600@320 深色三栏：文章页收起 / 展开正常，末行完整；`FATAL EXCEPTION` 0。
+  - 单测：Unit50 新增 `testV72ah`（4 条：竖屏 48dp 收起、横向 padding 过渡、展开 12dp、自适应高度），并同步旧断言，`pass=1345 fail=0`。
+- 截图：`work/shots/v72ah/` 与 `smartisan-reader-rss/screenshots/v72ah/` 各 10 张（手机亮色收起 / 展开 / 短摘要 / 长摘要 4、手机深色竖屏收起 / 展开与横屏收起 / 展开 4、平板深色三栏文章收起 / 展开 2）。
+- 产物：三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72ah.apk` = 顶层 `锤子阅读-RSS版.apk`，20,016,186 字节，sha1 `18467ec056a646f0837b8ea59144c997a70b07a9`，sha256 `28779b3d4af3bf5b9f18e70125200a75195aebd38ebff6fcd47912ad5a1f1cb2`，aapt 仍 `5.6.53 / 3082`，签名证书 SHA-1 `2c957481…` 不变）；按默认约定未升版本号、未提交、未推送。
+
+## 三十三、v7.2ai AI 总结面板展开 / 收起动画流畅度优化（2026-12-26）
+
+- 用户反馈：「展开收起不是很流畅，能不能再优化一下」。
+- 根因（逐帧成本）：① 卡片每帧 `setLayoutParams` 改阴影 View 高度，在 `onLayoutChange` 里触发二次 relayout，并让 `PanelShadow` 按新高度重建 1/4 位图 + 重跑 3 遍高斯模糊（约 5 万像素/帧，UI 线程）；② `animateAiBody` 每帧 `aiCard.setPadding` 改垂直内边距，叠加一次 requestLayout；③ `FrostBg.draw` 每帧重建 3 个 `LinearGradient`（veil / sheen / rim）。
+- 优化：
+  - 阴影改为固定 bounds 的整页 View + 几何驱动 `PanelShadow`：剪影位图按窗口尺寸只构建一次（1/4 位图、7dp 等效模糊），`setCardGeometry(top, height)` 仅滑动缓存位图并裁切卡片圆角孔；每帧通过 `host.invalidate(dirty)` 只失效阴影移动带（旧 / 新卡片上下沿并集），不再 relayout、不再重模糊；卡片 `OnLayoutChangeListener` 仅调用 `syncAiShadow()` + `updateAiPad(false)`。
+  - 卡片垂直内边距两种状态统一为收起态 8dp（`AI_BAR_PAD_V`）；展开态的额外 4dp 空气（总 12dp = `AI_EXP_PAD_V`）改由正文容器上下 margin 承担（`topMargin = AI_EXP_PAD_V`、`bottomMargin = AI_EXP_PAD_V - AI_BAR_PAD_V`），与高度同一条动画曲线逐帧插值；`animateAiBody` 不再 `aiCard.setPadding`，`finishAiAnim` / `resetAiForArticle` / `applyBottomInset` 同步。
+  - `FrostBg` 的 veil / sheen / rim 改为单位高度（y 0..1）渐变在构造时各建一次，绘制时用复用的 `gradMatrix` 做 `setScale(1,h)+postTranslate(0,top)` 映射，逐帧零分配。
+- 对照帧统计（rss35 API 35，软件 GPU，连续两次展开 / 收起）：旧版 50th 77ms / 90th 121ms / 95th 125ms / 99th 150ms、Slow UI 30；新版 50th 73ms / 90th 101ms / 95th 109ms / 99th 121ms、Slow UI 25（软件渲染器本身限制 janky 比例，真机收益来自去掉逐帧模糊 / 二次布局 / 渐变分配）。
+- 视觉回归（rss35）：
+  - 手机 1080×2400@420 亮色：收起态阴影顶带 255→234、左右沟槽 255→236 对称渐隐，展开态顶部与两侧连续；标题「AI 总结」/「收起·点击展开」与摘要末行无裁切（展开末行 y=2305）；拖拽回弹与拖拽收起后阴影均正常跟随。
+  - 深色：收起 / 展开阴影 27→23；横屏旋转（`ROTATION_90`）与转回竖屏后状态与阴影恢复正常（竖屏沟槽仍 27→23）。
+  - 平板 1600×2560@320 深色：收起 / 展开卡片阴影与圆角正常、摘要完整；横屏手机 2400×1080 三栏 / 全屏文章面板不受影响；`FATAL EXCEPTION` 0。
+  - 单测：Unit50 更新 v7.1e / v7.1g / v7.1h / v7.1j / v7.1l / v7.2ac / v7.2ag / v7.2ah 旧断言并新增 `testV72ai`（4 条：布局监听不 relayout/重模糊、动画不 re-pad、位图按固定 bounds 缓存、渐变矩阵复用），`pass=1351 fail=0`。
+- 截图：`work/shots/v72ai/` 与 `smartisan-reader-rss/screenshots/v72ai/` 各 10 张（手机亮色 4：收起 / 展开 / 拖拽回弹 / 拖拽收起；手机深色 4：收起 / 展开 / 横屏 / 转回竖屏；平板深色 2：收起 / 展开），清单一致。
+- 产物：三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72ai.apk` = 顶层 `锤子阅读-RSS版.apk`，20,016,186 字节，sha1 `99dd8ded6d5c17fd735054c0efb12c3476ba2f9f`，sha256 `c62e4f5e1ff8baff831dfc44ba382c3558d4f9104d62e5498934b22b1cf88f5b`，aapt 仍 `5.6.53 / 3082`，签名证书 SHA-1 `2c957481…` 不变）；按默认约定未升版本号、未提交、未推送。
+
+## 三十四、v7.2aj AI 总结生成完成后展开更优雅（2026-12-26）
+
+- 用户反馈：「生成总结之后展开的过程能不能优雅一点，现在太突然了」。
+- 根因：竖屏结果到达时 `onResult` 直接 `refreshAiCard()` 把正文从 2 行加载提示换成多行摘要，`aiBodyWrap` 为 `WRAP_CONTENT`，卡片在下一帧瞬间跳到最终高度（无动画）；`onAttempt` 重试文案变化、停止重试 / 错误态同样瞬跳。横屏虽有 v7.2ab 高度动画，但新文案不透明直接弹出、260ms 快启曲线偏急。
+- 实现：
+  - 竖屏新增独立内容动画 `aiContentAnim`（`settleAiExpandedContent` / `growAiContent` / `settleAiBodyRest` / `cancelAiContentAnim`）：结果 / 重试 / 停止 / 报错在展开态到达时，先探测新文案与实测高度并保留旧文案，旧加载文案在 100ms 内淡出（`SETTLE_OUT_MS`），随后换上新文案，把卡片高度从当前值按 320ms `easeSettle()`（`PathInterpolator(0.25f,0.1f,0.25f,1f)`，`SETTLE_IN_MS`）柔和长到实测高度（`measureWrapHeight`），新文案随进度淡入并上移 5dp 落位（`alpha = min(1, f*1.15)`、`translationY = lift*(1-f)`）；内容与高度不变时直接落位。
+  - 动画与磨砂配合：增长前 `frostUseSnapshot(true)` 以新高度捕快照覆盖玻璃，结束回落 `WRAP_CONTENT` 并通知刷新；`aiContentAnim` 加入 onLayoutChange / frostLiveRunnable / frostUseLive / frostArmRunnable / onFrostReadyReported / frostRunnable 守卫，避免动画中途误切实时层；`animateAiBody` / `resetAiForArticle` / `onDestroy` 取消内容动画，点击展开 / 收起可随时无缝打断。
+  - `requestAiSummary` 不再自行刷新卡片（文案切换统一交给展开态 settle 或点击展开时的 `refreshAiCard`）；`onAttempt` / `onResult` / 停止重试 / 错误重试分支在展开态走 `settleAiExpandedContent()`，收起态仍即时 `refreshAiCard()`。
+  - 横屏 v7.2ab `settleLandAiExpandedContent`：新摘要改为随高度淡入（起始 alpha 0、`Math.min(1f, f*1.15)`），时长 260→300ms，高度曲线与玻璃 JS 同步改为 `PathInterpolator(0.25f,0.1f,0.25f,1f)` / `cubic-bezier(0.25,0.1,0.25,1)`。
+- 验证（rss35 API 35，延迟 2s 的 mock）：
+  - 手机 1080×2400@420 亮色抓帧：加载 → 过渡帧（半透明摘要、面板半高、标题已变「收起」）→ 完整展开，无单帧跳变，末行完整；深色同流程正常，无闪白 / 无残影。
+  - 深色横屏 2400×1080 三栏：加载 → 过渡帧（摘要淡入、面板渐长）→ 展开，磨砂与阴影随高度连续；切回竖屏 / 收起正常。
+  - 平板 1600×2560@320 深色竖屏：收起 / 加载 / 过渡 / 展开正常，摘要按平板宽度换行完整。
+  - 中断：加载 → 停止服务连接失败自动重试 2 次后收缩为错误态（标签「点击重试」），无崩溃；`FATAL EXCEPTION` 0。
+  - 单测 Unit50 更新 v7.1j / v7.2ab 断言并新增 `testV72aj` 5 条（双阶段淡出淡入与曲线、按实测高度落位、被打断 / 复位 / 销毁取消、requestAiSummary 不提前换文案、横屏淡入与新曲线），`pass=1356 fail=0`。
+- 截图：`work/shots/v72aj/` 与 `smartisan-reader-rss/screenshots/v72aj/` 各 11 张（手机亮 4：收起 / 加载 / 过渡 / 展开；手机深色 3：加载 / 过渡 / 展开；手机深色横屏 2：过渡 / 展开；平板深色竖屏 2：收起 / 展开），清单一致。
+- 产物：三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72aj.apk` = 顶层 `锤子阅读-RSS版.apk`，20,020,282 字节，sha1 `3d95db5f8fab4b3464dc2b240a07b0027e3ff766`，sha256 `a2b23085580c1b656c96d32999283d476c8ae244043b99d2da6b934fe3fe3237`，aapt 仍 `5.6.53 / 3082`，签名证书 SHA-1 `2c957481…` 不变）；按默认约定未升版本号、未提交、未推送。
+
+## 三十五、v7.2ak 添加订阅弹窗新增精选中文 RSS 推荐与分类切换（2026-12-26）
+
+- 用户诉求：添加订阅窗口加上优质中文 RSS 推荐，包含分类与 RSS 信息，清晰美观；窗口面积适当延展但不要撑太满；样式简洁；不要多余引导文案；横屏时窗口居中；推荐分类要有更好的切换方式。
+- 新增 `RssRecommends.java`（纯数据 + `prettyUrl`，可单测）：5 个分类 18 个精选源，全部 https 且实网校验可抓取：
+  - 科技数码：少数派 `sspai.com/feed`、爱范儿 `www.ifanr.com/feed`、IT之家 `www.ithome.com/rss`、数字尾巴 `www.dgtle.com/rss/dgtle.xml`、量子位 `www.qbitai.com/feed`
+  - 商业深度：虎嗅 `www.huxiu.com/rss/0.xml`、钛媒体 `www.tmtpost.com/rss.xml`、界面新闻 `a.jiemian.com/index.php?m=article&a=rss`
+  - 极客工具：奇客 Solidot `www.solidot.org/index.rss`、小众软件 `www.appinn.com/feed`、开源中国 `www.oschina.net/news/rss`
+  - 编程技术：阮一峰的网络日志 `www.ruanyifeng.com/blog/atom.xml`、InfoQ 中文 `www.infoq.cn/feed`、掘金 `juejin.cn/rss`、博客园 `feed.cnblogs.com/blog/sitehome/rss`
+  - 生活文化：机核 GCORES `www.gcores.com/rss`、什么值得买 `post.smzdm.com/feed`、月光博客 `www.williamlong.info/rss.xml`
+- 添加订阅弹窗（`RssDialogs.showAddFeedDialog`）：
+  - 链接模式默认在输入框下展示「精选推荐」：分类小标题（12.5sp 灰字加粗）→ 条目三行（15sp 标题 + 右侧无底色蓝色「＋」、12.5sp 简介、11.5sp 简化地址），行间细分割线、按压态；无彩色竖条、计数胶囊、「＋ 订阅」按钮与任何引导文案。
+  - 分类切换（v7.2ak 迭代）：标题下新增一行可横向滑动的分类标签「全部 / 科技数码 / 商业深度 / 极客工具 / 编程技术 / 生活文化」（13.5sp，选中仅用 `accentText` 文字色 + 2dp 细下划线标示，未选 `meta` 灰字，按压 `pressBg(6)`，右侧渐隐提示可滑动，点选时自动将标签滚到中间）。默认「全部」按分组显示并保留分类小标题；点选某一分类后只显示该组条目且省略重复的分类小标题，列表回到顶部，弹窗高度随内容收缩/恢复（`fitResults` 沿用 240–360dp / 屏幕 36% 上限，手机竖屏约 297dp ≈ 4.5 行）。搜索模式隐藏整块推荐区（含标签行），切回「输入链接」时重开新弹窗恢复「全部」。
+  - 矮屏适配：屏幕高度 < 480dp（如手机横屏 411dp）时隐藏「精选推荐」小标题并收紧标签内边距，由标签行直接充当区块标题，保证横屏下至少一条推荐与「确定 / 取消 / 搜索订阅源」按钮完整可见不被裁切。
+  - 点击条目沿用搜索结果的两步订阅流程 `openSubscribeFromAddDialog` → `showSubscribeEditDialog`，预填名称 / RSS 地址 / 分类；从文件夹入口打开沿用该文件夹，否则默认归入推荐自带分类（实测订阅爱范儿自动落入「科技数码」并抓取 20 篇）。
+  - 横屏居中：`RssDialog.showKeyboardOnDemand(activity, outer, true)` 走 `show(..., centerOnScreen=true)`，横屏左栏模式下窗口仍按面板宽度但相对于整屏水平居中（不再贴左边缘；实测 2400×1080 窗口 x 799–1601，中心 1200）。
+  - 打开弹窗不再自动弹键盘（点输入框或切到「搜索订阅源」才弹起），避免键盘遮住推荐；「确定/取消/搜索订阅源」按钮保持可见。
+  - 修复浮窗高度：Dialog 窗口首次 WRAP_CONTENT 定高后不再随内容长高，列表以扩展高度初始化、`fitResults` 增加 `shrinkDefer` 防止布局未落定时的旧高度误压缩，并把 `recHead`（标题 + 标签行）高度计入占位；从搜索切回链接模式重开新弹窗；取消订阅编辑后弹窗保持当前分类与滚动位置。
+- 实测（rss35 API 35）：
+  - 手机 1080×2400@420 亮色：打开为「全部」（标题 + 6 个标签首屏见 5 个 + 4.5 行列表 + 底边渐隐）→ 点「科技数码」仅显示 5 个源且无重复小标题 → 标签左滑见「生活文化」并点选（3 个源，弹窗高度收缩，按钮随之上移）→ 滑回「全部」几何恢复一致；点「机核 GCORES」打开订阅编辑（名称 机核 GCORES / `https://www.gcores.com/rss` / 分类 生活文化）→ 取消返回；切「搜索订阅源」推荐区与标签隐藏 → 搜索 `sspai` 得 4 条结果 → 点「输入链接」重开弹窗回到「全部」顶部。
+  - 手机深色：打开「全部」与切「商业深度」（3 个源，弹窗收缩）层次清晰、下划线与文字对比正常。
+  - 手机横屏 2400×1080 亮色：弹窗全屏居中，紧凑布局无标题行、标签 + 一条推荐 + 渐隐下一行可见，按钮完整；点「商业深度」正常筛选。
+  - 平板 1600×2560@320 竖屏：亮色「全部」6 个标签一行完整显示；深色「全部」与「编程技术」（4 个源，弹窗收缩）正常。
+  - `FATAL EXCEPTION` 0；Unit50 更新 v5.6.41 旧断言并新增 `testV72ak` 10 条断言（数据、样式、共用编辑流程、模式切换、高度、居中、分类切换、矮屏适配），`pass=1369 fail=0`。
+- 截图 12 张：`work/shots/v72ak/` 与 `smartisan-reader-rss/screenshots/v72ak/`（`phone_light_01_portrait_all` / `02_portrait_topic` / `03_portrait_topic_last` / `04_subscribe_editor` / `05_search_mode` / `06_search_results` / `phone_dark_07_portrait_all` / `08_portrait_topic` / `tablet_dark_09_portrait_all` / `10_portrait_topic` / `phone_light_11_landscape_all` / `12_landscape_topic`），清单一致。
+- 源码同步：`rss_src/com/smartisan/reader/rss/` 下的 `RssRecommends.java`（新增）、`RssDialogs.java`、`RssDialog.java`、`RssColors.java` 已同步仓库。
+- 产物三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72ak.apk` = 顶层 `锤子阅读-RSS版.apk`，20,024,378 字节，sha1 `3c46bd110c166244f4b17090d92883cbafaa7a54`，sha256 `31a008257d8ee426c445bc27267060aab123a27719b372293d09ede390d3e208`，aapt 仍 `5.6.53 / 3082`，签名证书 SHA-1 `2c957481…` 不变）；按默认约定未升版本号、未提交、未推送。
+
+## 三十六、v7.2al 精选推荐源内容排版定向优化（2026-12-27）
+
+- 用户诉求：「这批订阅推荐得源内容都需要针对性优化一下排版」。针对 v7.2ak 推荐的 5 类 18 个中文源逐站排查正文 / 列表摘要 / 封面 / 抓取问题，全部做站点级清理与抓取修复（默认不升版本、不提交、不推送）。
+- 新增 `RssSites.java`（站点规则中心：`hostKey` 归一主机名；`cleanTitle` / `cleanSummary` / `cleanCover` / `forceFullFetch` / `clean` 均按 host 定向处理，未知站点原样不动）：
+  - 少数派（sspai）：删「利益相关声明」等营销 / 返利短段。
+  - 爱范儿（ifanr）：列表摘要去掉尾部「#欢迎关注爱范儿官方微信公众号…」导流文案。
+  - IT之家（ithome）：删 `/img/share/`、`img.ithome.com/img/share` 分享二维码图及空 figure。
+  - 数字尾巴（dgtle）：正文图 `http→https`、`imageView2/2/w/600` 升 `w/1200` 提升清晰度。
+  - 量子位（qbitai）：删 `.wx_img / .article_info`、与标题重复的 h1/h2、「量子位 | 公众号QbitAI」及「xx 发自 xx」byline、版权行。
+  - 虎嗅（huxiu）：列表摘要去掉「本文来自微信公众号：…」及「作者 / 编辑 / 原文标题」元信息。
+  - 钛媒体（tmtpost）：删正文及封面 `images.tmtpost.com/.../tkrss/*` 的「扫码下载 App」推广图（`cleanCover` 同步过滤旧缓存）；首段去掉「（本文作者为…，钛媒体经授权发布）」授权署名前缀，纯授权行整段删。
+  - 界面新闻（jiemian）：删 `.article-img / .article-tips / .download / .msg / .word-news-main / .report / .original-tag` 与 logo / 通用推广图（`new-slogan`、`res.jiemian.com/assets`、`159350104126796300`）及 `.article-main` 内 hero；`RssFetcher.repairUrl` 修复 feed 里 `https:https://img...` 重复协议与 `www.jiemian.com/article/https://img...` 页面前缀（旧缓存封面也修复）；`cleanCover` 不再把三张默认「界面快报」品牌卡（`166989213487138900` / `164664253426029700` / `164664251748738900`）当封面。
+  - 奇客 Solidot（solidot）：删站介 / 常见问题 / 版权导流短块、`xxx (n) 发表于 2024年…` 元信息行、「这里」「回复」交互残余及首尾空段。
+  - 小众软件（appinn）：删提示注入短段（prompt junk）与「点击链接阅读原文」链接及空父块。
+  - 开源中国（oschina）：新增 `RssOschina.java` 适配 SPA：news 走 `apiv1.oschina.net/oschinapi/new/detail?id=`，doc / thinkTank 走 `/api/thinkTank/detail?id=`；优先 `result.detail`，doc 以 `description` 分行渲染并补「来源：<a>」行。
+  - 阮一峰（ruanyifeng）：删正文尾部「往年回顾」连续页脚行（≥2 行才删，避免误伤正文）与「文档信息 / 版权声明」块。
+  - 博客园（cnblogs）：`cleanTitle` 去 ` - 作者` / ` - 博客园` 尾缀（RSS + Atom）；正文去 `【摘要】` 前缀、与标题相同的 h1/h2、位于 `.blogpost-body` / blockquote 前的摘要块。
+  - 月光博客（williamlong）：删「顶一下 … 踩一下」投票块。
+  - 什么值得买（smzdm）：`forceFullFetch` 强制全文抓取（不受 240 字摘要阈值限制）；正文删 `.referer-link` 来源角标（如重复「知乎」）；文章页抓取改 `RssFetcher.fetchPage`（桌面 Chrome UA `DESKTOP_UA` + 标准 HTML Accept），绕过源站对移动 UA 返回的 209 字节 WAF probe 空壳，实测取到 141,326 字节正文页并抽取约 2,142 字全文（feed 摘要仅 290 字）；抽取不到时仍回退原摘要。
+  - InfoQ 中文 / 掘金 / 机核：通用排版已正常，纳入回归；不追加站点规则。
+- 其他接线：`RssParser` 两处 RSS / Atom 解析均调用 `RssSites.cleanTitle` / `cleanSummary` / `cleanCover`，`abs()` 先 `repairUrl`；`RssFetcher` 新增 `repairUrl`（`resolve` 复用）与 `fetchPage`（`fetchInternal` 增加 UA 参数，默认仍为原 `UA`）；`RssLayout.apply` 封面先 `repairUrl` 再 `cleanCover`，`cleanup` 在 `normalizeImages` 之后、`markRoles` 之前调用 `RssSites.clean`；`RssStore.readItem` 读取旧缓存时也做 `cleanCover`，列表缩略图不再出现推广图。
+- 验证：Unit50 **pass=1436 fail=0**（`testV72al` 覆盖站点规则、标题 / 摘要清洗、oschina API、repairUrl、fetchPage 本地回显 UA/Accept、封面过滤、源码接线等 60 余条断言）；离线解析 18 源 199 条 `junkHits=0`（仅 1 条 cnblogs 无作者字段的标题保留原样）；模拟器 rss35（API 35）平板 1600×2560@320：列表亮 / 深摘要干净、推广缩略图消失；逐源文章截图正常；什么值得买显示完整全文；钛媒体无 tkrss 推广图与推广封面；界面新闻图片正常且无 logo / 默认快报封面；深色什么值得买 / 界面；横屏三栏与文章正常；`FATAL EXCEPTION` 0。
+- 截图 24 张：`work/shots/v72al/` 与 `smartisan-reader-rss/screenshots/v72al/`（`01_list_portrait_light` / `02_list_portrait_dark` / `03_list_landscape` / `04_article_landscape_shaoshu` / `05_shaoshu` … `22_williamlong` / `23_smzdm_dark` / `24_jiemian_dark`），清单一致。
+- 源码同步：`rss_src` 新增 `RssSites.java`、`RssOschina.java`，修改 `RssFetcher.java`、`RssParser.java`、`RssLayout.java`、`RssService.java`、`RssStore.java`，已同步仓库工作区。
+- 产物三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72al.apk` = 顶层 `锤子阅读-RSS版.apk`，20,028,474 字节，sha1 `7c97b21d3eb37516389687f4be0cac9445909cc5`，sha256 `2cc93f3a8366b213f1ece654824353169802de7d0786cd1120656abe4bd11dd6`，aapt 仍 `5.6.53 / 3082`，签名证书 SHA-1 `2c957481…` 不变）；按默认约定未升版本号、未提交、未推送。
+
+## 三十七、v7.2am 界面新闻图文去重与排版细化（2026-12-27）
+
+- 用户反馈：「界面新闻图文排版得再优化一下，图片有重复，排版也不够好」。
+- 根因：
+  - 同一张图在界面页面中出现多次：feed 封面 `_a580x330`、页面头图 `_a640x364`、正文内联图 `_a320xH`（或第二个 `.article-img` 再次放同一张带图注的图）；`RssLayout.sameImageUrl` 未识别 `_aNNNxNNN` 变体后缀，导致封面与正文重复。
+  - 旧 `cleanJiemian` 把全部 `.article-img` 整块删掉，误删了带图注的内联 `.article-img`（如「电影《头脑特工队》截图（图源：豆瓣）」）。
+  - 界面 RSS `author` 为 `jianli@jiemian.com(界面快报)`（月光博客为 `williamlong.info@gmail.com (williamlong)`），列表 / 正文直接显示邮箱；`RssParser` 与 `RssStore` 未做显示名清洗。
+  - 导语在 `<div class="article-detail"><div class="summery">…</div></div>`（站点把 summary 拼成 summery），未命中 `SUBTITLE_TOKENS`，以普通正文显示；顶部署名块 `<blockquote><p>文 | 作者</p><p>编辑 | 某</p></blockquote>` / `218期主持人 丁欣雨` 被当引用块加左侧竖线；`.content-container / .article-main` 结构包裹使 header 角色不在顶层。
+- 实现：
+  - `RssSites.cleanCover`（jiemian）：过滤三张默认「界面快报」品牌卡；将真实封面 `a580x330` 升级为高分辨率 `a640x364`。
+  - `RssSites.cleanAuthor`（通用）：识别 `邮箱(显示名)` 形式并只保留显示名；接入 `RssParser` RSS / Atom 两路、`RssLayout.apply` 与 `RssStore.readItem`（旧缓存列表也生效）。
+  - `RssSites.clean` 增加带 `coverUrl` 的重载；`cleanJiemian` 重写：清理 `.article-tips/.download/.msg/.word-news-main/.report/.original-tag/.article-source/.j_ads/.jm_ad_detail/.line`；含 `h1` 的 `.article-img` 视为头图删除，其余 `.article-img` 转成 `<figure>` + `<figcaption>`；按资产 ID（去掉 `_aNNNxNNN` 后缀）去重：与封面同资产的正文图删除（带图注的 figure 例外，交给 `RssLayout` 作为 `rss-cover` 保留图注），正文同资产只留一张；清除 logo / `img-top` 等推广图；`.summery` → 顶层 `p.lede`（由 `markRoles` 标为 `rss-subtitle`）并拆掉 `.article-detail` 外壳；顶部署名 blockquote 扁平化，首条非编辑类元信息标为 `rss-byline`（支持 `文 | …`、`218期主持人 …` 等），编辑/责编/摄影等行由通用规则删除；最后拆掉 `.article-main / .content-container` 包裹层，让 subtitle / byline / cover 处于顶层。
+  - `RssLayout`：`RssSites.clean(body, baseUrl, title, author, coverUrl)` 传入封面用于去重；`apply` 中先 `cleanAuthor`。
+- 验证：
+  - Unit50 **pass=1447 fail=0**；`testV72al` 新增 / 更新：邮箱作者清洗（界面 / 月光 / 普通名 / null）、封面 580→640、无封面时同资产去重、带图注封面 figure 保留图注且全页仅 1 张、非封面带图注 `.article-img` 保留为 figure+figcaption、`summery` 导语、署名 blockquote 扁平化与 `rss-byline`、layout/parser/store 接线。
+  - 离线真实页面（15491751 / 15491809 / 15486159）：仅保留 1 张封面（640x364）与各不相同的正文配图（时评 4 图 = 封面 + 3 张独立内联图），图注完整。
+  - 模拟器 rss35（API 35，1600×2560@320 平板竖屏，刷新全部 18 源）实测：列表署名显示「零售氪星球 / 丁欣雨 / 界面快报」；MUJI 深度稿（15492233）：标题 / 作者 / 导语 / 单张封面 / 正文标题层级清晰；聊天室（15486159）：导语 + 封面 + 居中图注「电影《头脑特工队》截图（图源：豆瓣）」+ 正文，`218期主持人 丁欣雨` 不再出现引用竖线，正文内联图与图注正常；快报（黎巴嫩真主党…）：无默认品牌封面、作者「界面快报」；深色模式版面正常；`FATAL EXCEPTION` 0。
+- 截图 6 张：`work/shots/v72am/` 与 `smartisan-reader-rss/screenshots/v72am/`（`01_list_author_clean` / `02_muji_feature_top` / `03_chat_feature_cover_caption` / `04_chat_inline_images` / `05_chat_dark` / `06_newsflash`），清单一致。
+- 源码同步：`RssSites.java`、`RssParser.java`、`RssLayout.java`、`RssStore.java` 已同步仓库工作区。
+- 产物三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72am.apk` = 顶层 `锤子阅读-RSS版.apk`，20,032,570 字节，sha1 `f22ce5d80741c11521acf60024fe74ca6e41bbc8`，sha256 `7a2d8986837fd49e9420bf7d3f76e1b9dc384ef0532af72b882b378ee3917652`，aapt 仍 `5.6.53 / 3082`，签名证书 SHA-1 `2c957481…` 不变）；按默认约定未升版本号、未提交、未推送。
+
+## 三十八、v7.2an 添加订阅窗口返回后缩小修复（2026-12-27）
+
+- 用户反馈：「添加订阅窗口，在点击某个订阅源再返回，有可能会让窗口缩小，修复一下」。
+- 根因：
+  - 添加订阅窗口是 WRAP_CONTENT 浮动 Dialog。`fitResults` 原来用窗口自身高度 `outer.getHeight()` 计算缺口并压缩推荐列表 `lpScroll.height`；点击推荐源 / 搜索结果弹出「订阅编辑」并拉起软键盘时，背后的添加订阅窗口被压到键盘上方（横屏平板 1169→636px、竖屏手机 1621→1376px），`outer` 布局变化触发 `fitResults` 把列表按临时高度压到最小 80dp，返回后窗口内容沿用缩小后的高度，WRAP_CONTENT 窗口复测后停在矮高度（旧构建实测可由 1169px 缩到 753px）且不会自行长回。
+  - 输入框唤起键盘后快速收起也存在同一竞态（旧构建复现 1169→753px，8 组时序中 0.1s / 0.2s 两组出现缩小或误关闭）。
+- 修复（`RssDialogs.showAddFeedDialog` / `openSubscribeFromAddDialog`）：
+  - `fitResults` 在订阅编辑窗打开期间（`picking[0]`）与返回后的 320ms 稳定期（`settle[0]`）直接返回，不把编辑窗键盘造成的临时高度记为列表高度。
+  - 高度缺口改为对可见显示区域 `visH`（`getWindowVisibleDisplayFrame`，键盘上方真实可用高度）计算，不再对会随内容一起缩小的 `outer.getHeight()` 计算，打破「列表缩小 → 窗口缩小 → 缺口更大」的自锁反馈；保留最小 80dp 列表高度与按钮行完整可见。
+  - 新增 `restoreAfterEditor`：编辑窗取消 / 返回 / 提交失败释放 `picking` 时重置 `lastVisH` / `lastWantH` / `shrinkDefer`，把 `lpScroll.height` 恢复为 `min(maxResultH, 自然高度)`，重设弹窗窗口高度为 WRAP_CONTENT 强制窗口重新包裹内容，并延迟 320ms 再跑一次 `fitResults`；推荐源行与搜索结果行两处入口均已接入 `openSubscribeFromAddDialog(..., restoreAfterEditor)`。
+  - API 20+ 给 `outer` 增加 `OnApplyWindowInsetsListener`，键盘 / insets 变化后重新 `fitResults`，键盘收起后列表能恢复完整高度。
+- 验证：
+  - Unit50 **pass=1450 fail=0**：新增 `testV72an`（守卫顺序、可见区域缺口、恢复逻辑与窗口重包裹、两处入口、几何断言），原有 v5.6.41 断言同步更新为 `visH`。
+  - 模拟器 rss35（API 35）实测：平板 1600×2560@320 横屏反复 8 组时序（0.15–2.0s）点击推荐源返回，窗口 frame 始终 `[480,207][2080,1376]`（1169px）且列表 / 按钮位置与打开时一致；竖屏返回（cancel / 快速 back-back）frame `[0,615][1600,1928]`（1313px）与打开时一致；手机横屏 2340×1080@420 单击返回 frame `[630,63][1710,1017]`（954px）与打开时一致；旧构建可复现的「点输入框后 0.1–0.2s 快速返回」竞态修复后 8 组时序全部保持 1169px；分类切换（生活文化 3 源卡片缩小、切回全部恢复 1222px 卡片高）正常；搜索 / 链接模式切换正常；`FATAL EXCEPTION` 0。
+- 截图 6 张：`work/shots/v72an/` 与 `smartisan-reader-rss/screenshots/v72an/`（`01_add_dialog_landscape` / `02_editor_landscape` / `03_after_return_landscape` / `04_add_dialog_portrait` / `05_editor_portrait` / `06_after_return_portrait`），清单一致。
+- 源码同步：`RssDialogs.java` 已同步仓库工作区。
+- 产物三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72an.apk` = 顶层 `锤子阅读-RSS版.apk`，20,032,570 字节，sha1 `96bd1f1f5770be4e3c6d9fa7128773ca5cf9b9ec`，sha256 `ce7c7360f189d585a72686b82fef664b43d75fed9bafefba35c5ba42f6c33cda`，aapt 仍 `5.6.53 / 3082`）；按默认约定未升版本号、未提交、未推送。
+
+## 三十九、v7.2ao 长按订阅源改为弹出管理菜单（2026-12-27）
+
+- 用户反馈：「订阅管理页面，把长按订阅源删除改成长按订阅源弹出管理菜单」。
+- 修改（`RssManageActivity.onItemLongClick`）：`TYPE_FEED` 长按由 `RssDialogs.confirmDeleteFeed` 改为 `RssDialogs.showFeedMenu(..., new Runnable(){ load(); })`，与点击订阅行 / 点右侧「⋯」一致，弹出管理菜单（查看主页 / 编辑订阅 / 删除订阅 / 复制订阅地址 / 打开网站）；删除仍走菜单内「删除订阅」→ 二次确认。文件夹长按仍弹文件夹菜单；类注释同步更新。
+- 验证：Unit50 **pass=1456 fail=0**（新增 `testV72ao` 3 条：长按分支顺序与调用 showFeedMenu、管理页不再直接引用 confirmDeleteFeed、文件夹长按与菜单 5 项 / 删除确认保留；原 v5.6.45 「showFeedMenu 出现 2 次」断言更新为 3 次）。
+- 模拟器 rss35（API 35，1600×2560@320）实测：横屏订阅管理展开「科技数码」长按「少数派」弹出管理菜单（标题「少数派」，5 项，删除订阅为警示红）；点「删除订阅」弹出「确定删除『少数派』及其文章吗？」二次确认，取消后订阅仍在；再长按选择「编辑订阅」正常打开编辑窗（名称 / 地址 / 分类预填）；竖屏重复长按与删除确认同样正常；`FATAL EXCEPTION` 0。
+- 截图 5 张：`work/shots/v72ao/` 与 `smartisan-reader-rss/screenshots/v72ao/`（`01_manage_landscape` / `02_longpress_menu_landscape` / `03_delete_confirm_landscape` / `04_longpress_menu_portrait` / `05_delete_confirm_portrait`），清单一致。
+- 源码同步：`RssManageActivity.java` 已同步仓库工作区。
+- 产物三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72ao.apk` = 顶层 `锤子阅读-RSS版.apk`，20,032,570 字节，sha1 `4afc2358b6e1c2f3c95b1c6315704355ee6db380`，sha256 `f8448a823cfa589d56d677af2841a731de897013652502d61ffd92f79ecf6169`，aapt 仍 `5.6.53 / 3082`）；按默认约定未升版本号、未提交、未推送。
+
+## 四十、v7.2ap 推荐列表长按查看主页预览（2026-12-27）
+
+- 用户反馈：「订阅推荐列表，给推荐的源也加上查看主页」，并补充「不要加外显按钮，长按弹出菜单就行」。
+- 实现：
+  - `RssDialogs.showAddFeedDialog`：推荐行保持原样（名称 / 简介 / 地址 / 「＋」，无任何外显按钮）；`recRow.setOnLongClickListener` 弹出 `RssDialog.showMenu(activity, f.title, new String[]{"查看主页", "订阅"}, -1, ...)`——「查看主页」调用 `RssFeedDialog.showPreview(activity, f.title, f.url, f.category, null)`，「订阅」复用 `openSubscribeFromAddDialog`（打开预填编辑窗并保活/恢复高度）；单击行仍直接打开订阅编辑。搜索结果行不改。
+  - `RssService.previewFeed(input)`：新增只读 `PreviewResult`（feedUrl / title / siteUrl / items），复用 `resolveFeed` 做抓取、发现与解析，但不查重、不写数据库。
+  - `RssFeedDialog` 预览模式：`showPreview(title, feedUrl, category, onDismiss)`（`feedId=0, preview=true`）；`loadPreview / applyPreview / refreshPreview` 在内存里拉取并填充列表（条目 `id=0 / feedId=0`，不读写已读状态）；头部显示「分类 · 预览 · N 篇文章」；隐藏「标为已读」，保留「刷新」（重新抓取）；不翻页；点文章直接打开文章页（不带 feed 作用域，横屏沿用全屏阅读）；预览期间忽略 Bus 的 feeds/articles 变更事件；失败显示「预览加载失败」+ 重试；面板模式沿用 v7.2c 面板内弹窗宽度。
+  - `RssAdapter.setPreviewMode`：预览列表隐藏未读圆点、标题保持未读高亮，不显示任何阅读进度。
+- 验证：Unit50 **pass=1465 fail=0**（新增 `testV72ap`：长按菜单与无外显按钮 / 单击仍订阅 / 搜索行未改 / 预览源码与标题文案 / 点击不写 DB / adapter 样式 / `previewFeed` 不碰 RssStore；本地 HTTP 回显真实解析标题与 2 篇文章；原 v7.2an `restorePasses` 断言 2→3）。
+- 模拟器 rss35（API 35，1600×2560@320）实测：竖屏与横屏（覆盖面板模式）长按「少数派」弹出菜单（标题 + 查看主页 / 订阅），选「查看主页」弹出预览页（封面色调 +「科技数码 · 预览 · 10 篇文章」+ 刷新 + 10 篇列表）；点文章正常打开（竖屏文章页、横屏全屏阅读），返回回到预览；刷新后保持 10 篇；关闭预览回到添加订阅列表（无外显按钮、高度不变）；长按选「订阅」打开预填编辑窗，取消后列表与高度正常；`FATAL EXCEPTION` 0。
+- 截图 6 张：`work/shots/v72ap/` 与 `smartisan-reader-rss/screenshots/v72ap/`（`01_recommend_portrait` / `02_longpress_menu_portrait` / `03_preview_portrait` / `04_recommend_landscape` / `05_longpress_menu_landscape` / `06_preview_landscape`），清单一致。
+- 源码同步：`RssDialogs.java`、`RssFeedDialog.java`、`RssService.java`、`RssAdapter.java` 已同步仓库工作区。
+- 产物三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72ap.apk` = 顶层 `锤子阅读-RSS版.apk`，20,032,570 字节，sha1 `416cda7e58d2a9b0dcc899ee667e8881b848e9b9`，sha256 `ea3372b017fc430ff923d3ca773930bd477514bf30093fefcbd28fbce8aadecc`，aapt 仍 `5.6.53 / 3082`，签名证书 SHA-1 `2c957481…` 不变）；按默认约定未升版本号、未提交、未推送。
+
+## 四十一、v7.2aq 横屏弹窗统一居中（2026-12-27）
+
+- 用户反馈：「优化一下横屏弹窗的位置，应该统一位于界面中间」。
+- 问题定位：`RssDialog.show` 在横屏左侧面板（订阅管理 / 设置 / 媒体主页）内仍按 v7.2b 用 `lp.x = -(screenW - cap) / 2` 把弹窗左移居中到面板上，而 v7.2ak 仅给「添加订阅」弹窗单独加了 `centerOnScreen` 开关居中到整屏——于是同一横屏界面里添加订阅弹窗在屏幕正中、长按菜单 / 删除确认 / 编辑订阅 / 预览主页等仍贴在左侧面板，位置不统一。
+- 修改：
+  - `RssDialog.show`：移除 `centerOnScreen` 参数与 `offsetX` 左移计算，统一 `lp.x = 0` + `Gravity.CENTER`，所有弹窗（确认框、输入框、多字段编辑、菜单、添加订阅、媒体主页预览）在横屏均位于整屏正中；面板内弹窗仍保持竖屏比例宽度（`cap = RssLandscape.panelWidth(activity)`），非面板横屏仍取屏幕短边。
+  - `RssDialog.showKeyboardOnDemand`：去掉 `centerOnScreen` 重载，仅保留两参版本；`RssDialogs.showAddFeedDialog` 改调 `RssDialog.showKeyboardOnDemand(activity, outer)`。
+- 验证：Unit50 **pass=1469 fail=0**（新增 `testV72aq` 4 条：无 `offsetX / centerOnScreen`、`lp.x = 0` 且 `Gravity.CENTER`、面板宽度规则保留、所有弹窗共用同一居中 builder；同步更新 v5.6.41 / v7.2b / v7.2ak 断言）。
+- 模拟器 rss35（API 35，平板 1600×2560@320）横屏实测（`dumpsys window` frame 与截图双重核对，均 x = 920–1640 居中于 2560 屏）：
+  - 添加订阅弹窗 `[920,207][1640,1376]`；长按推荐源菜单 `[920,590][1640,994]`；查看主页预览 `[920,95][1640,1488]`；订阅管理长按菜单 `[920,444][1640,1139]`；删除确认 `[920,611][1640,973]`；编辑订阅（键盘弹起）`[920,48][1640,684]`；分类选择 `[920,347][1640,1236]`；设置页清理已读确认 `[920,586][1640,998]`；
+  - 主界面横屏搜索弹窗 `[480,169][2080,563]`（短边 1600 宽居中，未变）；添加订阅 → 点推荐源 → 编辑窗取消返回后仍为 `[920,207][1640,1376]`（v7.2an 恢复逻辑不受影响）；竖屏筛选菜单 `[0,1021][1600,1522]`（竖屏行为不变）；`FATAL EXCEPTION` 0。
+- 截图 7 张：`work/shots/v72aq/` 与 `smartisan-reader-rss/screenshots/v72aq/`（`01_add_dialog_landscape` / `02_recommend_menu_landscape` / `03_preview_landscape` / `04_feed_menu_landscape` / `05_delete_confirm_landscape` / `06_edit_dialog_landscape` / `07_settings_confirm_landscape`），清单一致。
+- 源码同步：`RssDialog.java`、`RssDialogs.java` 已同步仓库工作区。
+- 产物三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72aq.apk` = 顶层 `锤子阅读-RSS版.apk`，20,032,570 字节，sha1 `5a0f3f2bc16b735cb6b3f4ce962a37c12c098d1b`，sha256 `2a9126bfbf2922132b289d94f7ea9a8f9086eaf5d7f923795ef97898ab9d64b0`，aapt 仍 `5.6.53 / 3082`）；按默认约定未升版本号、未提交、未推送。
+
 ## 一百一十一、v5.6.53（3082）发布汇总与 GitHub 同步（2026-12-26）
 
 - 版本号：`5.6.52 / 3081` → `5.6.53 / 3082`（五处同步：`RssSettingsActivity` 7 处、`RssUpdate.CURRENT_VERSION`、`apktool_full/apktool.yml`、`AndroidManifest.xml` platformBuild、`eval/Compare.java` 标签）；Unit50 版本断言同步（`isNewer` 用例改指向 `v5.6.54`、`!isNewer` 指向 `v5.6.53`），`pass=1342 fail=0`。

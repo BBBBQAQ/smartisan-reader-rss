@@ -26,6 +26,13 @@ public class RssFetcher {
     public static final String UA = "Mozilla/5.0 (Linux; Android 11; Smartisan) AppleWebKit/537.36 "
             + "(KHTML, like Gecko) Chrome/90.0.4430.91 Mobile Safari/537.36 ReaderRSS/1.0";
 
+    /**
+     * v7.2al: desktop browser UA used for article pages. Some article hosts (post.smzdm.com) answer
+     * mobile UAs with an anti-bot probe script instead of the page, while desktop UAs get the article.
+     */
+    public static final String DESKTOP_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            + "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+
     private static final int CONNECT_TIMEOUT = 15000;
     private static final int READ_TIMEOUT = 20000;
     private static final int MAX_BYTES = 6 * 1024 * 1024;
@@ -59,9 +66,22 @@ public class RssFetcher {
         return s;
     }
 
+    /**
+     * v7.2al: repairs malformed absolute URLs seen in the wild: a doubled scheme
+     * ("https:https://img...") or a page path glued in front of an absolute image URL
+     * ("https://www.jiemian.com/article/https://img..."). Other URLs are returned as-is.
+     */
+    public static String repairUrl(String url) {
+        if (url == null) return null;
+        String r = url.trim();
+        while (r.matches("(?i)^https?:https?://.*")) r = r.substring(r.indexOf(':') + 1);
+        r = r.replaceFirst("(?i)^https?://(?:www\\.)?jiemian\\.com/article/(https?://.*)$", "$1");
+        return r;
+    }
+
     public static String resolve(String base, String rel) {
         if (rel == null) return null;
-        String r = rel.trim();
+        String r = repairUrl(rel);
         if (r.length() == 0) return base;
         if (r.startsWith("http://") || r.startsWith("https://")) return r;
         if (r.startsWith("//")) {
@@ -90,7 +110,7 @@ public class RssFetcher {
      * request; after a redirect they are dropped (they belong to the original URL).
      */
     public static Response fetch(String url, String etag, String lastModified) throws FetchException {
-        return fetchInternal(url, etag, lastModified, CONNECT_TIMEOUT, READ_TIMEOUT, 0L, null);
+        return fetchInternal(url, etag, lastModified, CONNECT_TIMEOUT, READ_TIMEOUT, 0L, null, null);
     }
 
     /**
@@ -99,7 +119,7 @@ public class RssFetcher {
      * slow host from holding a background thread (or an old blocking caller) for tens of seconds.
      */
     public static Response fetchQuick(String url) throws FetchException {
-        return fetchInternal(url, null, null, 6000, 8000, 12000L, null);
+        return fetchInternal(url, null, null, 6000, 8000, 12000L, null, null);
     }
 
     /**
@@ -108,7 +128,7 @@ public class RssFetcher {
      * {@link #fetchQuick(String)}.
      */
     public static Response fetchApi(String url) throws FetchException {
-        return fetchInternal(url, null, null, 8000, 12000, 15000L, "application/vnd.api+json");
+        return fetchInternal(url, null, null, 8000, 12000, 15000L, "application/vnd.api+json", null);
     }
 
     /**
@@ -116,12 +136,21 @@ public class RssFetcher {
      * Accept header with 415). Same deadline model as {@link #fetchQuick(String)}.
      */
     public static Response fetchJson(String url) throws FetchException {
-        return fetchInternal(url, null, null, 8000, 12000, 15000L, "application/json");
+        return fetchInternal(url, null, null, 8000, 12000, 15000L, "application/json", null);
+    }
+
+    /**
+     * v7.2al: bounded GET for an article page with a desktop browser UA and HTML Accept header.
+     * Used when the feed only carries an excerpt and generic extraction is required.
+     */
+    public static Response fetchPage(String url) throws FetchException {
+        return fetchInternal(url, null, null, 8000, 12000, 15000L,
+                "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", DESKTOP_UA);
     }
 
     private static Response fetchInternal(String url, String etag, String lastModified,
                                           int connectTimeout, int readTimeout, long totalTimeoutMs,
-                                          String accept) throws FetchException {
+                                          String accept, String ua) throws FetchException {
         String current = normalizeUrl(url);
         if (current == null) throw new FetchException("empty url");
         boolean conditional = (etag != null && etag.length() > 0) || (lastModified != null && lastModified.length() > 0);
@@ -134,7 +163,7 @@ public class RssFetcher {
                 conn.setInstanceFollowRedirects(false);
                 conn.setConnectTimeout(connectTimeout);
                 conn.setReadTimeout(readTimeout);
-                conn.setRequestProperty("User-Agent", UA);
+                conn.setRequestProperty("User-Agent", ua != null && ua.length() > 0 ? ua : UA);
                 conn.setRequestProperty("Accept", accept != null && accept.length() > 0 ? accept
                         : "application/rss+xml, application/atom+xml, application/xml, text/xml, text/html, */*");
                 conn.setRequestProperty("Accept-Encoding", "gzip");

@@ -33,6 +33,29 @@ public class RssService {
         RssParser.ParsedFeed pf;
     }
 
+    /** v7.2ap: read-only feed preview (title / site / latest articles), never written to the DB. */
+    public static class PreviewResult {
+        public String feedUrl;
+        public String title;
+        public String siteUrl;
+        public List<RssItem> items = new ArrayList<RssItem>();
+    }
+
+    /**
+     * v7.2ap: fetches and parses a feed for the "查看主页" preview sheet without subscribing:
+     * same URL resolution / discovery as {@link #addFeed} but no database writes and no
+     * duplicate check, so the user can read a recommended source before adding it.
+     */
+    public static PreviewResult previewFeed(String input) throws ServiceException {
+        Resolved r = resolveFeed(input);
+        PreviewResult p = new PreviewResult();
+        p.feedUrl = r.feedUrl;
+        p.title = r.pf.title;
+        p.siteUrl = r.pf.siteUrl;
+        if (r.pf.items != null) p.items.addAll(r.pf.items);
+        return p;
+    }
+
     private static Resolved resolveFeed(String input) throws ServiceException {
         String url = RssFetcher.normalizeUrl(input);
         if (url == null) throw new ServiceException("链接为空");
@@ -342,6 +365,10 @@ public class RssService {
         // page as the description; the JSON:API body is still the authoritative text, so the
         // adapter is consulted regardless of how long the stored excerpt already is.
         if (RssGcores.isGcoresUrl(item.link)) return true;
+        // v7.2al: oschina pages are an SPA shell; the JSON API holds the article body
+        if (RssOschina.isOschinaUrl(item.link)) return true;
+        // v7.2al: some feeds (什么值得买) are excerpt-only regardless of excerpt length
+        if (RssSites.forceFullFetch(item.link)) return true;
         String content = item.content == null ? "" : item.content;
         return RssParser.plainText(content).length() < 240;
     }
@@ -356,7 +383,9 @@ public class RssService {
         String content = item.content == null ? "" : item.content;
         String plain = RssParser.plainText(content);
         boolean gcores = RssGcores.isGcoresUrl(item.link);
-        if (!gcores && plain.length() >= 240) return null;
+        boolean oschina = RssOschina.isOschinaUrl(item.link);
+        boolean force = RssSites.forceFullFetch(item.link);
+        if (!gcores && !oschina && !force && plain.length() >= 240) return null;
         try {
             // v5.6.13: gcores pages only carry image placeholders / carousel chrome in static
             // HTML; its public JSON:API serves the structured Draft.js body instead. Fall back
@@ -365,6 +394,10 @@ public class RssService {
             boolean structured = false;
             if (gcores) {
                 extracted = RssGcores.fetchHtml(item.link);
+                if (extracted != null && extracted.trim().length() > 0) structured = true;
+            } else if (oschina) {
+                // v7.2al: oschina.net serves /news and /doc bodies from a public JSON API.
+                extracted = RssOschina.fetchHtml(item.link);
                 if (extracted != null && extracted.trim().length() > 0) structured = true;
             }
             // v5.6.14: the API body is authoritative even when the stored feed description is
@@ -377,9 +410,11 @@ public class RssService {
                 item.content = extracted;
                 return extracted;
             }
-            if (plain.length() >= 240) return null;
+            if (!force && plain.length() >= 240) return null;
             if (extracted == null || extracted.trim().length() == 0) {
-                RssFetcher.Response resp = RssFetcher.fetchQuick(item.link);
+                // v7.2al: forced article fetches (什么值得买) use a desktop browser UA; the source
+                // answers the app's mobile UA with an anti-bot probe page instead of the article.
+                RssFetcher.Response resp = force ? RssFetcher.fetchPage(item.link) : RssFetcher.fetchQuick(item.link);
                 String html = RssFetcher.decode(resp.data, resp.contentType);
                 extracted = RssFetcher.extractArticle(html, resp.finalUrl);
             }

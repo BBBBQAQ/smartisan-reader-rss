@@ -14,6 +14,7 @@ import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Region;
 import android.graphics.Shader;
@@ -213,9 +214,19 @@ public class RssArticleActivity extends BaseActivity {
     private Bitmap frostBmp;
     /** v7.1h: soft shadow around the panel (edge definition + depth). v7.2ag: full 2D wrap. */
     private View aiShadow;
-    /** v7.2ag: overhang of the shadow View beyond the card on the top / left / right. */
+    /** v7.2ai: drawable driven by card geometry (fixed View bounds, cached blurred silhouette). */
+    private PanelShadow aiShadowDrawable;
+    /** v7.2ag: overhang of the shadow silhouette beyond the card on the top / left / right. */
     private int aiShadowPad;
     private int aiPadCss = -1;
+    /** v7.2ah: collapsed AI bar peek — 8dp top + 32dp header + 8dp bottom = 48dp (was 60dp).
+     *  v7.2ai: the card keeps this compact padding in both states; the expanded panel's extra
+     *  air (12dp total vs the 8dp peek) rides on the body's margins so the resize animation
+     *  never re-pads the card (one layout pass per frame, no padding churn). */
+    private static final int AI_BAR_PAD_V = 8;
+    private static final int AI_EXP_PAD_V = 12;
+    private static final int AI_BAR_HEADER = 32;
+    private static final int AI_BAR_DP = AI_BAR_PAD_V * 2 + AI_BAR_HEADER;
     /** v7.1b: downscale factor of the blurred backdrop snapshot (1/8 of the panel size). */
     private static final int FROST_SCALE = 8;
     /** v7.1n: fade of the native snapshot over the confirmed live CSS frosted layer. */
@@ -575,25 +586,27 @@ public class RssArticleActivity extends BaseActivity {
             final int panelInset = dp(20);
             // v7.2ag: ONE continuous 2D drop shadow wraps the floating card — top penumbra
             // plus a soft falloff down both side gutters, matching the landscape sheet's
-            // LandSheetShadow (v7.2y). The shadow View overhangs the card by shadowPad on
-            // top / left / right so the blurred silhouette never clamps at the bitmap edges;
-            // the card's rounded silhouette is cut out of it so no grey builds up behind the
-            // translucent glass. It follows the card's height and drag translation (syncAiShadow).
+            // LandSheetShadow (v7.2y). The silhouette is inset by the overhang (shadowPad)
+            // so the blurred penumbra falls off naturally, and the card's rounded silhouette
+            // is cut out so no grey builds up behind the translucent glass.
+            // v7.2ai: the shadow View now spans the whole page with FIXED bounds and the
+            // drawable places the cached silhouette from the card's live geometry
+            // (setCardGeometry): resizing the card each animation frame no longer relayouts
+            // the shadow View or re-blurs its bitmap, it only invalidates the shadow band —
+            // the expand / collapse animation stays one layout pass per frame.
             final int shadowPad = dp(24);
             aiShadowPad = shadowPad;
             aiShadow = new View(this);
             float shadowR = dp(14);
             int shadowC = RssColors.isNight(this) ? 0x52000000 : 0x2c000000;
-            aiShadow.setBackgroundDrawable(new PanelShadow(
-                    getResources().getDisplayMetrics().density, shadowR,
-                    shadowPad, shadowPad, shadowPad, shadowC));
+            aiShadowDrawable = new PanelShadow(
+                    getResources().getDisplayMetrics().density, shadowR, panelInset, shadowPad, shadowC);
+            aiShadow.setBackgroundDrawable(aiShadowDrawable);
+            aiShadowDrawable.attachHost(aiShadow);
             aiShadow.setClickable(false);
             aiShadow.setFocusable(false);
             RelativeLayout.LayoutParams lpSh = new RelativeLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(80));
-            lpSh.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
-            lpSh.leftMargin = panelInset - shadowPad;
-            lpSh.rightMargin = panelInset - shadowPad;
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
             root.addView(aiShadow, lpSh);
             RelativeLayout.LayoutParams lpCard = new RelativeLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -607,24 +620,16 @@ public class RssArticleActivity extends BaseActivity {
                 public void onLayoutChange(View v, int left, int top, int right, int bottom,
                                            int oldLeft, int oldTop, int oldRight, int oldBottom) {
                     if (bottom - top <= 0) return;
-                    // v7.2ag: the shadow View hugs the card's full height plus the top
-                    // overhang and mirrors its translation while dragging / snapping back.
-                    if (aiShadow != null) {
-                        int wantH = (bottom - top) + aiShadowPad;
-                        ViewGroup.LayoutParams slp = aiShadow.getLayoutParams();
-                        if (slp != null && slp.height != wantH) {
-                            slp.height = wantH;
-                            aiShadow.setLayoutParams(slp);
-                        }
-                        syncAiShadow();
-                    }
+                    // v7.2ai: just refresh the shadow geometry (fixed bounds, no relayout, no
+                    // re-blur) — the per-frame resize touches one drawable + one dirty band.
+                    syncAiShadow();
                     updateAiPad(false);
                     // v7.1j: at rest the page's live CSS frosted layer owns the backdrop (and its
                     // height follows the card); while the card animates it stays on the snapshot
                     // v7.1o: after a panel transition the native snapshot stays in front — the
                     // live layer is only armed underneath once the landing has settled, and it
                     // takes over when the page starts moving. No backdrop swap at rest.
-                    if (aiAnim == null && pagerDir == 0 && pagerAnim == null && !promotePending) {
+                    if (aiAnim == null && aiContentAnim == null && pagerDir == 0 && pagerAnim == null && !promotePending) {
                         if (frostBg != null && frostBg.snapshotCovers()) {
                             if (!frostBg.isLive() && frostCssSupported && !pageLoading) frostArmSoon();
                         } else {
@@ -1275,8 +1280,9 @@ public class RssArticleActivity extends BaseActivity {
         }
         if (RssPrefs.aiEnabled(this)) {
             // v7.1: room for the collapsed frosted AI panel overlaying the bottom of the page;
-            // updateAiPad() later refines the exact value once the navigation inset is known
-            sb.append("<style id=\"rss-ai-pad\">.rss-wrapper{padding-bottom:96px !important;}</style>");
+            // updateAiPad() later refines the exact value once the navigation inset is known.
+            // v7.2ah: the compact 48dp bar needs less placeholder room up front.
+            sb.append("<style id=\"rss-ai-pad\">.rss-wrapper{padding-bottom:84px !important;}</style>");
         }
         if (RssColors.isNight(this)) {
             sb.append("<style id=\"rss-dark\">");
@@ -1835,34 +1841,75 @@ public class RssArticleActivity extends BaseActivity {
      * surface. Only the top corners are rounded; the bottom edge runs into the screen edge.
      */
     /**
-     * v7.2ag: ONE continuous 2D rounded-rect drop shadow around the floating portrait AI
-     * card — the same construction as the landscape sheet's LandSheetShadow (v7.2y). The
-     * card's silhouette sits on a padded bitmap (topZone / leftZone / rightZone insets) so
-     * the box blur falls off naturally above the card and down both side gutters instead of
-     * clamping at the strip edges; the rounded silhouette is cut out so the translucent
+     * v7.2ag/v7.2ai: ONE continuous 2D rounded-rect drop shadow around the floating portrait
+     * AI card — the same construction as the landscape sheet's LandSheetShadow (v7.2y). The
+     * card's silhouette sits on a padded bitmap so the box blur falls off naturally above the
+     * card and down both side gutters; the rounded silhouette is cut out so the translucent
      * glass never shows a grey band behind it. Only the penumbra outside the card paints.
+     * v7.2ai: the drawable spans a fixed page-sized View and follows the card's live geometry
+     * — the blurred bitmap is built once per window size and the per-frame expand / collapse
+     * resize only slides it + cuts the hole + invalidates the shadow band. No shadow
+     * relayout, no per-frame re-blur (the main source of dropped animation frames).
      */
     static final class PanelShadow extends Drawable {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final RectF dst = new RectF();
         private final RectF holeRect = new RectF();
+        private final Rect srcRect = new Rect();
+        private final Rect dirty = new Rect();
         private final Path hole = new Path();
         private final float density;
         private final float radius;
-        private final float topZone;
-        private final float leftZone;
-        private final float rightZone;
+        /** horizontal inset of the card from the page edges (card left / right margins). */
+        private final float insetX;
+        /** vertical overhang reserved above the card top on the cached silhouette. */
+        private final float topPad;
         private final int color;
+        private View host;
+        private float cardTop;
+        private float cardH;
+        private boolean holeDirty = true;
+        private int holeW = -1;
         private Bitmap bmp;
         private int bmpW, bmpH;
 
-        PanelShadow(float density, float radius, float topZone, float leftZone, float rightZone, int color) {
+        PanelShadow(float density, float radius, float insetX, float topPad, int color) {
             this.density = density;
             this.radius = radius;
-            this.topZone = topZone;
-            this.leftZone = leftZone;
-            this.rightZone = rightZone;
+            this.insetX = Math.max(0f, insetX);
+            this.topPad = Math.max(0f, topPad);
             this.color = color;
+        }
+
+        void attachHost(View v) {
+            host = v;
+        }
+
+        /** Card top / height in this drawable's own bounds (layout top + drag translation). */
+        void setCardGeometry(float topPx, float heightPx) {
+            float h = Math.max(0f, heightPx);
+            if (Math.abs(topPx - cardTop) < 0.5f && Math.abs(h - cardH) < 0.5f) return;
+            float oldTop = cardTop, oldH = cardH;
+            cardTop = topPx;
+            cardH = h;
+            holeDirty = true;
+            if (host != null) {
+                Rect b = getBounds();
+                if (!b.isEmpty()) {
+                    // invalidate only the band the shadow moves through (top penumbra + side
+                    // gutters down to the card bottom, union of the old and new positions)
+                    float reach = topPad + radius * 3f;
+                    dirty.set(b.left,
+                            (int) Math.floor(Math.min(oldTop, topPx) - reach),
+                            b.right,
+                            (int) Math.ceil(Math.max(oldTop + oldH, topPx + h) + radius * 2f));
+                    if (dirty.intersect(b.left, b.top, b.right, b.bottom)) {
+                        host.invalidate(dirty);
+                        return;
+                    }
+                }
+            }
+            invalidateSelf();
         }
 
         private Bitmap build(int w, int h) {
@@ -1875,11 +1922,11 @@ public class RssArticleActivity extends BaseActivity {
                 Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
                 p.setColor(0xff000000);
                 Path path = new Path();
-                // silhouette sits on the padded bitmap: leftZone / rightZone / topZone match
-                // the View's overhang around the card, and the bottom runs past the bitmap
-                // edge so the blur stays at full strength below the card.
-                path.addRoundRect(new RectF(leftZone, topZone,
-                                Math.max(leftZone, w - rightZone), h + radius),
+                // silhouette sits on the padded bitmap (topPad above the card, insetX from the
+                // page edges) and runs past the bottom edge with straight sides, so one cached
+                // bitmap serves every card height — the live geometry just slides it vertically.
+                path.addRoundRect(new RectF(insetX, topPad,
+                                Math.max(insetX, w - insetX), h + radius * 2f),
                         new float[]{radius, radius, radius, radius, 0, 0, 0, 0}, Path.Direction.CW);
                 c.drawPath(path, p);
                 int[] px = new int[bw * bh];
@@ -1895,31 +1942,43 @@ public class RssArticleActivity extends BaseActivity {
 
         @Override
         public void draw(Canvas canvas) {
-            android.graphics.Rect b = getBounds();
-            if (b.isEmpty()) return;
+            Rect b = getBounds();
+            if (b.isEmpty() || cardH <= 0f) return;
             if (bmp == null || bmpW != b.width() || bmpH != b.height()) {
                 if (bmp != null && !bmp.isRecycled()) bmp.recycle();
                 bmp = build(b.width(), b.height());
                 bmpW = b.width();
                 bmpH = b.height();
+                holeW = -1;
+            }
+            if (holeDirty || holeW != b.width()) {
+                hole.reset();
+                holeRect.set(insetX, cardTop, Math.max(insetX, b.width() - insetX),
+                        cardTop + cardH + radius * 2f);
+                hole.addRoundRect(holeRect, new float[]{radius, radius, radius, radius, 0, 0, 0, 0},
+                        Path.Direction.CW);
+                holeDirty = false;
+                holeW = b.width();
             }
             paint.setAlpha(Color.alpha(color));
-            dst.set(b.left, b.top, b.right, b.bottom);
-            // v7.1l: the card is translucent glass, so the part of the shadow that sits
-            // behind it would show through as a grey band; cut the card's rounded silhouette
-            // out of the shadow so only the penumbra outside the glass is ever painted.
-            holeRect.set(b.left + leftZone, b.top + topZone,
-                    Math.max(b.left + leftZone, b.right - rightZone), b.bottom + radius * 2f);
-            hole.reset();
-            hole.addRoundRect(holeRect, new float[]{radius, radius, radius, radius, 0, 0, 0, 0},
-                    Path.Direction.CW);
+            // slide the cached silhouette so its top edge (y = topPad) sits on the card top;
+            // only the band from there down to the card bottom (+ blur reach) is drawn
+            final float dy = cardTop - topPad;
+            final float drawH = Math.min(b.height() - dy, topPad + cardH + radius * 4f);
+            if (drawH <= 0f) return;
+            dst.set(0f, dy, b.width(), dy + drawH);
+            // bitmap rows map 1:1 to drawable pixels (same built scale) — use the bitmap's own
+            // pixel dimensions (a quarter of the bounds), not the bounds size
+            srcRect.set(0, 0, bmp.getWidth(),
+                    Math.max(1, Math.min(bmp.getHeight(),
+                            Math.round(drawH * bmp.getHeight() / (float) b.height()))));
             int save = canvas.save();
             if (Build.VERSION.SDK_INT >= 26) {
                 canvas.clipOutPath(hole);
             } else {
                 canvas.clipPath(hole, Region.Op.DIFFERENCE);
             }
-            canvas.drawBitmap(bmp, null, dst, paint);
+            canvas.drawBitmap(bmp, srcRect, dst, paint);
             canvas.restoreToCount(save);
         }
 
@@ -1965,13 +2024,13 @@ public class RssArticleActivity extends BaseActivity {
         private int prevDesignH;
         private float snapMix = 1f;
         private ValueAnimator snapAnim;
-        private LinearGradient veilShader;
-        private int shaderTop = Integer.MIN_VALUE, shaderBottom = Integer.MIN_VALUE;
-        private LinearGradient sheenShader;
-        private int sheenTop = Integer.MIN_VALUE;
+        /** v7.2ai: the three gradients are unit-height (y 0..1) and placed per draw with a
+         *  local matrix — no per-frame LinearGradient allocations while the card resizes. */
+        private final LinearGradient veilShader;
+        private final LinearGradient sheenShader;
+        private final LinearGradient rimShader;
+        private final Matrix gradMatrix = new Matrix();
         private final int sheenH;
-        private LinearGradient rimShader;
-        private int rimTop = Integer.MIN_VALUE;
         private final int rimH;
         /** v7.1e: vertical offset (px) of the blurred content — follows the article scroll. */
         private float contentShift;
@@ -1995,6 +2054,22 @@ public class RssArticleActivity extends BaseActivity {
             veilG = Color.green(veil);
             veilB = Color.blue(veil);
             baseColor = RssColors.pageBg(ctx);
+            int topA = night ? 0x58 : 0x4e;
+            int botA = night ? 0x92 : 0x8e;
+            veilShader = new LinearGradient(0f, 0f, 0f, 1f,
+                    Color.argb(topA, veilR, veilG, veilB),
+                    Color.argb(botA, veilR, veilG, veilB), Shader.TileMode.CLAMP);
+            // v7.1ag: halve the night-mode top sheen and rim light — white highlights read
+            // too loud on the dark frosted glass; day keeps its original values.
+            int sa = night ? 0x10 : 0x2c;
+            sheenShader = new LinearGradient(0f, 0f, 0f, 1f,
+                    Color.argb(sa, 255, 255, 255), 0x00ffffff, Shader.TileMode.CLAMP);
+            int ra = night ? 0x22 : 0x66;
+            rimShader = new LinearGradient(0f, 0f, 0f, 1f,
+                    Color.argb(ra, 255, 255, 255), 0x00ffffff, Shader.TileMode.CLAMP);
+            rimPaint.setShader(rimShader);
+            rimPaint.setStyle(Paint.Style.STROKE);
+            rimPaint.setStrokeWidth(Math.max(1f, density * 0.75f));
         }
 
         boolean isNight() {
@@ -2227,19 +2302,13 @@ public class RssArticleActivity extends BaseActivity {
                     canvas.drawRect(b, fillPaint);
                 }
             }
-            // soft veil: thinner at the top rim, denser toward the bottom (cached per bounds)
+            // soft veil: thinner at the top rim, denser toward the bottom
             // v7.1n: lighter than v7.1m (day 31->56%, night 35->57%) so more of the live blurred
             // article shows through; the frosted blur + the text halo keep copy readable.
-            if (veilShader == null || shaderTop != b.top || shaderBottom != b.bottom) {
-                int topA = night ? 0x58 : 0x4e;
-                int botA = night ? 0x92 : 0x8e;
-                veilShader = new LinearGradient(0, b.top, 0, b.bottom,
-                        Color.argb(topA, veilR, veilG, veilB),
-                        Color.argb(botA, veilR, veilG, veilB),
-                        Shader.TileMode.CLAMP);
-                shaderTop = b.top;
-                shaderBottom = b.bottom;
-            }
+            // v7.2ai: cached unit gradient mapped over the live bounds (no per-frame allocation)
+            gradMatrix.setScale(1f, Math.max(1f, b.height()));
+            gradMatrix.postTranslate(0f, b.top);
+            veilShader.setLocalMatrix(gradMatrix);
             veilPaint.setShader(veilShader);
             canvas.drawRect(b, veilPaint);
             // v7.1e: the expanded panel is frosted glass too — an extra veil scrim fades in
@@ -2253,25 +2322,14 @@ public class RssArticleActivity extends BaseActivity {
             // v7.1i: glass rim light — a tight top sheen (16dp) plus a crisp 1px specular
             // highlight along the rounded top edge that fades out down the sides. Together
             // with the blurred shadow above it reads as a lit, beveled glass edge.
-            if (sheenShader == null || sheenTop != b.top) {
-                // v7.1ag: halve the night-mode top sheen and rim light — white highlights
-                // read too loud on the dark frosted glass; day keeps its original values.
-                int sa = night ? 0x10 : 0x2c;
-                sheenShader = new LinearGradient(0, b.top, 0, b.top + sheenH,
-                        Color.argb(sa, 255, 255, 255), 0x00ffffff, Shader.TileMode.CLAMP);
-                sheenTop = b.top;
-            }
+            gradMatrix.setScale(1f, sheenH);
+            gradMatrix.postTranslate(0f, b.top);
+            sheenShader.setLocalMatrix(gradMatrix);
             sheenPaint.setShader(sheenShader);
             canvas.drawRect(b.left, b.top, b.right, Math.min(b.bottom, b.top + sheenH), sheenPaint);
-            if (rimShader == null || rimTop != b.top) {
-                int ra = night ? 0x22 : 0x66;
-                rimShader = new LinearGradient(0, b.top, 0, b.top + rimH,
-                        Color.argb(ra, 255, 255, 255), 0x00ffffff, Shader.TileMode.CLAMP);
-                rimPaint.setShader(rimShader);
-                rimPaint.setStyle(Paint.Style.STROKE);
-                rimPaint.setStrokeWidth(Math.max(1f, density * 0.75f));
-                rimTop = b.top;
-            }
+            gradMatrix.setScale(1f, rimH);
+            gradMatrix.postTranslate(0f, b.top);
+            rimShader.setLocalMatrix(gradMatrix);
             float hw = rimPaint.getStrokeWidth() * 0.5f;
             float rr = Math.max(0f, radius - hw);
             rimRect.set(b.left + hw, b.top + hw, b.right - hw, b.bottom + radius);
@@ -2340,7 +2398,7 @@ public class RssArticleActivity extends BaseActivity {
         @Override
         public void run() {
             if (!frostLive || !frostCssSupported || aiCard == null || frostBg == null) return;
-            if (aiAnim != null || pagerAnim != null || pagerDir != 0 || promotePending || pageLoading) return;
+            if (aiAnim != null || aiContentAnim != null || pagerAnim != null || pagerDir != 0 || promotePending || pageLoading) return;
             if (frostBg.isLive()) return;
             // v7.1o: the page never confirmed a painted frosted frame (e.g. its JS is missing) —
             // dropping the native snapshot now would expose the unblurred article, so stay on
@@ -2416,7 +2474,7 @@ public class RssArticleActivity extends BaseActivity {
             scheduleFrostRefresh(0L);
             return;
         }
-        if (aiAnim != null || pagerAnim != null || pagerDir != 0 || promotePending) return;
+        if (aiAnim != null || aiContentAnim != null || pagerAnim != null || pagerDir != 0 || promotePending) return;
         if (pageLoading) return;
         if (aiCard.getHeight() <= 0) return;
         uiHandler.removeCallbacks(frostArmRunnable);
@@ -2443,7 +2501,7 @@ public class RssArticleActivity extends BaseActivity {
         @Override
         public void run() {
             if (isFinishing() || isDestroyed()) return;
-            if (aiAnim != null || pagerAnim != null || pagerDir != 0 || promotePending || pageLoading) return;
+            if (aiAnim != null || aiContentAnim != null || pagerAnim != null || pagerDir != 0 || promotePending || pageLoading) return;
             if (frostBg == null || aiCard == null) return;
             if (!frostCssSupported || !frostBg.snapshotCovers() || frostBg.isLive()) return;
             // cover mode: the snapshot stays opaque on top; the live layer is only prepared
@@ -2476,7 +2534,7 @@ public class RssArticleActivity extends BaseActivity {
                     return;
                 }
                 if (owner != webView) return;
-                if (aiAnim != null || promotePending || pageLoading) return;
+                if (aiAnim != null || aiContentAnim != null || promotePending || pageLoading) return;
                 if (aiCard.getHeight() <= 0) return;
                 uiHandler.removeCallbacks(frostLiveRunnable);
                 if (!frostBg.isLive()) frostBg.setLive(true);
@@ -2518,7 +2576,7 @@ public class RssArticleActivity extends BaseActivity {
         public void run() {
             if (isFinishing() || isDestroyed()) return;
             if (!frostCssSupported || aiCard == null || frostBg == null || stage == null) return;
-            if (aiAnim != null || pagerAnim != null || pagerDir != 0 || promotePending || pageLoading) return;
+            if (aiAnim != null || aiContentAnim != null || pagerAnim != null || pagerDir != 0 || promotePending || pageLoading) return;
             if (!frostBg.isLive()) return;
             if (frostBg.snapshotCovers()) {
                 // the snapshot is still visible (fading out during scroll) — try again shortly
@@ -2706,12 +2764,12 @@ public class RssArticleActivity extends BaseActivity {
 
     /**
      * v7.1: the article runs behind the collapsed AI panel, so the page gets a bottom padding
-     * equal to the collapsed bar (60dp + navigation inset) + a little air: the last lines can
-     * always scroll fully above the frosted glass.
+     * equal to the collapsed bar (AI_BAR_DP = 48dp v7.2ah, was 60dp + navigation inset) + a
+     * little air: the last lines can always scroll fully above the frosted glass.
      */
     private void updateAiPad(boolean force) {
         if (aiCard == null) return;
-        int padCss = 60 + Math.round(bottomInset / getResources().getDisplayMetrics().density) + 12;
+        int padCss = AI_BAR_DP + Math.round(bottomInset / getResources().getDisplayMetrics().density) + 12;
         if (!force && padCss == aiPadCss) return;
         aiPadCss = padCss;
         String js = "(function(){var s=document.getElementById('rss-ai-pad');"
@@ -2756,7 +2814,9 @@ public class RssArticleActivity extends BaseActivity {
     private void applyBottomInset() {
         int padH = dp(16);
         if (aiCard != null) {
-            aiCard.setPadding(padH, dp(12), padH, dp(12) + bottomInset);
+            // v7.2ai: the card keeps the compact 8dp padding in both states (the expanded
+            // extra air lives on the body margins), so only the bottom inset is refreshed.
+            aiCard.setPadding(padH, dp(AI_BAR_PAD_V), padH, dp(AI_BAR_PAD_V) + bottomInset);
         }
         // v7.1: with the AI panel the article runs behind the collapsed glass and gets its
         // bottom padding from the page itself (updateAiPad); without it each pane keeps the
@@ -2817,16 +2877,17 @@ public class RssArticleActivity extends BaseActivity {
             }
         }
         int padH = dp(16);
-        int padV = dp(12);
+        int padV = dp(AI_BAR_PAD_V);
         aiCard.setPadding(padH, padV, padH, padV + bottomInset);
 
         // header row: "AI 总结" + state hint. v5.5.3: the header is also the drag handle
         // (drag it down to collapse the expanded panel) and the toggle button carries the
         // explicit actions (收起 / 点击展开 / 点击重试 / 点击停止).
+        // v7.2ah: compact 32dp header keeps the collapsed peek slim (48dp total with padding).
         final LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setMinimumHeight(dp(36));
+        header.setMinimumHeight(dp(AI_BAR_HEADER));
         aiCard.addView(header, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -2844,7 +2905,9 @@ public class RssArticleActivity extends BaseActivity {
         aiToggle.setTextColor(RssColors.meta(this));
         applyAiTextHalo(aiToggle);
         aiToggle.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        aiToggle.setPadding(dp(10), dp(6), dp(4), dp(6));
+        // v7.2ah: slimmer vertical padding keeps the label comfortably inside the 32dp header
+        // (no glyph clipping at the compact bar height).
+        aiToggle.setPadding(dp(10), dp(4), dp(4), dp(4));
         aiToggle.setClickable(true);
         aiToggle.setFocusable(true);
         // v7.1g: soft press feedback — the old pressed-state background snapped on and off
@@ -2954,7 +3017,10 @@ public class RssArticleActivity extends BaseActivity {
         aiBodyWrap.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams lpWrap = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lpWrap.topMargin = dp(8);
+        // v7.2ai: the body's top / bottom margins carry the expanded panel's extra air (the
+        // card padding itself stays at the compact peek in both states).
+        lpWrap.topMargin = 0;
+        lpWrap.bottomMargin = 0;
         aiCard.addView(aiBodyWrap, lpWrap);
 
         View line = new View(this);
@@ -2982,8 +3048,17 @@ public class RssArticleActivity extends BaseActivity {
 
     private ValueAnimator aiAnim;
 
+    /**
+     * v7.2aj: the body height animation that plays when the generated summary replaces the
+     * loading copy in an already-open panel (separate from the tap expand / collapse animator
+     * so either can interrupt the other cleanly).
+     */
+    private ValueAnimator aiContentAnim;
+
     private static final long EXPAND_MS = 420L;
     private static final long COLLAPSE_MS = 340L;
+    private static final long SETTLE_OUT_MS = 100L;
+    private static final long SETTLE_IN_MS = 320L;
 
     /** Smooth ease-out curve (fast start, long soft landing) used for the card expand / collapse. */
     private static Interpolator easeOut() {
@@ -3000,6 +3075,17 @@ public class RssArticleActivity extends BaseActivity {
     private static Interpolator easeInOut() {
         if (Build.VERSION.SDK_INT >= 21) {
             return new PathInterpolator(0.4f, 0f, 0.2f, 1f);
+        }
+        return new AccelerateDecelerateInterpolator();
+    }
+
+    /**
+     * v7.2aj: soft S-curve for the summary-arrival growth — a gentle start and a long soft
+     * landing, so a tall summary unfurls instead of shooting open.
+     */
+    private static Interpolator easeSettle() {
+        if (Build.VERSION.SDK_INT >= 21) {
+            return new PathInterpolator(0.25f, 0.1f, 0.25f, 1f);
         }
         return new AccelerateDecelerateInterpolator();
     }
@@ -3035,10 +3121,14 @@ public class RssArticleActivity extends BaseActivity {
 
     private ValueAnimator cardBackAnim;
 
-    /** v7.2ag: keeps the portrait AI card's 2D shadow glued to the card's drag translation. */
+    /**
+     * v7.2ag/v7.2ai: keeps the portrait AI card's 2D shadow glued to the card's live geometry
+     * (layout top + drag translation + current height). The shadow View has fixed bounds, so
+     * this is a pure drawable update: no relayout, no shadow bitmap rebuild.
+     */
     private void syncAiShadow() {
-        if (aiShadow == null || aiCard == null) return;
-        aiShadow.setTranslationY(aiCard.getTranslationY());
+        if (aiShadowDrawable == null || aiCard == null) return;
+        aiShadowDrawable.setCardGeometry(aiCard.getTop() + aiCard.getTranslationY(), aiCard.getHeight());
     }
 
     /**
@@ -3102,15 +3192,165 @@ public class RssArticleActivity extends BaseActivity {
         if ("loading".equals(aiState)) {
             cancelAiRetry(true);
             aiExpanded = true;
-            refreshAiCard();
+            settleAiExpandedContent();
             return;
         }
         if ("error".equals(aiState)) {
             if (!aiRequested) requestAiSummary();
-            refreshAiCard();
+            settleAiExpandedContent();
             return;
         }
         collapseAiCard();
+    }
+
+    private void cancelAiContentAnim() {
+        if (aiContentAnim != null) {
+            ValueAnimator a = aiContentAnim;
+            aiContentAnim = null;
+            a.removeAllListeners();
+            a.cancel();
+        }
+    }
+
+    /**
+     * v7.2aj: a new copy arrived (summary / retry status / error) while the panel is already
+     * open. Instead of swapping the loading text and letting the card jump to the new height
+     * in a single frame, the old copy fades out briefly, then the new copy is applied, the
+     * card grows / shrinks on a gentle S-curve and the new text fades and settles into place.
+     * A tap-expand still in flight simply re-targets its height; collapse / article switch
+     * cancels this cleanly.
+     */
+    private void settleAiExpandedContent() {
+        final View body = aiBodyWrap;
+        if (body == null || aiCard == null || aiBody == null || aiToggle == null) {
+            refreshAiCard();
+            return;
+        }
+        if (!aiExpanded || body.getVisibility() != View.VISIBLE || aiCard.getHeight() <= 0) {
+            refreshAiCard();
+            return;
+        }
+        if (aiAnim != null) {
+            // the tap expand is still running: apply the new copy and let the running expand
+            // re-measure its target from the live values (no cut, no end snap)
+            refreshAiCard();
+            animateAiBody(true);
+            return;
+        }
+        cancelAiContentAnim();
+        final int fromH = Math.max(1, body.getHeight());
+        // Probe the new copy once to learn its real height and whether anything changed,
+        // then put the old copy back for the fade-out beat.
+        final CharSequence oldBody = aiBody.getText() == null ? "" : aiBody.getText();
+        final int oldColor = aiBody.getCurrentTextColor();
+        final CharSequence oldToggle = aiToggle.getText() == null ? "" : aiToggle.getText();
+        refreshAiCard();
+        final CharSequence newBody = aiBody.getText() == null ? "" : aiBody.getText();
+        final CharSequence newToggle = aiToggle.getText() == null ? "" : aiToggle.getText();
+        final int targetH = Math.max(1, measureWrapHeight(body, Math.max(1, bodyWidth())));
+        if (TextUtils.equals(oldBody, newBody) && TextUtils.equals(oldToggle, newToggle)
+                && Math.abs(targetH - fromH) < dp(2)) {
+            settleAiBodyRest();
+            return;
+        }
+        if (oldBody.length() > 0 && body.getAlpha() > 0.05f) {
+            aiBody.setText(oldBody);
+            aiBody.setTextColor(oldColor);
+            aiToggle.setText(oldToggle);
+            final float startA = body.getAlpha();
+            ValueAnimator out = ValueAnimator.ofFloat(startA, 0f);
+            out.setDuration(SETTLE_OUT_MS);
+            out.setInterpolator(new DecelerateInterpolator(1.4f));
+            out.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                @Override
+                public void onAnimationUpdate(ValueAnimator a) {
+                    body.setAlpha((Float) a.getAnimatedValue());
+                }
+            });
+            out.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator a) {
+                    if (aiContentAnim != a) return;
+                    aiContentAnim = null;
+                    growAiContent(fromH);
+                }
+            });
+            aiContentAnim = out;
+            out.start();
+            return;
+        }
+        growAiContent(fromH);
+    }
+
+    /** v7.2aj: the card smoothly takes its new content height and the new copy fades in. */
+    private void growAiContent(final int fromH) {
+        final View body = aiBodyWrap;
+        if (body == null || aiCard == null || aiBody == null || !aiExpanded) return;
+        if (body.getVisibility() != View.VISIBLE || aiAnim != null) {
+            refreshAiCard();
+            return;
+        }
+        refreshAiCard();
+        final int toH = Math.max(1, measureWrapHeight(body, Math.max(1, bodyWidth())));
+        if (Math.abs(toH - fromH) < dp(2)) {
+            settleAiBodyRest();
+            return;
+        }
+        // the live CSS layer cannot follow a per-frame height change: the native snapshot
+        // (captured at the new expanded height) covers the growth, then the layout listener
+        // re-arms the live layer once the panel has landed
+        frostUseSnapshot(true);
+        ViewGroup.LayoutParams lp = body.getLayoutParams();
+        if (lp != null && lp.height != fromH) {
+            lp.height = fromH;
+            body.requestLayout();
+        }
+        final float lift = dp(5);
+        body.setAlpha(0f);
+        body.setTranslationY(lift);
+        final int from = fromH, to = toH;
+        ValueAnimator in = ValueAnimator.ofFloat(0f, 1f);
+        aiContentAnim = in;
+        in.setDuration(SETTLE_IN_MS);
+        in.setInterpolator(easeSettle());
+        in.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+            @Override
+            public void onAnimationUpdate(ValueAnimator a) {
+                float f = (Float) a.getAnimatedValue();
+                int h = from + Math.round((to - from) * f);
+                ViewGroup.LayoutParams l = body.getLayoutParams();
+                if (l != null && l.height != h) {
+                    l.height = h;
+                    body.requestLayout();
+                }
+                body.setAlpha(Math.min(1f, f * 1.15f));
+                body.setTranslationY(lift * (1f - f));
+            }
+        });
+        in.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator a) {
+                if (aiContentAnim != a) return;
+                aiContentAnim = null;
+                if (body != aiBodyWrap || aiCard == null) return;
+                settleAiBodyRest();
+                if (!frostCssSupported) scheduleFrostRefresh(0L);
+            }
+        });
+        in.start();
+    }
+
+    /** v7.2aj: lands the body back on WRAP_CONTENT at full opacity with no leftover offset. */
+    private void settleAiBodyRest() {
+        if (aiBodyWrap == null) return;
+        ViewGroup.LayoutParams lp = aiBodyWrap.getLayoutParams();
+        if (lp != null && lp.height != ViewGroup.LayoutParams.WRAP_CONTENT) {
+            lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+            aiBodyWrap.requestLayout();
+        }
+        aiBodyWrap.setAlpha(1f);
+        aiBodyWrap.setTranslationY(0f);
+        syncAiShadow();
     }
 
     /**
@@ -3121,6 +3361,7 @@ public class RssArticleActivity extends BaseActivity {
     private void animateAiBody(final boolean expand) {
         final View body = aiBodyWrap;
         if (body == null) return;
+        cancelAiContentAnim();
         if (aiAnim != null) {
             // v4.5: detach before cancelling so the old animation's onAnimationEnd does not
             // snap the view to its end state; the reversed run continues from the live values.
@@ -3132,7 +3373,9 @@ public class RssArticleActivity extends BaseActivity {
         final int endH;
         final float startAlpha;
         final int startMargin;
-        final int endMargin = dp(8);
+        final int endMargin = dp(AI_EXP_PAD_V);
+        final int startBottom;
+        final int endBottom = expand ? dp(AI_EXP_PAD_V - AI_BAR_PAD_V) : 0;
         if (expand) {
             body.setVisibility(View.VISIBLE);
             int cur = body.getHeight();
@@ -3140,14 +3383,17 @@ public class RssArticleActivity extends BaseActivity {
                 startH = cur;
                 startAlpha = body.getAlpha();
                 startMargin = topMarginOf(body);
+                startBottom = bottomMarginOf(body);
             } else {
                 startH = 0;
                 startAlpha = 0f;
                 startMargin = 0;
+                startBottom = 0;
                 body.setAlpha(0f);
                 body.setTranslationY(dp(12));
                 body.getLayoutParams().height = 0;
                 setTopMargin(body, 0);
+                setBottomMargin(body, 0);
                 body.requestLayout();
             }
             endH = measureWrapHeight(body, bodyWidth());
@@ -3155,6 +3401,7 @@ public class RssArticleActivity extends BaseActivity {
             startH = Math.max(1, body.getHeight());
             startAlpha = body.getAlpha();
             startMargin = topMarginOf(body);
+            startBottom = bottomMarginOf(body);
             endH = 0;
         }
         final float slide = dp(12);
@@ -3169,9 +3416,13 @@ public class RssArticleActivity extends BaseActivity {
                 float f = ((Float) a.getAnimatedValue()).floatValue();
                 int h = startH + Math.round((endH - startH) * f);
                 // v7.1g: animate the body's top margin together with its height — leaving
-                // the 8dp gap out of the animation made the panel snap ~9dp at the very end
+                // the gap out of the animation made the panel snap ~9dp at the very end
                 // of a collapse (and at the start of an expand).
                 int m = startMargin + Math.round(((expand ? endMargin : 0) - startMargin) * f);
+                // v7.2ai: the expanded panel's bottom air rides on the body's bottom margin
+                // too, so the card padding never changes during the animation (the whole
+                // resize is one height / margin / alpha / translation update per frame).
+                int bm = startBottom + Math.round((endBottom - startBottom) * f);
                 ViewGroup.LayoutParams lp = body.getLayoutParams();
                 boolean changed = false;
                 if (lp.height != h) {
@@ -3180,6 +3431,10 @@ public class RssArticleActivity extends BaseActivity {
                 }
                 if (topMarginOf(body) != m) {
                     setTopMargin(body, m);
+                    changed = true;
+                }
+                if (bottomMarginOf(body) != bm) {
+                    setBottomMargin(body, bm);
                     changed = true;
                 }
                 if (changed) body.requestLayout();
@@ -3214,14 +3469,27 @@ public class RssArticleActivity extends BaseActivity {
         if (lp instanceof ViewGroup.MarginLayoutParams) ((ViewGroup.MarginLayoutParams) lp).topMargin = m;
     }
 
+    private static int bottomMarginOf(View v) {
+        ViewGroup.LayoutParams lp = v.getLayoutParams();
+        return lp instanceof ViewGroup.MarginLayoutParams ? ((ViewGroup.MarginLayoutParams) lp).bottomMargin : 0;
+    }
+
+    private static void setBottomMargin(View v, int m) {
+        ViewGroup.LayoutParams lp = v.getLayoutParams();
+        if (lp instanceof ViewGroup.MarginLayoutParams) ((ViewGroup.MarginLayoutParams) lp).bottomMargin = m;
+    }
+
     private void finishAiAnim(boolean expand) {
         if (aiBodyWrap == null) return;
         aiBodyWrap.getLayoutParams().height = ViewGroup.LayoutParams.WRAP_CONTENT;
-        setTopMargin(aiBodyWrap, expand ? dp(8) : 0);
+        setTopMargin(aiBodyWrap, expand ? dp(AI_EXP_PAD_V) : 0);
+        setBottomMargin(aiBodyWrap, expand ? dp(AI_EXP_PAD_V - AI_BAR_PAD_V) : 0);
         aiBodyWrap.setAlpha(1f);
         aiBodyWrap.setTranslationY(0f);
         if (!expand) aiBodyWrap.setVisibility(View.GONE);
         aiBodyWrap.requestLayout();
+        // v7.2ai: the card padding never changes (compact peek in both states) — the expanded
+        // extra air already lives on the body's margins, so no padding relayout is needed here.
         if (frostBg != null) frostBg.setSolid(expand ? 1f : 0f);
         // v7.1g: the 收起 label flips to 点击展开 once the collapse has landed
         if (!expand) refreshAiCard();
@@ -3258,6 +3526,7 @@ public class RssArticleActivity extends BaseActivity {
      */
     private void resetAiForArticle(String cachedAi) {
         aiGen++;
+        cancelAiContentAnim();
         if (aiAnim != null) {
             aiAnim.cancel();
             aiAnim = null;
@@ -3283,11 +3552,17 @@ public class RssArticleActivity extends BaseActivity {
             ViewGroup.LayoutParams lp = aiBodyWrap.getLayoutParams();
             if (lp != null) {
                 lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                if (lp instanceof ViewGroup.MarginLayoutParams) {
+                    ((ViewGroup.MarginLayoutParams) lp).topMargin = 0;
+                    ((ViewGroup.MarginLayoutParams) lp).bottomMargin = 0;
+                }
                 aiBodyWrap.setLayoutParams(lp);
             }
         }
         if (aiCard != null) {
             aiCard.setTranslationY(0f);
+            // v7.2ah: a freshly opened / switched article always starts with the compact peek.
+            aiCard.setPadding(dp(16), dp(AI_BAR_PAD_V), dp(16), dp(AI_BAR_PAD_V) + bottomInset);
             syncAiShadow();
         }
         frostCaptureScrollY = 0;
@@ -3314,12 +3589,10 @@ public class RssArticleActivity extends BaseActivity {
             aiRequested = false;
             aiState = "error";
             aiError = "请先在设置中配置 AI 接口与 API Key";
-            refreshAiCard();
             return;
         }
         aiState = "loading";
         aiError = "";
-        refreshAiCard();
         final String title = item == null ? "" : item.title;
         final String plain = aiPlain;
         final String reqKey = loadedArticleKey;
@@ -3336,7 +3609,7 @@ public class RssArticleActivity extends BaseActivity {
                 aiMaxAttempts = maxAttempts;
                 if (lastError != null) aiLastError = lastError;
                 aiState = "loading";
-                refreshAiCard();
+                if (aiExpanded) settleAiExpandedContent(); else refreshAiCard();
             }
 
             @Override
@@ -3355,7 +3628,7 @@ public class RssArticleActivity extends BaseActivity {
                     aiState = "error";
                     aiError = error == null ? "" : error;
                 }
-                refreshAiCard();
+                if (aiExpanded) settleAiExpandedContent(); else refreshAiCard();
             }
         });
     }
@@ -3933,7 +4206,7 @@ public class RssArticleActivity extends BaseActivity {
         lp.gravity = Gravity.CENTER_HORIZONTAL | (top ? Gravity.TOP : Gravity.BOTTOM);
         lp.topMargin = top ? dp(30) - halo : 0;
         int bar = aiCard == null ? bottomInset
-                : (aiCard.getHeight() > 0 ? aiCard.getHeight() : dp(60) + bottomInset);
+                : (aiCard.getHeight() > 0 ? aiCard.getHeight() : dp(AI_BAR_DP) + bottomInset);
         lp.bottomMargin = top ? 0 : dp(26) - halo + bar;
         navHint.setLayoutParams(lp);
     }
@@ -4651,6 +4924,7 @@ public class RssArticleActivity extends BaseActivity {
             aiAnim.cancel();
             aiAnim = null;
         }
+        cancelAiContentAnim();
         if (cardBackAnim != null) {
             ValueAnimator cb = cardBackAnim;
             cardBackAnim = null;

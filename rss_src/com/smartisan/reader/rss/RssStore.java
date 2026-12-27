@@ -728,14 +728,16 @@ public class RssStore extends SQLiteOpenHelper {
         it.guidKey = c.getString(c.getColumnIndex("guid_key"));
         it.title = c.getString(c.getColumnIndex("title"));
         it.link = c.getString(c.getColumnIndex("link"));
-        it.author = c.getString(c.getColumnIndex("author"));
+        // v7.2al: clean display name and promo images cached by earlier versions
+        it.author = RssSites.cleanAuthor(c.getString(c.getColumnIndex("author")), it.link);
         it.pubTime = c.getLong(c.getColumnIndex("pub_time"));
         it.summary = c.getString(c.getColumnIndex("summary"));
         it.content = c.getString(c.getColumnIndex("content"));
         int ri = c.getColumnIndex("raw_content");
         it.rawContent = ri >= 0 ? c.getString(ri) : null;
         if (it.rawContent == null || it.rawContent.length() == 0) it.rawContent = it.content;
-        it.image = c.getString(c.getColumnIndex("image"));
+        // v7.2al: hide promo artwork cached as an item image (tmtpost /tkrss/ app poster)
+        it.image = RssSites.cleanCover(c.getString(c.getColumnIndex("image")), it.link);
         it.read = c.getInt(c.getColumnIndex("read")) != 0;
         int tci = c.getColumnIndex("tr_cache");
         it.trCache = tci >= 0 ? c.getString(tci) : null;

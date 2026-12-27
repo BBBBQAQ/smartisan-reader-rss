@@ -8,14 +8,21 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.Rect;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.text.InputType;
 import android.text.TextUtils;
+import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -47,14 +54,30 @@ public class RssDialogs {
      * v5.5: the dialog now has two modes in one card — paste an RSS / Atom link (the default),
      * or switch to "搜索订阅源" and search public feeds by keyword (Feedly feed search); tapping
      * a result subscribes to it directly into {@code category}.
+     *
+     * v7.2ak: link mode now also lists a curated set of quality Chinese feeds so first-time
+     * users have something to pick right away instead of staring at an empty link field.
+     * Tapping a recommendation opens the same subscription editor as a search result,
+     * prefilled with the feed's own topic folder when the dialog was not opened from a
+     * specific folder. A one-row topic switch above the list filters it by topic (全部 /
+     * 科技数码 / 商业深度 / 极客工具 / 编程技术 / 生活文化) with a thin underline on the active
+     * tab instead of a second column of category headers. v7.2ap: long-pressing a recommended
+     * row opens a quiet menu (查看主页 / 订阅) — 查看主页 previews the feed's latest articles
+     * in the media-home sheet without subscribing, no extra inline button is shown.
      */
     public static void showAddFeedDialog(final Activity activity, final String category, final Runnable onDone) {
         if (activity == null || activity.isFinishing()) return;
         final String title = category == null ? "添加订阅" : ("添加到「" + RssStore.displayCategory(category) + "」");
         final Dialog[] holder = new Dialog[1];
         final boolean[] searching = new boolean[]{false};
-        final RssFeedSearch.Result[] pendingPick = new RssFeedSearch.Result[]{null};
+        final boolean[] picking = new boolean[]{false};
+        // v7.2ak: -1 shows every topic group; otherwise the index of the picked topic.
+        final int[] selectedCat = new int[]{-1};
         final int[] searchSeq = new int[]{0};
+        // v7.2ak: a phone in landscape has only ~411dp of height — the recommendation chrome
+        // drops its section label there so the list and the action row still fit.
+        final DisplayMetrics recDm = activity.getResources().getDisplayMetrics();
+        final boolean shortScreen = recDm.heightPixels / recDm.density < 480f;
 
         final LinearLayout card = RssDialog.card(activity);
         final View outer = RssDialog.wrapInMargin(activity, card, 24f);
@@ -96,19 +119,51 @@ public class RssDialogs {
         body.addView(searchStatus, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+        // v7.2ak: curated-recommendation header (link mode only) — a quiet section label with
+        // the one-row topic switch directly underneath it (short landscape screens keep only
+        // the tab row, which already names the section).
+        final LinearLayout recHead = new LinearLayout(activity);
+        recHead.setOrientation(LinearLayout.VERTICAL);
+        recHead.setPadding(0, RssDialog.dp(activity, shortScreen ? 8 : 12), 0, 0);
+
+        if (!shortScreen) {
+            TextView recTitle = new TextView(activity);
+            recTitle.setText("精选推荐");
+            recTitle.setTextSize(13.5f);
+            recTitle.setTextColor(RssColors.dialogTitle(activity));
+            recTitle.getPaint().setFakeBoldText(true);
+            recHead.addView(recTitle, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        body.addView(recHead, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
         final LinearLayout resultBox = new LinearLayout(activity);
         resultBox.setOrientation(LinearLayout.VERTICAL);
         resultBox.setVisibility(View.GONE);
+        // v7.2ak: a little tail room so the last feed clears the soft bottom fade at list end.
+        resultBox.setPadding(0, 0, 0, RssDialog.dp(activity, 16));
         final List<RssFeedSearch.Result> results = new ArrayList<RssFeedSearch.Result>();
         final ScrollView scroll = new ScrollView(activity);
         scroll.setVerticalScrollBarEnabled(false);
+        // v7.2ak: let rows fade softly into the card at the list edges instead of being cut
+        // mid-line (transparent fade, so it adapts to the light / dark card behind it).
+        scroll.setVerticalFadingEdgeEnabled(true);
+        scroll.setFadingEdgeLength(RssDialog.dp(activity, 20));
         scroll.addView(resultBox, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        final LinearLayout.LayoutParams lpScroll = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, RssDialog.dp(activity, 220));
+        // v7.2ak: the add-feed card carries the curated list, so its scroll area may grow
+        // a little beyond the old 220dp cap — about a third of the screen, clamped to a
+        // restrained 240–360dp so the card stays airy instead of filling the display. The
+        // initial height is already the expanded height: the floating dialog window wraps its
+        // content at show time and does not grow afterwards, so shrinking (keyboard / fewer
+        // search rows) is fine but growing later would be clipped.
+        final int maxResultH = Math.min(RssDialog.dp(activity, 360),
+                Math.max(RssDialog.dp(activity, 240), Math.round(recDm.heightPixels * 0.36f)));        final LinearLayout.LayoutParams lpScroll = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, maxResultH);
         lpScroll.topMargin = RssDialog.dp(activity, 6);
         // v5.5.1: the result area only takes space when there are results — an empty dialog
-        // collapses to title + input + status line + buttons instead of a 220dp blank block.
+        // collapses to title + input + status line + buttons instead of a blank block.
         scroll.setVisibility(View.GONE);
         body.addView(scroll, lpScroll);
         card.addView(body);
@@ -169,20 +224,30 @@ public class RssDialogs {
         // AT_MOST instead of letting it overflow, so we compute the row's natural height and
         // compare the desired content height with the window-clamped outer height.
         final Rect visibleFrame = new Rect();
-        final int maxResultH = RssDialog.dp(activity, 220);
         final int minResultH = RssDialog.dp(activity, 80);
         final int[] lastVisH = new int[]{-1};
         final int[] lastWantH = new int[]{-1};
+        // v7.2ak: frames to wait after growing the scroll area before judging a deficit —
+        // otherwise a callback that still reports the pre-resize outer height would shrink
+        // the freshly grown list back down immediately.
+        final int[] shrinkDefer = new int[]{0};
+        // v7.2an: true right after the subscription editor returns, while the keyboard may
+        // still be animating away and the dialog window may still be clamped by it.
+        final boolean[] settle = new boolean[]{false};
+        final int[] settleSeq = new int[]{0};
         final Runnable fitResults = new Runnable() {
             @Override
             public void run() {
+                // v7.2an: while the subscription editor is on top (and for a short moment after
+                // it returns) the add-feed window is clamped by the editor's keyboard; skip the
+                // fit so that transient height is never recorded as the list height.
+                if (picking[0] || settle[0]) return;
                 if (scroll.getVisibility() != View.VISIBLE || resultBox.getChildCount() == 0) {
                     lastVisH[0] = -1;
                     lastWantH[0] = -1;
                     return;
                 }
-                int outerH = outer.getHeight();
-                if (outerH <= 0 || card.getHeight() <= 0) return;
+                if (outer.getHeight() <= 0 || card.getHeight() <= 0) return;
                 int naturalH = resultBox.getHeight();
                 if (naturalH <= 0) return;
                 int wantH = Math.min(maxResultH, naturalH);
@@ -200,8 +265,14 @@ public class RssDialogs {
                     if (lpScroll.height != wantH) {
                         lpScroll.height = wantH;
                         scroll.setLayoutParams(lpScroll);
+                        shrinkDefer[0] = 2;
                         return;
                     }
+                }
+                if (shrinkDefer[0] > 0) {
+                    shrinkDefer[0]--;
+                    outer.postDelayed(this, 16L);
+                    return;
                 }
                 int btnH = Math.max(RssDialog.dp(activity, 32),
                         ok.getLineHeight() + ok.getPaddingTop() + ok.getPaddingBottom());
@@ -213,9 +284,14 @@ public class RssDialogs {
                         + input.getHeight()
                         + (urlTip.getVisibility() == View.VISIBLE ? urlTip.getHeight() : 0)
                         + (searchStatus.getVisibility() == View.VISIBLE ? searchStatus.getHeight() : 0)
+                        + (recHead.getVisibility() == View.VISIBLE ? recHead.getHeight() : 0)
                         + lpScroll.topMargin
                         + rowH;
-                int deficit = others + lpScroll.height - outerH;
+                // v7.2an: take the deficit against the visible display frame (the room actually
+                // available above the keyboard), not the dialog window's own height: the window
+                // shrinks with the list, so a clamped window used to lock a reduced list height
+                // in and left the add-feed dialog smaller after the keyboard / editor went away.
+                int deficit = others + lpScroll.height - visH;
                 if (deficit > 0 && lpScroll.height > minResultH) {
                     int newH = Math.max(minResultH, lpScroll.height - deficit - 1);
                     if (newH < lpScroll.height) {
@@ -223,6 +299,49 @@ public class RssDialogs {
                         scroll.setLayoutParams(lpScroll);
                     }
                 }
+            }
+        };
+
+        // v7.2an: returning from the subscription editor — the editor's keyboard can clamp the
+        // dialog window behind it and a WRAP_CONTENT dialog window does not always grow back on
+        // its own. Re-apply the intended list height and ask the window to wrap its content again,
+        // then let fitResults settle once the keyboard is gone.
+        final Runnable restoreAfterEditor = new Runnable() {
+            @Override
+            public void run() {
+                lastVisH[0] = -1;
+                lastWantH[0] = -1;
+                shrinkDefer[0] = 0;
+                settle[0] = true;
+                final int seq = ++settleSeq[0];
+                if (scroll.getVisibility() == View.VISIBLE && resultBox.getChildCount() > 0) {
+                    int natural = resultBox.getHeight();
+                    int want = natural > 0 ? Math.min(maxResultH, natural) : maxResultH;
+                    if (lpScroll.height != want) {
+                        lpScroll.height = want;
+                        scroll.setLayoutParams(lpScroll);
+                    }
+                }
+                try {
+                    if (holder[0] != null) {
+                        Window w = holder[0].getWindow();
+                        if (w != null) {
+                            WindowManager.LayoutParams a = w.getAttributes();
+                            a.height = WindowManager.LayoutParams.WRAP_CONTENT;
+                            w.setAttributes(a);
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+                outer.requestLayout();
+                outer.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (seq != settleSeq[0]) return;
+                        settle[0] = false;
+                        fitResults.run();
+                    }
+                }, 320L);
             }
         };
 
@@ -283,58 +402,258 @@ public class RssDialogs {
                             // it opens the subscription editor (name / URL / folder) prefilled
                             // from the result, and the feed is only added after the user
                             // confirms the edited values.
-                            if (pendingPick[0] != null) return;
-                            pendingPick[0] = r;
-                            showSubscribeEditDialog(activity, r.title, r.url, category, new Runnable() {
-                                @Override
-                                public void run() {
-                                    pendingPick[0] = null;
-                                    if (holder[0] != null) holder[0].dismiss();
-                                    if (onDone != null) onDone.run();
-                                }
-                            }, new Runnable() {
-                                @Override
-                                public void run() {
-                                    // cancelled or failed: keep the search dialog open so the row can be retried
-                                    pendingPick[0] = null;
-                                }
-                            });
+                            openSubscribeFromAddDialog(activity, r.title, r.url, category,
+                                    picking, holder, onDone, restoreAfterEditor);
                         }
                     });
                     resultBox.addView(row, new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
                     if (i < results.size() - 1) resultBox.addView(RssDialog.divider(activity, 0, 0));
                 }
-                // v5.5.1: size the scroll area to the actual rows (up to 220dp) so 1–3 results
-                // do not leave a tall blank block under the last row. v5.6.41: fitResults also
-                // caps it to the room actually left by the keyboard so buttons stay visible.
+                // v5.5.1: size the scroll area to the actual rows so 1–3 results do not leave a
+                // tall blank block under the last row. v5.6.41: fitResults also caps it to the
+                // room actually left by the keyboard so buttons stay visible. v7.2ak: the cap
+                // grows with the screen (300–440dp) to give the curated list room to breathe.
                 resultBox.post(fitResults);
             }
         };
 
-        // Switches the card between link mode and feed-search mode.
+        // v7.2ak: renders the curated Chinese feeds in a quiet, airy list — in 全部 mode a
+        // small muted topic label precedes each group; when one topic tab is picked only that
+        // group's rows are shown (the tab already names it), so the list stays short.
+        final Runnable renderRecommendations = new Runnable() {
+            @Override
+            public void run() {
+                resultBox.removeAllViews();
+                if (searching[0]) return;
+                List<RssRecommends.Category> cats = RssRecommends.categories();
+                final int picked = selectedCat[0];
+                boolean showHeads = picked < 0;
+                for (int ci = 0; ci < cats.size(); ci++) {
+                    if (!showHeads && ci != picked) continue;
+                    final RssRecommends.Category c = cats.get(ci);
+                    if (showHeads) {
+                        TextView head = new TextView(activity);
+                        head.setText(c.name);
+                        head.setTextSize(12.5f);
+                        head.setTextColor(RssColors.meta(activity));
+                        head.getPaint().setFakeBoldText(true);
+                        head.setPadding(RssDialog.dp(activity, 10),
+                                RssDialog.dp(activity, ci == 0 ? 6 : 14),
+                                RssDialog.dp(activity, 10), RssDialog.dp(activity, 3));
+                        resultBox.addView(head, new LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                    }
+
+                    for (int fi = 0; fi < c.feeds.size(); fi++) {
+                        final RssRecommends.Feed f = c.feeds.get(fi);
+                        LinearLayout recRow = new LinearLayout(activity);
+                        recRow.setOrientation(LinearLayout.VERTICAL);
+                        recRow.setPadding(RssDialog.dp(activity, 10), RssDialog.dp(activity, 8),
+                                RssDialog.dp(activity, 10), RssDialog.dp(activity, 8));
+                        recRow.setClickable(true);
+                        recRow.setFocusable(true);
+                        recRow.setBackgroundDrawable(RssDialog.pressBg(activity, 8));
+
+                        LinearLayout titleLine = new LinearLayout(activity);
+                        titleLine.setOrientation(LinearLayout.HORIZONTAL);
+                        titleLine.setGravity(Gravity.CENTER_VERTICAL);
+
+                        TextView recName = new TextView(activity);
+                        recName.setText(f.title);
+                        recName.setTextSize(15f);
+                        recName.setTextColor(RssColors.dialogTitle(activity));
+                        recName.setSingleLine(true);
+                        recName.setEllipsize(TextUtils.TruncateAt.END);
+                        titleLine.addView(recName, new LinearLayout.LayoutParams(
+                                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+                        TextView recAdd = new TextView(activity);
+                        recAdd.setText("＋");
+                        recAdd.setTextSize(16f);
+                        recAdd.setTextColor(RssColors.accentText(activity));
+                        recAdd.setPadding(RssDialog.dp(activity, 8), 0, 0, 0);
+                        titleLine.addView(recAdd, new LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                        recRow.addView(titleLine, new LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+                        TextView recDesc = new TextView(activity);
+                        recDesc.setText(f.desc);
+                        recDesc.setTextSize(12.5f);
+                        recDesc.setTextColor(RssColors.dialogMessage(activity));
+                        recDesc.setSingleLine(true);
+                        recDesc.setEllipsize(TextUtils.TruncateAt.END);
+                        LinearLayout.LayoutParams lpRecDesc = new LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                        lpRecDesc.topMargin = RssDialog.dp(activity, 3);
+                        recRow.addView(recDesc, lpRecDesc);
+
+                        TextView recUrl = new TextView(activity);
+                        recUrl.setText(RssRecommends.prettyUrl(f.url));
+                        recUrl.setTextSize(11.5f);
+                        recUrl.setTextColor(RssColors.meta(activity));
+                        recUrl.setSingleLine(true);
+                        recUrl.setEllipsize(TextUtils.TruncateAt.END);
+                        LinearLayout.LayoutParams lpRecUrl = new LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                        lpRecUrl.topMargin = RssDialog.dp(activity, 1);
+                        recRow.addView(recUrl, lpRecUrl);
+
+                        recRow.setOnClickListener(new View.OnClickListener() {
+                            @Override
+                            public void onClick(View v) {
+                                // v7.2ak: same two-step flow as a search result — the editor
+                                // opens prefilled and the feed is added after confirmation. When
+                                // the dialog was not opened from a folder, the editor defaults to
+                                // the feed's own topic folder so beginners get tidy categories.
+                                String targetCat = category != null ? category : f.category;
+                                openSubscribeFromAddDialog(activity, f.title, f.url, targetCat,
+                                        picking, holder, onDone, restoreAfterEditor);
+                            }
+                        });
+                        // v7.2ap: no extra inline buttons on the row — a long press opens a
+                        // quiet menu (查看主页 / 订阅); 查看主页 previews the feed's latest
+                        // articles in the media-home sheet without subscribing.
+                        recRow.setOnLongClickListener(new View.OnLongClickListener() {
+                            @Override
+                            public boolean onLongClick(View v) {
+                                String[] items = new String[]{"查看主页", "订阅"};
+                                RssDialog.showMenu(activity, f.title, items, -1, new RssDialog.OnMenu() {
+                                    @Override
+                                    public void onItem(int which) {
+                                        if (which == 0) {
+                                            RssFeedDialog.showPreview(activity, f.title, f.url, f.category, null);
+                                        } else if (which == 1) {
+                                            String targetCat = category != null ? category : f.category;
+                                            openSubscribeFromAddDialog(activity, f.title, f.url, targetCat,
+                                                    picking, holder, onDone, restoreAfterEditor);
+                                        }
+                                    }
+                                });
+                                return true;
+                            }
+                        });
+                        resultBox.addView(recRow, new LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                        if (fi < c.feeds.size() - 1) resultBox.addView(RssDialog.divider(activity, 10, 10));
+                    }
+                }
+                resultBox.setVisibility(View.VISIBLE);
+                scroll.setVisibility(View.VISIBLE);
+                scroll.scrollTo(0, 0);
+                resultBox.post(fitResults);
+            }
+        };
+
+        // v7.2ak: one-row topic switch under the section label — 全部 plus each curated topic.
+        // The active tab is marked only by its accent label and a thin underline (no pills or
+        // count chips); the row scrolls sideways when the labels do not fit, and the list
+        // rebuilds for the picked topic and returns to the top.
+        final List<TextView> catLabels = new ArrayList<TextView>();
+        final List<View> tabMarks = new ArrayList<View>();
+        final HorizontalScrollView catScroll = new HorizontalScrollView(activity);
+        catScroll.setHorizontalScrollBarEnabled(false);
+        catScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        catScroll.setHorizontalFadingEdgeEnabled(true);
+        catScroll.setFadingEdgeLength(RssDialog.dp(activity, 16));
+        LinearLayout catRow = new LinearLayout(activity);
+        catRow.setOrientation(LinearLayout.HORIZONTAL);
+        catRow.setGravity(Gravity.CENTER_VERTICAL);
+        List<String> catNames = new ArrayList<String>();
+        catNames.add("全部");
+        for (int ci = 0; ci < RssRecommends.categories().size(); ci++) {
+            catNames.add(RssRecommends.categories().get(ci).name);
+        }
+        for (int i = 0; i < catNames.size(); i++) {
+            final int catIndex = i - 1;
+            final LinearLayout tab = new LinearLayout(activity);
+            tab.setOrientation(LinearLayout.VERTICAL);
+            tab.setGravity(Gravity.CENTER_HORIZONTAL);
+            tab.setPadding(RssDialog.dp(activity, 10), RssDialog.dp(activity, shortScreen ? 4 : 5),
+                    RssDialog.dp(activity, 10), RssDialog.dp(activity, shortScreen ? 2 : 4));
+            tab.setClickable(true);
+            tab.setFocusable(true);
+            tab.setBackgroundDrawable(RssDialog.pressBg(activity, 6));
+
+            TextView label = new TextView(activity);
+            label.setText(catNames.get(i));
+            label.setTextSize(13.5f);
+            label.setTextColor(i == 0 ? RssColors.accentText(activity) : RssColors.meta(activity));
+            label.setSingleLine(true);
+            tab.addView(label, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            View bar = new View(activity);
+            GradientDrawable barBg = new GradientDrawable();
+            barBg.setColor(RssColors.accentText(activity));
+            barBg.setCornerRadius(RssDialog.dp(activity, 1));
+            bar.setBackgroundDrawable(barBg);
+            bar.setVisibility(i == 0 ? View.VISIBLE : View.INVISIBLE);
+            LinearLayout.LayoutParams lpBar = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, RssDialog.dp(activity, 2));
+            lpBar.topMargin = RssDialog.dp(activity, shortScreen ? 2 : 4);
+            tab.addView(bar, lpBar);
+
+            catLabels.add(label);
+            tabMarks.add(bar);
+            catRow.addView(tab, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            tab.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    // keep the tapped tab visible when the row is scrolled sideways
+                    if (catScroll.getWidth() > 0) {
+                        int target = tab.getLeft() - (catScroll.getWidth() - tab.getWidth()) / 2;
+                        catScroll.smoothScrollTo(Math.max(0, target), 0);
+                    }
+                    if (selectedCat[0] == catIndex) return;
+                    selectedCat[0] = catIndex;
+                    for (int k = 0; k < catLabels.size(); k++) {
+                        boolean on = (k - 1) == selectedCat[0];
+                        catLabels.get(k).setTextColor(on ? RssColors.accentText(activity)
+                                : RssColors.meta(activity));
+                        tabMarks.get(k).setVisibility(on ? View.VISIBLE : View.INVISIBLE);
+                    }
+                    renderRecommendations.run();
+                }
+            });
+        }
+        catScroll.addView(catRow, new HorizontalScrollView.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams lpCatScroll = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpCatScroll.topMargin = RssDialog.dp(activity, 2);
+        recHead.addView(catScroll, lpCatScroll);
+
+        // Switches the card between link mode (with recommendations) and feed-search mode.
         final Runnable applyMode = new Runnable() {
             @Override
             public void run() {
                 boolean search = searching[0];
                 modeBtn.setText(search ? "输入链接" : "搜索订阅源");
-                input.setHint(search ? "输入关键词搜索订阅源" : "输入 RSS / Atom 链接或网站地址");
+                input.setHint(search ? "输入关键词搜索订阅源" : inputHint);
                 urlTip.setVisibility(search ? View.GONE : View.VISIBLE);
                 input.setInputType(search ? INPUT_TEXT : INPUT_URI);
                 if (search) {
                     ok.setVisibility(View.VISIBLE);
                     ok.setText(activity.getString(R.string.search));
                     searchStatus.setVisibility(View.VISIBLE);
+                    recHead.setVisibility(View.GONE);
                     if (results.isEmpty()) {
                         searchStatus.setText("输入关键词后点「搜索」查找订阅源");
+                        resultBox.removeAllViews();
+                        resultBox.setVisibility(View.GONE);
+                        scroll.setVisibility(View.GONE);
                     }
                 } else {
                     ok.setVisibility(View.VISIBLE);
                     ok.setText(activity.getString(R.string.confirm));
-                    resultBox.setVisibility(View.GONE);
-                    scroll.setVisibility(View.GONE);
                     searchStatus.setVisibility(View.GONE);
+                    recHead.setVisibility(View.VISIBLE);
+                    renderRecommendations.run();
                 }
+                outer.post(fitResults);
             }
         };
 
@@ -396,15 +715,24 @@ public class RssDialogs {
         modeBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                searching[0] = !searching[0];
                 if (searching[0]) {
-                    results.clear();
-                    resultBox.removeAllViews();
-                    scroll.setVisibility(View.GONE);
-                    input.setText("");
+                    // v7.2ak: back to link mode — open a fresh dialog so the curated list
+                    // returns at its full extended height on top (the current window already
+                    // shrank for the search layout / IME and would not grow back).
+                    searching[0] = false;
+                    if (holder[0] != null) holder[0].dismiss();
+                    showAddFeedDialog(activity, category, onDone);
+                    return;
                 }
+                searching[0] = true;
+                results.clear();
+                resultBox.removeAllViews();
+                scroll.setVisibility(View.GONE);
+                input.setText("");
                 applyMode.run();
                 input.requestFocus();
+                InputMethodManager imm = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
+                if (imm != null) imm.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT);
             }
         });
         input.setOnEditorActionListener(new TextView.OnEditorActionListener() {
@@ -446,15 +774,61 @@ public class RssDialogs {
         row.addView(modeBtn);
         card.addView(row);
 
-        holder[0] = RssDialog.show(activity, outer, true);
+        // v7.2ak: fill the default (link) mode with the curated recommendations and open the
+        // dialog without raising the IME — the list stays fully visible until the user taps
+        // the link field or switches to feed search.
+        renderRecommendations.run();
+        // v7.2aq: every dialog is centred on the screen in landscape (including panel hosts).
+        holder[0] = RssDialog.showKeyboardOnDemand(activity, outer);
         outer.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
             @Override
             public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
                 fitResults.run();
             }
         });
+        // v7.2an: re-fit when the window insets change (keyboard opens / closes) so a list that
+        // was shortened for the keyboard grows back to its full height afterwards.
+        if (Build.VERSION.SDK_INT >= 20) {
+            outer.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+                @Override
+                public android.view.WindowInsets onApplyWindowInsets(View v, android.view.WindowInsets insets) {
+                    android.view.WindowInsets result = v.onApplyWindowInsets(insets);
+                    outer.post(fitResults);
+                    return result;
+                }
+            });
+        }
         outer.post(fitResults);
-        input.requestFocus();
+    }
+
+    /**
+     * v7.2ak: shared tap handler for a recommended / searched feed in the add-feed dialog.
+     * Opens the subscription editor prefilled with the feed's name, address and folder; the
+     * feed is only added after the user confirms there. A single in-flight guard prevents
+     * double-opening the editor while one is already up.
+     */
+    private static void openSubscribeFromAddDialog(final Activity activity, String title, String url,
+                                                   String category, final boolean[] picking,
+                                                   final Dialog[] holder, final Runnable onDone,
+                                                   final Runnable onEditorClosed) {
+        if (picking[0]) return;
+        picking[0] = true;
+        showSubscribeEditDialog(activity, title, url, category, new Runnable() {
+            @Override
+            public void run() {
+                picking[0] = false;
+                if (holder[0] != null) holder[0].dismiss();
+                if (onDone != null) onDone.run();
+            }
+        }, new Runnable() {
+            @Override
+            public void run() {
+                // cancelled or failed: keep the add-feed dialog open so the row can be retried;
+                // the editor's keyboard may have clamped this dialog, so restore its list height.
+                picking[0] = false;
+                if (onEditorClosed != null) onEditorClosed.run();
+            }
+        });
     }
 
     public static void showSearchDialog(final Activity activity, String initial, final KeywordCallback cb) {

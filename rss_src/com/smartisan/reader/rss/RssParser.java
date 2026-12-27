@@ -117,7 +117,9 @@ public class RssParser {
         String author = firstText(item, "author");
         if (author == null) author = firstText(item, "dc:creator");
         if (author == null) author = firstText(item, "creator");
-        it.author = author;
+        it.author = RssSites.cleanAuthor(author, it.link);
+        // v7.2al: drop site-specific title suffixes (e.g. cnblogs "标题 - 作者")
+        it.title = RssSites.cleanTitle(it.title, it.author, it.link);
         String pub = firstText(item, "pubDate");
         if (pub == null) pub = firstText(item, "dc:date");
         if (pub == null) pub = firstText(item, "date");
@@ -138,8 +140,8 @@ public class RssParser {
         // dated section's link titles as the list summary so rows are actually distinguishable.
         String digest = digestSummary(it.content);
         if (digest.length() > 0) summaryText = digest;
-        it.summary = summaryText;
-        it.image = extractImage(item, it.content, rawBody, base);
+        it.summary = RssSites.cleanSummary(summaryText, it.link);
+        it.image = RssSites.cleanCover(extractImage(item, it.content, rawBody, base), it.link);
         it.guidKey = guid != null && guid.trim().length() > 0 ? guid.trim()
                 : (it.link != null && it.link.trim().length() > 0 ? it.link.trim() : it.title);
         return it;
@@ -159,7 +161,9 @@ public class RssParser {
             if (author == null) author = firstText(authorEl, "email");
         }
         if (author == null) author = firstText(entry, "dc:creator");
-        it.author = author;
+        it.author = RssSites.cleanAuthor(author, it.link);
+        // v7.2al: drop site-specific title suffixes (e.g. cnblogs "标题 - 作者")
+        it.title = RssSites.cleanTitle(it.title, it.author, it.link);
         String pub = firstText(entry, "published");
         if (pub == null) pub = firstText(entry, "updated");
         if (pub == null) pub = firstText(entry, "issued");
@@ -175,8 +179,8 @@ public class RssParser {
         if (summaryText.length() == 0) summaryText = summaryFrom(rawBody);
         String digest = digestSummary(it.content);
         if (digest.length() > 0) summaryText = digest;
-        it.summary = summaryText;
-        it.image = extractImage(entry, it.content, rawBody, base);
+        it.summary = RssSites.cleanSummary(summaryText, it.link);
+        it.image = RssSites.cleanCover(extractImage(entry, it.content, rawBody, base), it.link);
         it.guidKey = id != null && id.trim().length() > 0 ? id.trim()
                 : (it.link != null && it.link.trim().length() > 0 ? it.link.trim() : it.title);
         return it;
@@ -364,6 +368,8 @@ public class RssParser {
     private static String abs(String url, String base) {
         if (url == null) return null;
         url = url.trim();
+        // v7.2al: some feeds (界面新闻) emit a doubled scheme such as "https:https://img..."
+        url = RssFetcher.repairUrl(url);
         if (url.startsWith("http://") || url.startsWith("https://")) return url;
         if (url.startsWith("//")) return "https:" + url;
         try {

@@ -33,7 +33,8 @@ import java.util.Set;
  * Each folder header shows the category name, feed count and unread count; tapping a
  * folder toggles it, tapping its "…" (or long-pressing it) opens folder actions
  * (add subscription to folder / rename / delete), and the folder "+" adds a feed directly
- * into that category. Feed rows keep the v4.4 actions (edit / delete / copy / open site).
+ * into that category. Feed rows keep the v4.4 actions (edit / delete / copy / open site);
+ * v7.2ao: tapping a feed or long-pressing it both open the feed management menu.
  */
 public class RssManageActivity extends BaseActivity implements RssBus.Listener {
 
@@ -203,7 +204,9 @@ public class RssManageActivity extends BaseActivity implements RssBus.Listener {
                     return true;
                 }
                 if (r.type == TYPE_FEED && r.feed != null) {
-                    RssDialogs.confirmDeleteFeed(RssManageActivity.this, r.feed, new Runnable() {
+                    // v7.2ao: long-pressing a feed opens the same management menu as tapping
+                    // the row / its "…" (it no longer jumps straight to delete confirmation).
+                    RssDialogs.showFeedMenu(RssManageActivity.this, r.feed, new Runnable() {
                         @Override
                         public void run() {
                             load();

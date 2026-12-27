@@ -1858,6 +1858,12 @@ public final class RssLayout {
             e.remove();
         }
         normalizeImages(body, baseUrl);
+        // v7.2al: host-scoped cleanups for the curated feeds (prompt footer, byline pairs,
+        // share QR, low-res gallery images ...) before header roles and the generic passes
+        try {
+            RssSites.clean(body, baseUrl, title, author, coverUrl);
+        } catch (Throwable ignored) {
+        }
         // v7.0: mark header roles (subtitle / byline / cover) before any noise or meta cleanup
         markRoles(body, title, author, coverUrl);
 
@@ -2390,6 +2396,11 @@ public final class RssLayout {
                                String author, String coverUrl) {
         if (content == null || content.trim().length() == 0) return "";
         if (plan == null) plan = defaultPlan();
+        // v7.2al: repair malformed cover URLs cached from buggy feeds (e.g. jiemian),
+        // drop site promo artwork that some feeds ship as the item image (tmtpost /tkrss/)
+        // and show only the display name when an RSS author embeds a mailbox.
+        coverUrl = RssSites.cleanCover(RssFetcher.repairUrl(coverUrl), feedUrl);
+        author = RssSites.cleanAuthor(author, feedUrl);
         Element body;
         try {
             Document frag = Jsoup.parseBodyFragment(content, feedUrl == null ? "" : feedUrl);
