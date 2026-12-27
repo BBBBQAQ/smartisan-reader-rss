@@ -3450,6 +3450,21 @@
 - 源码同步：`RssDialog.java`、`RssDialogs.java` 已同步仓库工作区。
 - 产物三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72aq.apk` = 顶层 `锤子阅读-RSS版.apk`，20,032,570 字节，sha1 `5a0f3f2bc16b735cb6b3f4ce962a37c12c098d1b`，sha256 `2a9126bfbf2922132b289d94f7ea9a8f9086eaf5d7f923795ef97898ab9d64b0`，aapt 仍 `5.6.53 / 3082`）；按默认约定未升版本号、未提交、未推送。
 
+## 一百一十二、v6.0.0（3083）发布汇总与 GitHub 同步（2026-12-27）
+
+- 版本号：`5.6.53 / 3082` → `6.0.0 / 3083`（五处同步：`RssSettingsActivity` 7 处、`RssUpdate.CURRENT_VERSION`、`apktool_full/apktool.yml`、`AndroidManifest.xml` platformBuild、`eval/Compare.java` 标签）；Unit50 版本断言同步（`isNewer` 用例改指向 `v6.0.1` / `v6.1.0`，旧泛化断言改按 6.x），新增 `testV600`，`pass=1471 fail=0`。
+- 合并内容（v7.2ah – v7.2aq 本地迭代统一随本版发布）：
+  - AI 总结面板（v7.2ah / v7.2ai / v7.2aj）：收起态露出高度压低（竖屏 60→48dp、横屏 45→39dp），展开按内容自适应；展开 / 收起动画优化（阴影几何驱动缓存、不再逐帧模糊与二次布局、渐变矩阵复用）；生成完成后先淡出旧文案再按实测高度柔和展开、新文案淡入上移（横屏同步淡入与曲线）。
+  - 添加订阅精选推荐（v7.2ak）：弹窗新增 5 个分类 18 个优质中文 RSS 源（科技数码 / 商业深度 / 极客工具 / 编程技术 / 生活文化），名称 / 简介 / 地址三行条目；一行可横滑分类标签（选中仅文字色 + 细下划线）；无多余引导文案；打开不自动弹键盘；点击走两步订阅（预填编辑窗，未从文件夹进入默认归入推荐分类）；矮屏隐藏区块标题并收紧布局。
+  - 推荐源排版优化（v7.2al）：新增 `RssSites` / `RssOschina`，18 个推荐源逐站清理与抓取修复（什么值得买桌面 UA 抓全文、钛媒体推广图与封面、IT之家二维码、少数派声明、博客园标题摘要、数字尾巴 https 大图、月光博客投票栏、Solidot / 阮一峰页脚、虎嗅 / 爱范儿元信息、开源中国接口正文等），按需强制全文抓取。
+  - 界面新闻图文（v7.2am）：`_aNNNxNNN` 资产 ID 去重、figure / figcaption 图注、`.summery` 导语转 lede、署名 blockquote 扁平化、作者邮箱清洗为显示名、默认快报品牌卡封面过滤。
+  - 添加订阅窗口（v7.2an / v7.2aq）：进入编辑窗返回后窗口不再缩小（`picking` / `settle` 守卫、按可见区域 `visH` 计算缺口、恢复高度并重置 `WRAP_CONTENT`、insets 监听）；横屏所有弹窗统一居中于整屏中央（移除面板内左移偏移，保留竖屏比例宽度）。
+  - 订阅管理与推荐预览（v7.2ao / v7.2ap）：长按订阅源改为弹出管理菜单（删除仍走二次确认）；推荐行不加外显按钮，长按弹出「查看主页 / 订阅」，查看主页为只读预览（内存抓取、不写数据库与已读状态、头部「预览 · N 篇文章」、保留刷新、点文章直开）。
+- 验证（rss35 API 35）：安装新包后平板 1600×2560@320 横屏设置页与手机 1080×2400 竖屏设置页关于卡片均显示「版本 6.0.0」，`FATAL EXCEPTION` 0；横屏 8 类弹窗居中与推荐长按 / 预览 / 编辑 / 返回等沿用 v7.2an–v7.2aq 实测（见第三十八至四十一节）。
+- 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v600.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（20,032,570 字节，sha1 `4af4a5abf81fcb8248712e1c66347adbd1271141`，sha256 `aceb68425b43eb20a730a3b2b936ddd12bb8c1d50636b480c2034692d2f15ae9`，aapt `3083 / 6.0.0`，签名证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变）。
+- 仓库同步：`rss_src`（新增 `RssRecommends` / `RssSites` / `RssOschina`，改动 `RssAdapter` / `RssArticleActivity` / `RssDialog` / `RssDialogs` / `RssFeedDialog` / `RssFetcher` / `RssFragment` / `RssLayout` / `RssManageActivity` / `RssParser` / `RssService` / `RssSettingsActivity` / `RssStore` / `RssUpdate`）、overlay（`AndroidManifest.xml`、`apktool.yml`）、eval（`Compare.java`、`README`、`report`）、`CHANGELOG.md`（v6.0.0 条目）、`README.md`（版本徽章 / 下载名 / 差异表 / 亮点 / 源码规模 52 文件约 3.3 万行）、`screenshots/v72ah` – `screenshots/v72aq` 与 `screenshots/v600`（2 张，手机竖屏与平板横屏设置页版本号）。
+- GitHub：release 提交 `fb72647`（tag `v6.0.0`）已推送；Release https://github.com/BBBBQAQ/smartisan-reader-rss/releases/tag/v6.0.0 （Latest，资产 `smartisan-reader-rss-6.0.0.apk`，20,032,570 字节，回下 sha1 / sha256 与本地一致）；docs 提交记录本节。
+
 ## 一百一十一、v5.6.53（3082）发布汇总与 GitHub 同步（2026-12-26）
 
 - 版本号：`5.6.52 / 3081` → `5.6.53 / 3082`（五处同步：`RssSettingsActivity` 7 处、`RssUpdate.CURRENT_VERSION`、`apktool_full/apktool.yml`、`AndroidManifest.xml` platformBuild、`eval/Compare.java` 标签）；Unit50 版本断言同步（`isNewer` 用例改指向 `v5.6.54`、`!isNewer` 指向 `v5.6.53`），`pass=1342 fail=0`。
