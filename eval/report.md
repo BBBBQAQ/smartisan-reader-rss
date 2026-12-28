@@ -3541,6 +3541,14 @@
 - 源码同步：`RssFragment.java`、`RssArticleActivity.java` 已同步仓库工作区。
 - 产物三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72av.apk` = 顶层 `锤子阅读-RSS版.apk`，20,040,762 字节，sha1 `4f496409a9577114a471cbc8235105ade2bd7256`，sha256 `465d062573a9eafa273e32e398d143a6c4f7461812c95fb7080480ad11256e68`，aapt 仍 `6.0.0 / 3083`）；按默认约定未升版本号、未提交、未推送。
 
+## 一百一十三、v6.0.1（3084）发布汇总与 GitHub 同步（2026-12-28）
+
+- 用户要求「上传更新吧」。版本 6.0.0/3083 → 6.0.1/3084（五处同步：`RssSettingsActivity` 7 处、`RssUpdate.CURRENT_VERSION`、`apktool_full/apktool.yml`、`AndroidManifest.xml` platformBuild、`eval/Compare.java` 标签；overlay 清单与 `apktool.yml` 同步）；Unit50 版本断言同步（含 `isNewer` 用例），**pass=1492 fail=0**。
+- 合并 v7.2ar–v7.2av：旋转流畅化与横屏主题 PixelCopy 溶解过渡、横屏字号 / 字体 / 字重实时生效（v7.2ar）；AI 请求 `NoSuchMethodError` 修复（v7.2as）；横竖屏旋转保持阅读位置（v7.2at）；横屏分页封面图圆角丢失修复（v7.2au）；文章全屏旋转方向偶发退出全屏修复（v7.2av）。
+- 实测 rss35：设置页显示「版本 6.0.1」，FATAL EXCEPTION 0；旋转矩阵回归（竖↔横 10 轮、反向横屏 6 次、快速折返 9 档、随机 14 轮）均保持全屏。
+- 产物三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v601.apk` = 顶层 `锤子阅读-RSS版.apk`，20,040,762 字节，sha1 `db3873b7f546a5923a177c0fb66192e1c3c50fad`，sha256 `b4e2d5112b1b25ffa8f38a27dfcda28ca8bbf9fb8cfed4647c996c5e1b97fc1a`，aapt 3084 / 6.0.1，证书 SHA-1 `2c957481…` 不变）。
+- 仓库：release 提交 a0f6317（tag v6.0.1）已推送；Release v6.0.1（Latest，资产 `smartisan-reader-rss-6.0.1.apk`，回下哈希一致）；CHANGELOG / README / eval README / screenshots v72ar–v72av + v601 同步；docs 提交记录本节；两处记忆更新；模拟器参数重置并关闭。
+
 ## 一百一十二、v6.0.0（3083）发布汇总与 GitHub 同步（2026-12-27）
 
 - 版本号：`5.6.53 / 3082` → `6.0.0 / 3083`（五处同步：`RssSettingsActivity` 7 处、`RssUpdate.CURRENT_VERSION`、`apktool_full/apktool.yml`、`AndroidManifest.xml` platformBuild、`eval/Compare.java` 标签）；Unit50 版本断言同步（`isNewer` 用例改指向 `v6.0.1` / `v6.1.0`，旧泛化断言改按 6.x），新增 `testV600`，`pass=1471 fail=0`。
