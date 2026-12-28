@@ -85,6 +85,8 @@ public class RssArticleActivity extends BaseActivity {
     private static final String EXTRA_SCOPE_FILTER = "rss_article_scope_filter";
     // v5.6.44: feed scope when the article is opened from a feed's standalone page
     private static final String EXTRA_SCOPE_FEED = "rss_article_scope_feed";
+    /** v7.2at: reading progress 0..1 carried when rotating from the landscape article pane (-1 = none). */
+    private static final String EXTRA_START_PROGRESS = "rss_article_start_progress";
 
     private WebView webView;
     private FrameLayout webContainer;
@@ -137,6 +139,11 @@ public class RssArticleActivity extends BaseActivity {
     private volatile int pageScrollY;
     private volatile int pageMaxScroll;
     private volatile boolean pageScrollKnown;
+    // v7.2at: reading progress carried from the landscape reader; applied to the fresh page
+    // (kept briefly so a follow-up full-content reload also lands at the same spot).
+    private float startProgress = -1f;
+    private long startProgressDeadline;
+    private boolean rotFadePending;
     private final AtomicBoolean scrollCheckPending = new AtomicBoolean(false);
     // gesture state
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
@@ -346,6 +353,15 @@ public class RssArticleActivity extends BaseActivity {
     /** v7.1r: full overload with the three-way read-state filter and an optional feed scope. */
     public static void open(Context ctx, RssItem it, String category, String keyword,
                             int readFilter, long feedId) {
+        open(ctx, it, category, keyword, readFilter, feedId, -1f);
+    }
+
+    /**
+     * v7.2at: opens the article page carrying the reading progress (0..1) from the landscape
+     * reader, so a landscape -> portrait rotation lands at the same spot instead of the top.
+     */
+    public static void open(Context ctx, RssItem it, String category, String keyword,
+                            int readFilter, long feedId, float startProgress) {
         if (ctx == null || it == null) return;
         if (readFilter < RssStore.READ_FILTER_ALL || readFilter > RssStore.READ_FILTER_READ) {
             readFilter = RssStore.READ_FILTER_ALL;
@@ -362,10 +378,19 @@ public class RssArticleActivity extends BaseActivity {
         if (readFilter != RssStore.READ_FILTER_ALL) i.putExtra(EXTRA_SCOPE_FILTER, readFilter);
         if (readFilter == RssStore.READ_FILTER_UNREAD) i.putExtra(EXTRA_SCOPE_UNREAD, true);
         if (feedId > 0) i.putExtra(EXTRA_SCOPE_FEED, feedId);
+        if (startProgress >= 0f) i.putExtra(EXTRA_START_PROGRESS, Math.min(1f, startProgress));
         if (!(ctx instanceof android.app.Activity)) {
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         }
         ctx.startActivity(i);
+        if (ctx instanceof android.app.Activity) {
+            // v7.2at: rotation handoff — no window transition, the page simply replaces the
+            // landscape frame in place.
+            try {
+                ((android.app.Activity) ctx).overridePendingTransition(0, 0);
+            } catch (Throwable ignored) {
+            }
+        }
     }
 
     /**
@@ -380,13 +405,28 @@ public class RssArticleActivity extends BaseActivity {
      * keeps the current orientation, no switch at all) and avoids reverse / upside-down
      * orientations, so the rotation direction is stable.
      */
+    /** v7.2at: reading progress 0..1 of the current portrait page (-1 when unknown). */
+    private float portraitProgress() {
+        try {
+            if (pageScrollKnown && pageMaxScroll > 0) {
+                float p = pageScrollY / (float) pageMaxScroll;
+                if (p < 0f) p = 0f;
+                if (p > 1f) p = 1f;
+                return p;
+            }
+        } catch (Throwable ignored) {
+        }
+        return -1f;
+    }
+
     private void handoffToLandscape() {
         RssItem it = item != null ? item : itemFromIntent();
         if (it == null) {
             finish();
             return;
         }
-        RssBus.requestLandscapeArticle(it, scopeCategory, scopeKeyword, scopeFilter, scopeFeed);
+        RssBus.requestLandscapeArticle(it, scopeCategory, scopeKeyword, scopeFilter, scopeFeed,
+                portraitProgress());
         try {
             Intent home = new Intent();
             home.setClassName(this, "com.smartisan.reader.activities.MainActivity_");
@@ -424,12 +464,33 @@ public class RssArticleActivity extends BaseActivity {
         }
     }
 
+    /**
+     * v7.2av: display rotation as the ground truth for the handoff decision — a stale
+     * configuration callback right after a rotation must not hand the page over while the
+     * display is still in the other orientation.
+     */
+    private boolean displayLandscapeNow() {
+        try {
+            android.view.WindowManager wm = (android.view.WindowManager)
+                    getSystemService(android.content.Context.WINDOW_SERVICE);
+            if (wm != null) {
+                android.graphics.Point p = new android.graphics.Point();
+                wm.getDefaultDisplay().getRealSize(p);
+                if (p.x > 0 && p.y > 0) return p.x > p.y;
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
     @Override
     public void onConfigurationChanged(android.content.res.Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         if (newConfig == null) return;
         if (newConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
-            if (!isFinishing()) handoffToLandscape();
+            // v7.2av: only hand over once the display really is landscape; a stale callback
+            // would otherwise finish this page and strand the reader without its article.
+            if (!isFinishing() && displayLandscapeNow()) handoffToLandscape();
         }
     }
 
@@ -450,10 +511,16 @@ public class RssArticleActivity extends BaseActivity {
             scopeFilter = RssStore.READ_FILTER_ALL;
         }
         scopeFeed = getIntent().getLongExtra(EXTRA_SCOPE_FEED, 0L);
+        // v7.2at: progress carried from the landscape reader (applied once the page paints)
+        startProgress = getIntent().getFloatExtra(EXTRA_START_PROGRESS, -1f);
+        startProgressDeadline = android.os.SystemClock.uptimeMillis() + 1800L;
+        if (startProgress > 1f) startProgress = 1f;
+        if (startProgress < 0f) startProgress = -1f;
 
         // v7.2ac: opened while the device is already landscape — hand straight over to the
         // landscape host's fullscreen reader instead of drawing a stretched portrait page.
-        if (getResources().getConfiguration().orientation
+        if (displayLandscapeNow()
+                || getResources().getConfiguration().orientation
                 == android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
             handoffToLandscape();
             return;
@@ -539,6 +606,12 @@ public class RssArticleActivity extends BaseActivity {
         PagePane mainPane = createPagePane();
         webContainer = mainPane.box;
         webView = mainPane.web;
+        // v7.2at: a page opened by the landscape->portrait rotation fades its text in on the
+        // first paint, so the reflow reads as a rotation rather than a reload pop.
+        if (startProgress >= 0f) {
+            rotFadePending = true;
+            webView.setAlpha(0f);
+        }
         progress = mainPane.loader;
         progress.setVisibility(View.VISIBLE);
         stage.addView(webContainer, new FrameLayout.LayoutParams(
@@ -1122,6 +1195,8 @@ public class RssArticleActivity extends BaseActivity {
                     if (myPageGen != 0) pageLoading = false;
                     pageShown = true;
                     if (progress != null) progress.setVisibility(View.GONE);
+                    // v7.2at: restore the reading position carried from the landscape reader
+                    applyStartProgress();
                     onMainPagePainted();
                     // v5.4: cached translations must be injected only after the page has loaded;
                     // otherwise the script runs against the old/blank document and is lost.
@@ -1224,6 +1299,10 @@ public class RssArticleActivity extends BaseActivity {
     private void showError() {
         if (progress != null) progress.setVisibility(View.GONE);
         if (stateView != null) stateView.setVisibility(View.VISIBLE);
+        if (rotFadePending) {
+            rotFadePending = false;
+            if (webView != null) webView.setAlpha(1f);
+        }
     }
 
     private String buildHtml(RssItem it, String content, String bodyClass, int titleTrIndex) {
@@ -3866,7 +3945,41 @@ public class RssArticleActivity extends BaseActivity {
         }
     }
 
+    /** v7.2at: scrolls the freshly loaded page to the reading progress carried on launch. */
+    private void applyStartProgress() {
+        if (startProgress < 0f || webView == null) return;
+        if (android.os.SystemClock.uptimeMillis() > startProgressDeadline) {
+            startProgress = -1f;
+            return;
+        }
+        final float p = startProgress;
+        if (p <= 0.001f) {
+            startProgress = -1f;
+            return;
+        }
+        final String js = "(function(){try{var d=document.documentElement||document.body;"
+                + "var m=Math.max(0,((d&&d.scrollHeight)||0)-(window.innerHeight||0));"
+                + "window.scrollTo(0,Math.round(m*" + p + "));"
+                + "if(window.__rssReportScroll)window.__rssReportScroll();}catch(e){}})();";
+        evalJs(webView, js);
+        uiHandler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (webView == null || isFinishing()) return;
+                if (android.os.SystemClock.uptimeMillis() > startProgressDeadline) return;
+                evalJs(webView, js);
+            }
+        }, 300L);
+    }
+
     private void onMainPagePainted() {
+        if (rotFadePending) {
+            rotFadePending = false;
+            if (webView != null) {
+                webView.animate().cancel();
+                webView.animate().alpha(1f).setDuration(180L).start();
+            }
+        }
         evalJs("if(window.__rssReportScroll)window.__rssReportScroll();");
         updateAiPad(true);
         if (frostCssSupported) {

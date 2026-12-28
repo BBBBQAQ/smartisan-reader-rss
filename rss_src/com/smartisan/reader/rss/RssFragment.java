@@ -129,6 +129,15 @@ public class RssFragment extends a implements RssBus.Listener {
     private RssSideIcon landSettingsBtn;
     private RssItem landArticle;
     private boolean landArticleFullscreen;
+    /** v7.2ar: typography + night signature of the HTML currently rendered in the pane. */
+    private String landArtSig = "";
+    // v7.2at: live reading position reported by the pane (pager page or scroll range), used
+    // to carry the reading position across the portrait / landscape handoff.
+    private volatile int landPagerPage;
+    private volatile int landPagerPages;
+    private volatile int landScrollY;
+    private volatile int landScrollMax;
+    private float landStartProgress = -1f;
     /** v7.2r: API 33+ back callback token while the article is fullscreen. */
     private Object landBackToken;
     // ---- v7.2s: landscape AI summary panel ----
@@ -181,6 +190,9 @@ public class RssFragment extends a implements RssBus.Listener {
     private boolean landGlassFsPending;
     // v7.2ac: clean fullscreen switch — pixel-accurate scene grab in flight / live layer kept
     private boolean landFsGrabPending;
+    private int landFsGrabGen;
+    /** v7.2av: invalidates in-flight fullscreen grabs / glass-hide handshakes when state changes. */
+    private int landFsGen;
     private boolean landFsKeepLive;
     private ValueAnimator landPaneAnim;
     private ImageView landSwitchOverlay;
@@ -392,12 +404,16 @@ public class RssFragment extends a implements RssBus.Listener {
                     public void run() {
                         if (viewDestroyed) return;
                         updateOrientationMode();
-                        // v7.2ae: a laid-out portrait pass means a landscape handoff that
-                        // was still pending (rotation undone before the new layout landed)
-                        // is void; the display check keeps a valid rotation alive.
-                        if (!landscapeMode && RssBus.peekPendingLandscapeArticle() != null
-                                && !displayLandscapeNow()) {
-                            RssBus.clearPendingLandscapeArticle();
+                        // v7.2ae/v7.2av: a landscape handoff that is still pending is only
+                        // dropped when the display really is back in portrait — and only after
+                        // a second look, so a transient pre-rotation reading can never discard
+                        // a valid rotation (which would land on the three-column list).
+                        if (RssBus.peekPendingLandscapeArticle() != null) {
+                            if (landscapeMode) {
+                                consumePendingLandscapeArticle();
+                            } else if (!displayLandscapeNow()) {
+                                schedulePendingClearIfPortrait();
+                            }
                         }
                     }
                 });
@@ -643,6 +659,14 @@ public class RssFragment extends a implements RssBus.Listener {
         RssBus.setListener(this);
         updateOrientationMode();
         syncLandAiEnabled();
+        // v7.2at: returning from a portrait article page opened during a landscape->portrait
+        // handoff — make sure the portrait list is visible again.
+        if (!landscapeMode && root != null && root.getVisibility() != View.VISIBLE) {
+            root.setVisibility(View.VISIBLE);
+        }
+        // v7.2ar: catch up if the article typography / theme changed while the page was away
+        // (the live update already ran when the landscape settings panel changed it).
+        applyArticleStyleLive();
         if (RssBus.peekPendingLandscapeArticle() != null && host != null) {
             // v7.2ac/v7.2ae: an article handed over while rotating to landscape — the host
             // may still carry its pre-rotation bounds at resume, so re-check once the new
@@ -653,10 +677,14 @@ public class RssFragment extends a implements RssBus.Listener {
                     if (viewDestroyed) return;
                     updateOrientationMode();
                     consumePendingLandscapeArticle();
-                    // v7.2ae: only drop the handoff when the display itself is back in
-                    // portrait — a stale host size must not discard a valid rotation.
-                    if (RssBus.peekPendingLandscapeArticle() != null && !displayLandscapeNow()) {
-                        RssBus.clearPendingLandscapeArticle();
+                    // v7.2av: only drop the handoff after the display is confirmed portrait on
+                    // a second look — a stale reading here used to discard a valid rotation.
+                    if (RssBus.peekPendingLandscapeArticle() != null) {
+                        if (landscapeMode) {
+                            consumePendingLandscapeArticle();
+                        } else if (!displayLandscapeNow()) {
+                            schedulePendingClearIfPortrait();
+                        }
                     }
                 }
             });
@@ -682,6 +710,7 @@ public class RssFragment extends a implements RssBus.Listener {
     @Override
     public void onDestroyView() {
         viewDestroyed = true;
+        landFsGen++;
         releaseLandBack();
         RssBus.setLandArticleSink(null);
         releaseLandAi();
@@ -698,6 +727,30 @@ public class RssFragment extends a implements RssBus.Listener {
             }
             landArticleWeb = null;
         }
+        // v7.2ar: the kept landscape shell dies with the view tree — drop every reference so a
+        // recreated view never re-attaches the destroyed shell.
+        landRoot = null;
+        landSidebar = null;
+        landTabsCol = null;
+        landListPane = null;
+        landArticlePane = null;
+        landMenuDock = null;
+        landMenuPanel = null;
+        landTabScroll = null;
+        landTabDivider = null;
+        landListDivider = null;
+        landArticleBody = null;
+        landArticleEmpty = null;
+        landFullscreenBtn = null;
+        landTranslateBtn = null;
+        landMoreBtn = null;
+        landSubscribeBtn = null;
+        landSearchBtn = null;
+        landSettingsBtn = null;
+        landArticle = null;
+        landArticleFullscreen = false;
+        landArtSig = "";
+        landscapeMode = false;
         try {
             handler.removeCallbacksAndMessages(null);
         } catch (Throwable ignored) {
@@ -1532,6 +1585,22 @@ public class RssFragment extends a implements RssBus.Listener {
      * reliable orientation signal (fall back to the configuration before first layout).
      */
     private boolean isLandscapeNow() {
+        // v7.2ar: the display rotation is the timely signal after a configuration change —
+        // the host still carries its pre-rotation bounds until the next layout pass, which
+        // made the shell swap wait for layout and show the old shell stretched in between.
+        try {
+            Activity act = getActivity();
+            if (act != null) {
+                android.view.WindowManager wm = (android.view.WindowManager)
+                        act.getSystemService(Context.WINDOW_SERVICE);
+                if (wm != null) {
+                    android.graphics.Point p = new android.graphics.Point();
+                    wm.getDefaultDisplay().getRealSize(p);
+                    if (p.x > 0 && p.y > 0) return p.x > p.y;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
         if (host != null && host.getWidth() > 0 && host.getHeight() > 0) {
             return host.getWidth() > host.getHeight();
         }
@@ -1562,17 +1631,70 @@ public class RssFragment extends a implements RssBus.Listener {
     }
 
     /**
+     * v7.2av: display rotation as the ground truth for orientation decisions, falling back to
+     * the supplied configuration orientation when the display size cannot be read.
+     */
+    private boolean displayLandscapeOr(int fallbackOrientation) {
+        try {
+            Activity act = getActivity();
+            if (act != null) {
+                android.view.WindowManager wm = (android.view.WindowManager)
+                        act.getSystemService(Context.WINDOW_SERVICE);
+                if (wm != null) {
+                    android.graphics.Point p = new android.graphics.Point();
+                    wm.getDefaultDisplay().getRealSize(p);
+                    if (p.x > 0 && p.y > 0) return p.x > p.y;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return fallbackOrientation == Configuration.ORIENTATION_LANDSCAPE;
+    }
+
+    /**
+     * v7.2av: drops a landscape handoff only after the display is confirmed portrait on a
+     * second look. A single stale reading right after a configuration change could otherwise
+     * discard a valid rotation and leave the reader on the three-column list.
+     */
+    private final Runnable landPendingClearRun = new Runnable() {
+        @Override
+        public void run() {
+            if (viewDestroyed) return;
+            if (RssBus.peekPendingLandscapeArticle() == null) return;
+            updateOrientationMode();
+            if (landscapeMode || displayLandscapeNow()) {
+                consumePendingLandscapeArticle();
+                return;
+            }
+            RssBus.clearPendingLandscapeArticle();
+        }
+    };
+
+    private void schedulePendingClearIfPortrait() {
+        if (handler == null) return;
+        handler.removeCallbacks(landPendingClearRun);
+        handler.postDelayed(landPendingClearRun, 180L);
+    }
+
+    /**
      * v7.2ac: consumes an article handed over from the portrait article page while the device
      * rotated to landscape — opens it straight into the landscape fullscreen paged reader.
+     * v7.2av: only while the display really is landscape (a stale pre-rotation reading keeps
+     * the handoff pending for the next layout pass instead of consuming it into a shell that
+     * is about to be put to sleep) and enters fullscreen deterministically.
      */
     private void consumePendingLandscapeArticle() {
         RssBus.PendingArticle p = RssBus.peekPendingLandscapeArticle();
         if (p == null) return;
         if (!landscapeMode || landRoot == null || landArticleWeb == null) return;
+        if (!displayLandscapeNow()) return;
         p = RssBus.takePendingLandscapeArticle();
         if (p == null || p.item == null) return;
+        // v7.2at: carry the portrait reading progress over; the paged reader jumps there once
+        // the document is laid out.
+        landStartProgress = p.progress;
         openArticleInPane(p.item);
-        setLandFullscreen(true);
+        enterLandFullscreenDirect();
     }
 
     /**
@@ -1582,24 +1704,61 @@ public class RssFragment extends a implements RssBus.Listener {
      * the shell swap below therefore reacts to real window-size changes only.
      */
     private void updateOrientationMode() {
+        switchOrientation(isLandscapeNow());
+    }
+
+    /**
+     * v7.2ar: reacts to the configuration callback itself — the display has already rotated
+     * while the host still carries its pre-rotation bounds, so swapping the shell right here
+     * (instead of waiting for the next layout pass) keeps the old shell from being re-laid-out
+     * stretched across the new bounds for a frame.
+     */
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        // v7.2av: the display rotation is the ground truth — a configuration callback that
+        // carries a stale orientation (or a duplicate one) must not swap the shell the wrong
+        // way, which used to drop the fullscreen reader back to the three-column list.
+        if (newConfig == null
+                || newConfig.orientation == Configuration.ORIENTATION_UNDEFINED) {
+            updateOrientationMode();
+            return;
+        }
+        switchOrientation(displayLandscapeOr(newConfig.orientation));
+    }
+
+    /** v7.2ar: swaps the visible shell (both shells are kept alive across rotations). */
+    private void switchOrientation(boolean land) {
         Activity act = getActivity();
         if (act == null || viewDestroyed || host == null) return;
-        boolean land = isLandscapeNow();
         if (land == landscapeMode) {
-            if (land && landRoot != null) applyLandscapeChrome(true);
-            if (land) consumePendingLandscapeArticle();
+            if (land && landRoot != null) {
+                // v7.2av: a repeated landscape configuration change (reverse-landscape
+                // rotation, duplicate callbacks) only refreshes the chrome — the open
+                // fullscreen article stays fullscreen and any handoff is consumed.
+                applyLandscapeChrome(true);
+                if (landArticleFullscreen) ensureLandFullscreenLayout();
+                consumePendingLandscapeArticle();
+            }
             return;
         }
         landscapeMode = land;
         if (land) {
             if (landRoot == null) buildLandscape(act);
+            attachLandToShell();
             if (landRoot.getParent() == null) {
                 host.addView(landRoot, new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             }
-            landRoot.setAlpha(0f);
+            landRoot.setVisibility(View.VISIBLE);
+            landRoot.setAlpha(1f);
             landRoot.setTranslationX(0f);
-            landRoot.animate().alpha(1f).setDuration(240L).start();
+            if (landArticleWeb != null) {
+                try {
+                    landArticleWeb.onResume();
+                } catch (Throwable ignored) {
+                }
+            }
             root.setVisibility(View.GONE);
             applyLandscapeChrome(true);
             applyLandscapeTheme(act);
@@ -1609,81 +1768,261 @@ public class RssFragment extends a implements RssBus.Listener {
             // v7.2: if the landscape pane is showing an article, keep reading it — hand it
             // over to the portrait article page once the portrait shell is back.
             final RssItem carry = landArticle;
+            // v7.2at: read the live reading position before the shell sleeps so the portrait
+            // page opens at the same spot instead of jumping back to the top.
+            final float carryProg = carry != null ? landReadingProgress() : -1f;
             if (landRoot != null) {
-                // move the category strip and the timeline back into the portrait layout
-                if (tabs != null) {
-                    if (tabs.getParent() instanceof ViewGroup) {
-                        ((ViewGroup) tabs.getParent()).removeView(tabs);
-                    }
-                    tabs.setOrientation(LinearLayout.HORIZONTAL);
-                    tabs.setPadding(0, 0, 0, 0);
-                    applyAllTabLayouts();
-                    if (headerScroll != null) {
-                        // wrap_content height so the restored bar measures to its 48dp rows
-                        headerScroll.addView(tabs, new RadioGroup.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-                    }
-                }
-                if (listContainer != null && landListPane != null
-                        && listContainer.getParent() == landListPane) {
-                    landListPane.removeView(listContainer);
-                    RelativeLayout.LayoutParams lp = new RelativeLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-                    lp.addRule(RelativeLayout.BELOW, R.id.explorer_header_scrollview);
-                    ((ViewGroup) root).addView(listContainer, lp);
-                }
-                if (landArticleWeb != null) {
-                    try {
-                        landArticleWeb.stopLoading();
-                        landArticleWeb.destroy();
-                    } catch (Throwable ignored) {
-                    }
-                    landArticleWeb = null;
-                }
-                releaseLandBack();
-                cancelLandMenuHide();
-                RssBus.setLandArticleSink(null);
-                releaseLandAi();
-                cancelLandTrWork();
-                landTrOn = false;
-                landTrMap.clear();
-                landMenuVisible = false;
-                host.removeView(landRoot);
-                landRoot = null;
-                landArticle = null;
-                landArticleFullscreen = false;
-                landTranslateBtn = null;
-                landMoreBtn = null;
-                landFullscreenBtn = null;
-                landMenuDock = null;
-                landMenuPanel = null;
-                landArticleBody = null;
-                landArticlePane = null;
+                moveLandViewsBackToPortrait();
+                resetLandForPortrait();
             }
             host.setPadding(0, 0, 0, 0);
-            root.setVisibility(View.VISIBLE);
-            root.setAlpha(0f);
-            root.animate().alpha(1f).setDuration(240L).start();
+            root.setAlpha(1f);
             applyLandscapeChrome(false);
             applyTheme();
             host.requestApplyInsets();
             if (carry != null && host != null) {
+                // v7.2at: keep the portrait list hidden until the article page takes over, so
+                // the rotation goes straight from the landscape article into the portrait
+                // article page (no one-frame flash of the list in between).
+                root.setVisibility(View.GONE);
                 host.post(new Runnable() {
                     @Override
                     public void run() {
                         Activity a = getActivity();
-                        if (a == null || a.isFinishing() || viewDestroyed || landscapeMode) return;
-                        RssArticleActivity.open(a, carry, currentCategory, keyword, readFilter);
+                        if (a == null || a.isFinishing() || viewDestroyed) {
+                            if (root != null && !landscapeMode) root.setVisibility(View.VISIBLE);
+                            return;
+                        }
+                        if (landscapeMode) {
+                            // v7.2av: the device rotated back to landscape before the
+                            // portrait page could open — keep the article in the landscape
+                            // fullscreen reader instead of dropping it onto the list.
+                            if (landRoot != null && landArticleWeb != null) {
+                                landStartProgress = carryProg;
+                                openArticleInPane(carry);
+                                enterLandFullscreenDirect();
+                            } else {
+                                RssBus.requestLandscapeArticle(carry, currentCategory, keyword,
+                                        readFilter, 0L, carryProg);
+                                consumePendingLandscapeArticle();
+                            }
+                            return;
+                        }
+                        RssArticleActivity.open(a, carry, currentCategory, keyword, readFilter, 0L, carryProg);
                     }
                 });
+            } else {
+                root.setVisibility(View.VISIBLE);
             }
         }
     }
 
-    @Override
-    public void onConfigurationChanged(Configuration newConfig) {
-        super.onConfigurationChanged(newConfig);
-        updateOrientationMode();
+    /** v7.2at: reading progress (0..1) of the open landscape article, or -1 when unknown. */
+    private float landReadingProgress() {
+        if (landArticle == null) return -1f;
+        if (landArticleFullscreen && landPagerPages > 1) {
+            return landClamp01((landPagerPage - 1) / (float) (landPagerPages - 1));
+        }
+        if (landScrollMax > 0) return landClamp01(landScrollY / (float) landScrollMax);
+        return -1f;
+    }
+
+    /** v7.2at: reports the scroll range of the ordinary (non-paged) landscape reader. */
+    private static final String LAND_PROGRESS_WATCH_JS =
+            "(function(){try{var w=window;if(w.__rssLandProgWatch)return;w.__rssLandProgWatch=1;"
+                    + "var t=0;function rep(){try{var d=document.documentElement||document.body;"
+                    + "var m=Math.max(0,((d&&d.scrollHeight)||0)-(w.innerHeight||0));"
+                    + "var y=w.pageYOffset||(d&&d.scrollTop)||0;"
+                    + "if(w.RssReader&&w.RssReader.onLandScroll)w.RssReader.onLandScroll(Math.round(y),Math.round(m));}catch(e){}}"
+                    + "w.addEventListener('scroll',function(){if(t)return;t=setTimeout(function(){t=0;rep();},120);},{passive:true});"
+                    + "rep();}catch(e){}})();";
+
+    /** v7.2at: jumps the freshly opened landscape paged reader to the carried progress. */
+    private void scheduleLandStartProgress() {
+        if (landStartProgress < 0f) return;
+        handler.removeCallbacks(landStartProgressRun);
+        handler.postDelayed(landStartProgressRun, 560L);
+    }
+
+    private final Runnable landStartProgressRun = new Runnable() {
+        @Override
+        public void run() {
+            if (viewDestroyed || landArticleWeb == null) {
+                landStartProgress = -1f;
+                return;
+            }
+            if (!landArticleFullscreen) {
+                if (landStartProgress >= 0f) handler.postDelayed(this, 200L);
+                return;
+            }
+            final float prog = landStartProgress;
+            landStartProgress = -1f;
+            if (prog <= 0.001f) return;
+            evalLandJs("(function(){try{var p=window.__rssPager;if(p&&p.pages&&p.go){"
+                    + "var n=p.pages();if(n>0)p.go(Math.round(" + prog + "*(n-1)));}}catch(e){}})();");
+        }
+    };
+
+    /** v7.2ar: moves the category strip and the timeline back into the portrait layout. */
+    private void moveLandViewsBackToPortrait() {
+        if (tabs != null) {
+            if (tabs.getParent() instanceof ViewGroup) {
+                ((ViewGroup) tabs.getParent()).removeView(tabs);
+            }
+            tabs.setOrientation(LinearLayout.HORIZONTAL);
+            tabs.setPadding(0, 0, 0, 0);
+            applyAllTabLayouts();
+            if (headerScroll != null) {
+                // wrap_content height so the restored bar measures to its 48dp rows
+                headerScroll.addView(tabs, new RadioGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+        }
+        if (listContainer != null && landListPane != null
+                && listContainer.getParent() == landListPane) {
+            landListPane.removeView(listContainer);
+            RelativeLayout.LayoutParams lp = new RelativeLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+            lp.addRule(RelativeLayout.BELOW, R.id.explorer_header_scrollview);
+            ((ViewGroup) root).addView(listContainer, lp);
+        }
+    }
+
+    /** v7.2ar: moves the category strip and the timeline into the kept landscape shell. */
+    private void attachLandToShell() {
+        if (landRoot == null) return;
+        RssBus.setLandArticleSink(new RssBus.LandArticleSink() {
+            @Override
+            public boolean openLandscapeFullscreen(RssItem it) {
+                if (landRoot == null || landArticleWeb == null || it == null) return false;
+                openArticleInPane(it);
+                setLandFullscreen(true);
+                return true;
+            }
+        });
+        if (tabs != null && tabs.getParent() != landTabScroll) {
+            if (tabs.getParent() instanceof ViewGroup) {
+                ((ViewGroup) tabs.getParent()).removeView(tabs);
+            }
+            tabs.setOrientation(LinearLayout.VERTICAL);
+            tabs.setLayoutParams(new ScrollView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            tabs.setPadding(0, dp(4), 0, dp(4));
+            if (landTabScroll != null) landTabScroll.addView(tabs);
+            applyAllTabLayouts();
+        }
+        if (listContainer != null && landListPane != null
+                && listContainer.getParent() != landListPane) {
+            if (listContainer.getParent() instanceof ViewGroup) {
+                ((ViewGroup) listContainer.getParent()).removeView(listContainer);
+            }
+            landListPane.addView(listContainer, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+    }
+
+    /**
+     * v7.2ar: puts the kept landscape shell to sleep while the portrait shell is shown — the
+     * article / menu / AI / fullscreen state is reset but the views (and the WebView) stay
+     * alive so rotating back does not rebuild them.
+     */
+    private void resetLandForPortrait() {
+        landFsGen++;
+        landFsGrabPending = false;
+        landArticle = null;
+        landArtSig = "";
+        landPageLoading = false;
+        // v7.2at: the reading position belongs to the page being handed over; clear it so a
+        // later article starts fresh.
+        landPagerPage = 0;
+        landPagerPages = 0;
+        landScrollY = 0;
+        landScrollMax = 0;
+        landStartProgress = -1f;
+        if (landArticleFullscreen) {
+            applyLandFullscreenState(false);
+        }
+        if (landArticleWeb != null) {
+            try {
+                landArticleWeb.stopLoading();
+                landArticleWeb.onPause();
+            } catch (Throwable ignored) {
+            }
+            landArticleWeb.setVisibility(View.GONE);
+        }
+        if (landArticleEmpty != null) landArticleEmpty.setVisibility(View.VISIBLE);
+        hideLandMenu(false);
+        cancelLandMenuHide();
+        releaseLandBack();
+        RssBus.setLandArticleSink(null);
+        resetLandAiForPortrait();
+        cancelLandTrWork();
+        landTrOn = false;
+        landTrMap.clear();
+        if (landRoot != null) landRoot.setVisibility(View.GONE);
+    }
+
+    /** v7.2ar: cancels / hides the landscape AI panel without dropping its views. */
+    private void resetLandAiForPortrait() {
+        landAiGen++;
+        landAiFrostGen++;
+        cancelLandPaneSwitch();
+        cancelLandBackPreview(false);
+        if (landAiAnim != null) {
+            try {
+                landAiAnim.cancel();
+            } catch (Throwable ignored) {
+            }
+            landAiAnim = null;
+        }
+        if (landAiReq != null) {
+            try {
+                landAiReq.cancel();
+            } catch (Throwable ignored) {
+            }
+            landAiReq = null;
+        }
+        handler.removeCallbacks(landAiFrostRetry);
+        handler.removeCallbacks(landAiFrostSettle);
+        landGlassJsReady = false;
+        landGlassUnsupported = false;
+        landGlassLive = false;
+        landGlassVisible = false;
+        landGlassSentCmd = null;
+        landGlassLastCmd = null;
+        landGlassFsPending = false;
+        landGlassHideToken++;
+        landGlassHideCb = null;
+        if (landAiBg != null) {
+            landAiBg.setLive(false, false);
+            landAiBg.clearSnapshot();
+            landAiBg.setScrollOffset(0f, 0f);
+        }
+        landAiRequested = false;
+        landAiExpanded = false;
+        landAiState = "";
+        landAiSummary = "";
+        landAiError = "";
+        landAiPlain = "";
+        landAiSig = "";
+        landAiArticleId = 0;
+        landAiAttempt = 0;
+        if (landAiBodyWrap != null) {
+            landAiBodyWrap.setVisibility(View.GONE);
+            landAiBodyWrap.setAlpha(1f);
+            landAiBodyWrap.setTranslationY(0f);
+            ViewGroup.LayoutParams lp = landAiBodyWrap.getLayoutParams();
+            if (lp != null) {
+                lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                landAiBodyWrap.setLayoutParams(lp);
+            }
+        }
+        if (landAiPanel != null) {
+            landAiPanel.setVisibility(View.GONE);
+            landAiPanel.setAlpha(1f);
+            landAiPanel.setTranslationY(0f);
+        }
+        if (landAiShadow != null) landAiShadow.setVisibility(View.GONE);
     }
 
     /** Hides the stock title bar in landscape and restores it in portrait. */
@@ -2194,6 +2533,13 @@ public class RssFragment extends a implements RssBus.Listener {
                 if (landArticleFullscreen) injectPaged(true);
                 else clearLandMenuTextClearance();
                 applyLandAiArticlePad();
+                // v7.2ar: if the font / theme preference changed while the page was loading,
+                // restyle the freshly loaded document in place before anything else runs.
+                applyArticleStyleLive();
+                // v7.2at: watch the reading position (scroll range for the three-pane reader;
+                // the paged reader reports its page through the bridge).
+                evalLandJs(LAND_PROGRESS_WATCH_JS);
+                scheduleLandStartProgress();
                 syncLandAiGlass();
                 refreshLandGlassLive();
                 scheduleLandAiFrostCapture(420L);
@@ -2238,6 +2584,11 @@ public class RssFragment extends a implements RssBus.Listener {
         }
         landPageLoading = true;
         landArticle = it;
+        // v7.2at: a new document starts with an unknown reading position.
+        landPagerPage = 0;
+        landPagerPages = 0;
+        landScrollY = 0;
+        landScrollMax = 0;
         if (landArticleEmpty != null) landArticleEmpty.setVisibility(View.GONE);
         landArticleWeb.setVisibility(View.VISIBLE);
         showLandMenuTemporarily();
@@ -2261,6 +2612,7 @@ public class RssFragment extends a implements RssBus.Listener {
                 } catch (Throwable ignored) {
                 }
                 final RssItem use = full != null ? full : it;
+                final String styleSig = articleStyleSig(app);
                 final String html = RssLandscapeArticle.buildHtml(app, use);
                 final String plain = RssLandscapeArticle.buildPlain(app, use);
                 final String aiSig = RssTranslate.cacheSig(
@@ -2271,10 +2623,61 @@ public class RssFragment extends a implements RssBus.Listener {
                     @Override
                     public void run() {
                         if (viewDestroyed || landArticleWeb == null || landArticle != it) return;
+                        landArtSig = styleSig;
                         landArticleWeb.loadDataWithBaseURL("file:///android_asset/", html,
                                 "text/html", "utf-8", null);
                         landArticleWeb.clearHistory();
                         setLandAiArticle(use, plain, aiSig, cachedAi);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    /** v7.2ar: typography + night signature of the landscape article preferences. */
+    private static String articleStyleSig(Context c) {
+        return RssPrefs.articleFontClass(c) + "|" + RssPrefs.articleFontFamily(c) + "|"
+                + RssPrefs.articleFontWeight(c) + "|" + RssColors.isNight(c);
+    }
+
+    /** v7.2ar: true while the landscape shell is the live page (used by the settings panel). */
+    public boolean isLandscapeShellActive() {
+        return landscapeMode && landRoot != null && !viewDestroyed;
+    }
+
+    /**
+     * v7.2ar: re-applies the current article typography / night palette to the open landscape
+     * article in place. Called while the landscape settings panel is open (the article pane
+     * stays visible beside it) and as a catch-up when the home page resumes. The document is
+     * not reloaded: the addressable style blocks and body class are updated through JS, then
+     * the frosted clone and the pager relayout, so the change is immediate and keeps the
+     * current page / scroll position.
+     */
+    public void applyArticleStyleLive() {
+        final Activity act = getActivity();
+        if (act == null || viewDestroyed || landRoot == null || landArticle == null
+                || landArticleWeb == null || landPageLoading) return;
+        final RssItem it = landArticle;
+        final Context app = act.getApplicationContext();
+        final String sig = articleStyleSig(app);
+        if (sig.equals(landArtSig)) return;
+        landArtSig = sig;
+        // building the stylesheet cleans the article HTML again — keep it off the UI thread
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final String js;
+                try {
+                    js = RssLandscapeArticle.styleUpdateJs(app, it);
+                } catch (Throwable t) {
+                    return;
+                }
+                if (js == null || js.length() == 0) return;
+                runOnUi(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (viewDestroyed || landArticleWeb == null || landArticle != it) return;
+                        evalLandJs(js);
                     }
                 });
             }
@@ -2301,12 +2704,64 @@ public class RssFragment extends a implements RssBus.Listener {
         if (landArticlePane == null || landSidebar == null) return;
         if (on && landArticle == null) return;
         if (landArticleFullscreen == on) return;
+        final int gen = ++landFsGen;
         // v7.2ac: grab the actual on-screen frame first (PixelCopy, includes the live frosted
         // panel, its shadow and the toolbar) so there is neither an async glass-hide wait nor
         // any jump at the start of the transition. Only the legacy path falls back to the
         // software snapshot + hide handshake below.
-        if (Build.VERSION.SDK_INT >= 26 && tryGrabLandSceneThen(on)) return;
+        if (Build.VERSION.SDK_INT >= 26 && tryGrabLandSceneThen(on, gen)) return;
         setLandFullscreenLegacy(on);
+    }
+
+    /**
+     * v7.2av: deterministic fullscreen entry for an article opened together with the landscape
+     * shell (portrait -> landscape handoff, feed home sheet, or a rotation that flipped back to
+     * landscape before the portrait page could open). There is no previous landscape scene to
+     * animate from and the shell may not be laid out yet, so the paged state is applied
+     * synchronously instead of going through the PixelCopy / legacy glass-hide handshake —
+     * which could be delayed or dropped by a rotation landing in between, leaving the reader
+     * on the three-column list.
+     */
+    private void enterLandFullscreenDirect() {
+        if (landArticlePane == null || landSidebar == null) return;
+        if (landArticle == null) return;
+        if (landArticleFullscreen) {
+            ensureLandFullscreenLayout();
+        } else {
+            applyLandFullscreenState(true);
+        }
+        landFsKeepLive = false;
+        injectPaged(true);
+        if (landRoot != null) {
+            landRoot.requestLayout();
+            showLandMenuTemporarily();
+        }
+    }
+
+    /**
+     * v7.2av: re-asserts the hidden side columns / visible paged reader while the fullscreen
+     * flag is on, so a layout pass or chrome refresh can never leave the three-column shell
+     * showing while the state still says fullscreen.
+     */
+    private void ensureLandFullscreenLayout() {
+        if (!landArticleFullscreen) return;
+        int gone = View.GONE;
+        if (landSidebar != null && landSidebar.getVisibility() != gone) landSidebar.setVisibility(gone);
+        if (landTabsCol != null && landTabsCol.getVisibility() != gone) landTabsCol.setVisibility(gone);
+        if (landListPane != null && landListPane.getVisibility() != gone) landListPane.setVisibility(gone);
+        if (landTabDivider != null && landTabDivider.getVisibility() != gone) landTabDivider.setVisibility(gone);
+        if (landListDivider != null && landListDivider.getVisibility() != gone) landListDivider.setVisibility(gone);
+        if (landArticleWeb != null && landArticleWeb.getVisibility() != View.VISIBLE) {
+            landArticleWeb.setVisibility(View.VISIBLE);
+        }
+        if (landArticleEmpty != null && landArticleEmpty.getVisibility() != View.GONE) {
+            landArticleEmpty.setVisibility(View.GONE);
+        }
+        if (landFullscreenBtn != null) {
+            landFullscreenBtn.setIcon(RssSideIcon.ICON_EXIT_FULLSCREEN);
+            landFullscreenBtn.setContentDescription("退出全屏");
+        }
+        if (landRoot != null) landRoot.requestLayout();
     }
 
     /** v7.2ac: pre-API-26 / grab-failure fallback — hide the live layer, snapshot, then switch. */
@@ -2316,17 +2771,19 @@ public class RssFragment extends a implements RssBus.Listener {
         if (landArticleFullscreen == on) return;
         if (landGlassLive || landGlassVisible
                 || (landAiBg != null && landAiBg.liveMix() > 0.001f)) {
-            if (!landGlassFsPending) {
-                landGlassFsPending = true;
-                disableLandGlassForFallback(true);
-                hideLandGlassThen(new Runnable() {
-                    @Override
-                    public void run() {
-                        landGlassFsPending = false;
-                        if (!viewDestroyed) setLandFullscreenLegacy(on);
-                    }
-                });
-            }
+            final int gen = ++landFsGen;
+            landFsGrabPending = false;
+            landGlassFsPending = true;
+            disableLandGlassForFallback(true);
+            hideLandGlassThen(new Runnable() {
+                @Override
+                public void run() {
+                    landGlassFsPending = false;
+                    // v7.2av: ignore a hide handshake that a newer fullscreen request or a
+                    // rotation (portrait reset) has already superseded.
+                    if (!viewDestroyed && gen == landFsGen) setLandFullscreenLegacy(on);
+                }
+            });
             return;
         }
         landFsKeepLive = false;
@@ -2339,12 +2796,13 @@ public class RssFragment extends a implements RssBus.Listener {
      * (WebView live glass, AI panel, shadow and toolbar included). Returns true while the grab
      * is in flight; the callback performs the layout switch with that exact frame.
      */
-    private boolean tryGrabLandSceneThen(final boolean on) {
+    private boolean tryGrabLandSceneThen(final boolean on, final int gen) {
         final Activity act = getActivity();
         if (act == null || landRoot == null) return false;
+        if (gen != landFsGen) return true;
         final int w = landRoot.getWidth(), h = landRoot.getHeight();
         if (w <= 0 || h <= 0) return false;
-        if (landFsGrabPending) return true;
+        if (landFsGrabPending && landFsGrabGen == gen) return true;
         final Bitmap bmp;
         try {
             bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
@@ -2361,6 +2819,7 @@ public class RssFragment extends a implements RssBus.Listener {
         }
         final float pivotX = px, pivotY = py;
         landFsGrabPending = true;
+        landFsGrabGen = gen;
         try {
             android.graphics.Rect src = new android.graphics.Rect(
                     rl[0], rl[1], rl[0] + w, rl[1] + h);
@@ -2368,8 +2827,11 @@ public class RssFragment extends a implements RssBus.Listener {
                     new android.view.PixelCopy.OnPixelCopyFinishedListener() {
                         @Override
                         public void onPixelCopyFinished(int result) {
-                            landFsGrabPending = false;
-                            if (viewDestroyed || landRoot == null || landArticlePane == null
+                            if (landFsGrabGen == gen) landFsGrabPending = false;
+                            // v7.2av: a stale grab (newer request / rotation) must never
+                            // flip the fullscreen state.
+                            if (gen != landFsGen || viewDestroyed || landRoot == null
+                                    || landArticlePane == null
                                     || landArticleFullscreen == on || (on && landArticle == null)) {
                                 recycleLandShot(bmp);
                                 return;
@@ -2388,7 +2850,7 @@ public class RssFragment extends a implements RssBus.Listener {
                     }, handler);
             return true;
         } catch (Throwable t) {
-            landFsGrabPending = false;
+            if (landFsGrabGen == gen) landFsGrabPending = false;
             recycleLandShot(bmp);
             return false;
         }
@@ -3174,6 +3636,20 @@ public class RssFragment extends a implements RssBus.Listener {
             });
         }
 
+        /** v7.2at: paged reader reports the current spread (1-based) and the page count. */
+        @JavascriptInterface
+        public void onPagerPage(int page, int pages) {
+            landPagerPage = page;
+            landPagerPages = pages;
+        }
+
+        /** v7.2at: scrolling reader reports the scroll offset and its maximum range. */
+        @JavascriptInterface
+        public void onLandScroll(int y, int max) {
+            landScrollY = y;
+            landScrollMax = max;
+        }
+
         @JavascriptInterface
         public void onLandTrParagraphs(final String token, final String json) {
             runOnUi(new Runnable() {
@@ -3477,7 +3953,9 @@ public class RssFragment extends a implements RssBus.Listener {
         if (landTranslateBtn != null) landTranslateBtn.refreshPalette();
         if (landMoreBtn != null) landMoreBtn.refreshPalette();
         applyLandAiTheme();
-        if (landArticle != null) openArticleInPane(landArticle);
+        // v7.2ar: restyle the open article in place (no reload / flash) instead of rebuilding
+        // the document; the night palette and typography live in addressable style blocks.
+        if (landArticle != null) applyArticleStyleLive();
     }
 
 

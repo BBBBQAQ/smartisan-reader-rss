@@ -59,6 +59,7 @@ final class RssLandscapeGlass {
             "window.__rssLandGlassAnim=animRect;",
             "window.__rssLandGlassHide=hide;",
             "window.__rssLandGlassRefresh=function(){try{if(ST.visible)syncFrame(true);}catch(e){}};",
+            "window.__rssLandGlassRebuild=function(){try{if(buildClone()){applyDocMetrics();syncFrame(true);}}catch(e){}};",
             "window.__rssLandGlass={destroy:function(){try{if(ST.obs)ST.obs.disconnect();if(ST.rebuildTimer)clearTimeout(ST.rebuildTimer);if(ST.outer&&ST.outer.parentNode)ST.outer.parentNode.removeChild(ST.outer);}catch(e){}ST.outer=null;ST.blur=null;ST.doc=null;ST.holder=null;ST.wrap=null;ST.content=null;ST.visible=false;window.__rssLandGlassLive=false;}};",
             "setTimeout(init,30);",
             "})();"

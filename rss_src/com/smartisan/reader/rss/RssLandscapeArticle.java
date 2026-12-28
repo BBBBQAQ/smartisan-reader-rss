@@ -11,6 +11,9 @@ import android.text.TextUtils;
  * does not need the AI / translation pipeline; it only builds the static document.
  * v7.2c: fullscreen paged reading (two-column book spreads, left-aligned title, swipe
  * paging) is injected separately by {@link RssLandscapeReader}.
+ * v7.2ar: the night palette / typography live in addressable style blocks so a theme or
+ * font preference change can be applied to the live page in place ({@link #styleUpdateJs})
+ * without reloading the document (no flash, page/scroll position kept).
  */
 final class RssLandscapeArticle {
 
@@ -41,6 +44,138 @@ final class RssLandscapeArticle {
         }
     }
 
+    /** v7.2ar: night-only style block (empty in day mode; always addressable as #rss-dark). */
+    static String darkCss(boolean night) {
+        if (!night) return "";
+        StringBuilder sb = new StringBuilder(2048);
+        sb.append("html,body{background:#1b1b1b !important;color:#c8c8c8 !important;}");
+        sb.append(".rss-wrapper{background:#1b1b1b !important;}");
+        sb.append(".rss-wrapper .content h1{color:#f2f2f2 !important;}");
+        sb.append(".rss-wrapper .content h2,.rss-wrapper .content h3,.rss-wrapper .content h4,.rss-wrapper .content h5,.rss-wrapper .content h6{color:#ededed !important;}");
+        sb.append(".rss-wrapper .content p,.rss-wrapper .content div,.rss-wrapper .content li,.rss-wrapper .content ul,.rss-wrapper .content ol{color:#b8b8b8 !important;}");
+        sb.append(".rss-wrapper .content strong,.rss-wrapper .content b{color:#e6e6e6 !important;}");
+        sb.append(".rss-wrapper .content a{color:#7fa3f0 !important;}");
+        sb.append(".rss-wrapper .content blockquote{color:#a0a0a0 !important;border-left-color:#4a4a4a !important;background:transparent !important;}");
+        sb.append(".rss-wrapper .content blockquote p{color:#a0a0a0 !important;}");
+        sb.append(".rss-wrapper .content pre,.rss-wrapper .content code,.rss-wrapper .content kbd,.rss-wrapper .content samp{background:#242424 !important;color:#d0d0d0 !important;}");
+        sb.append(".rss-wrapper .content pre code{background:transparent !important;}");
+        sb.append(".rss-wrapper .content hr{background:#333333 !important;}");
+        sb.append(".rss-wrapper .content th,.rss-wrapper .content td{border-color:#333333 !important;color:#b8b8b8 !important;}");
+        sb.append(".rss-wrapper .content th{border-bottom-color:#4a4a4a !important;background:transparent !important;color:#ededed !important;}");
+        sb.append(".rss-wrapper .content figcaption,.rss-wrapper .content .rss-cap{color:#9a9a9a !important;}");
+        sb.append(".rss-wrapper .content h2,.rss-wrapper .content h3,.rss-wrapper .content h4,.rss-wrapper .content h5,.rss-wrapper .content h6{border-left-color:#7fa3f0 !important;}");
+        sb.append(".rss-wrapper .footer{border-top-color:#333 !important;color:#a0a0a0 !important;}");
+        sb.append(".rss-wrapper .footer h6{color:#a0a0a0 !important;}");
+        sb.append(".rss-wrapper .footer a{color:#7fa3f0 !important;}");
+        sb.append("img{opacity:.92;}");
+        return sb.toString();
+    }
+
+    /** v7.2ar: body class carrying the font size class and the night flag. */
+    static String bodyClass(Context ctx) {
+        return RssPrefs.articleFontClass(ctx) + (RssColors.isNight(ctx) ? " night-rss" : "");
+    }
+
+    /** v7.2ar: stylesheet for the current typography + theme preferences (matches buildHtml). */
+    static String planCss(Context ctx, RssItem it) {
+        RssLayout.Plan plan = RssLayout.parsePlan(it.feedLayoutPlan);
+        if (plan == null) plan = RssLayout.defaultPlan();
+        String raw = cleaned(it);
+        float fs = RssPrefs.listFontScale(RssPrefs.articleFontClass(ctx));
+        boolean latin = RssLayout.isLatinDominant(raw);
+        return RssLayout.css(plan, RssColors.isNight(ctx), fs,
+                RssPrefs.articleFontFamilyCss(ctx),
+                RssPrefs.fontWeightCss(RssPrefs.articleFontWeight(ctx)), latin);
+    }
+
+    /** v7.2ar: quotes a string as a JavaScript string literal (safe for inline style text). */
+    static String jsQuote(String s) {
+        if (s == null) return "''";
+        StringBuilder sb = new StringBuilder(s.length() + 16);
+        sb.append('\'');
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            switch (c) {
+                case '\\':
+                    sb.append("\\\\");
+                    break;
+                case '\'':
+                    sb.append("\\'");
+                    break;
+                case '"':
+                    sb.append("\\\"");
+                    break;
+                case '\n':
+                    sb.append("\\n");
+                    break;
+                case '\r':
+                    sb.append("\\r");
+                    break;
+                case '\t':
+                    sb.append("\\t");
+                    break;
+                case '<':
+                    // never let a CSS/text payload close the inline <script> block
+                    sb.append("\\x3c");
+                    break;
+                case '>':
+                    sb.append("\\x3e");
+                    break;
+                case '&':
+                    sb.append("\\x26");
+                    break;
+                default:
+                    if (c < 0x20) {
+                        sb.append("\\x");
+                        sb.append(Character.forDigit((c >> 4) & 0xf, 16));
+                        sb.append(Character.forDigit(c & 0xf, 16));
+                    } else {
+                        sb.append(c);
+                    }
+            }
+        }
+        sb.append('\'');
+        return sb.toString();
+    }
+
+    /**
+     * v7.2ar: JavaScript that re-applies the current typography + night palette to the
+     * already loaded document in place: updates the addressable {@code <style>} blocks and
+     * the body class, rebuilds the live frosted clone and asks the pager to relayout so a
+     * font size / family / weight / theme change is visible immediately without a reload.
+     */
+    static String styleUpdateJs(Context ctx, RssItem it) {
+        if (ctx == null || it == null) return "";
+        String planCss = "";
+        try {
+            planCss = planCss(ctx, it);
+        } catch (Throwable ignored) {
+        }
+        String faceCss = "";
+        try {
+            faceCss = RssPrefs.articleFontFaceCss(ctx);
+        } catch (Throwable ignored) {
+        }
+        String dark = darkCss(RssColors.isNight(ctx));
+        String bodyCls = bodyClass(ctx);
+        StringBuilder sb = new StringBuilder(planCss.length() + faceCss.length() + dark.length() + 1024);
+        sb.append("(function(){try{");
+        sb.append("var st=document.getElementById('rss-plan');if(!st){st=document.createElement('style');st.id='rss-plan';(document.head||document.documentElement).appendChild(st);}st.textContent=")
+                .append(jsQuote(planCss)).append(";");
+        sb.append("var ft=document.getElementById('rss-fonts');if(ft){ft.textContent=")
+                .append(jsQuote(faceCss)).append(";}else if(")
+                .append(faceCss.length() > 0 ? "true" : "false")
+                .append("){ft=document.createElement('style');ft.id='rss-fonts';(document.head||document.documentElement).appendChild(ft);ft.textContent=")
+                .append(jsQuote(faceCss)).append(";}");
+        sb.append("var ds=document.getElementById('rss-dark');if(ds){ds.textContent=")
+                .append(jsQuote(dark)).append(";}");
+        sb.append("if(document.body)document.body.className=").append(jsQuote(bodyCls)).append(";");
+        sb.append("try{if(window.__rssLandGlassRebuild)window.__rssLandGlassRebuild();}catch(e){}");
+        sb.append("try{if(window.__rssPager&&window.__rssPager.relayout)window.__rssPager.relayout();}catch(e){}");
+        sb.append("}catch(e){}})();");
+        return sb.toString();
+    }
+
     static String buildHtml(Context ctx, RssItem it) {
         if (ctx == null || it == null) return "<html><body></body></html>";
         RssLayout.Plan plan = RssLayout.parsePlan(it.feedLayoutPlan);
@@ -68,32 +203,10 @@ final class RssLandscapeArticle {
         // v7.2w: landscape AI panel uses pure native blurred snapshot glass. Some tablet WebView
         // builds report CSS.supports('backdrop-filter') yet composite the backdrop unblurred,
         // which made article copy bleed straight through the summary card. No CSS glass layer.
-        if (RssColors.isNight(ctx)) {
-            sb.append("<style id=\"rss-dark\">");
-            sb.append("html,body{background:#1b1b1b !important;color:#c8c8c8 !important;}");
-            sb.append(".rss-wrapper{background:#1b1b1b !important;}");
-            sb.append(".rss-wrapper .content h1{color:#f2f2f2 !important;}");
-            sb.append(".rss-wrapper .content h2,.rss-wrapper .content h3,.rss-wrapper .content h4,.rss-wrapper .content h5,.rss-wrapper .content h6{color:#ededed !important;}");
-            sb.append(".rss-wrapper .content p,.rss-wrapper .content div,.rss-wrapper .content li,.rss-wrapper .content ul,.rss-wrapper .content ol{color:#b8b8b8 !important;}");
-            sb.append(".rss-wrapper .content strong,.rss-wrapper .content b{color:#e6e6e6 !important;}");
-            sb.append(".rss-wrapper .content a{color:#7fa3f0 !important;}");
-            sb.append(".rss-wrapper .content blockquote{color:#a0a0a0 !important;border-left-color:#4a4a4a !important;background:transparent !important;}");
-            sb.append(".rss-wrapper .content blockquote p{color:#a0a0a0 !important;}");
-            sb.append(".rss-wrapper .content pre,.rss-wrapper .content code,.rss-wrapper .content kbd,.rss-wrapper .content samp{background:#242424 !important;color:#d0d0d0 !important;}");
-            sb.append(".rss-wrapper .content pre code{background:transparent !important;}");
-            sb.append(".rss-wrapper .content hr{background:#333333 !important;}");
-            sb.append(".rss-wrapper .content th,.rss-wrapper .content td{border-color:#333333 !important;color:#b8b8b8 !important;}");
-            sb.append(".rss-wrapper .content th{border-bottom-color:#4a4a4a !important;background:transparent !important;color:#ededed !important;}");
-            sb.append(".rss-wrapper .content figcaption,.rss-wrapper .content .rss-cap{color:#9a9a9a !important;}");
-            sb.append(".rss-wrapper .content h2,.rss-wrapper .content h3,.rss-wrapper .content h4,.rss-wrapper .content h5,.rss-wrapper .content h6{border-left-color:#7fa3f0 !important;}");
-            sb.append(".rss-wrapper .footer{border-top-color:#333 !important;color:#a0a0a0 !important;}");
-            sb.append(".rss-wrapper .footer h6{color:#a0a0a0 !important;}");
-            sb.append(".rss-wrapper .footer a{color:#7fa3f0 !important;}");
-            sb.append("img{opacity:.92;}");
-            sb.append("</style>");
-        }
-        sb.append("</head><body class=\"").append(RssPrefs.articleFontClass(ctx))
-                .append(RssColors.isNight(ctx) ? " night-rss" : "").append("\">");
+        // v7.2ar: the block is always present (empty in day mode) so the live style updater can
+        // switch the palette in place without reloading the document.
+        sb.append("<style id=\"rss-dark\">").append(darkCss(RssColors.isNight(ctx))).append("</style>");
+        sb.append("</head><body class=\"").append(bodyClass(ctx)).append("\">");
         sb.append("<div class=\"rss-wrapper\"><div class=\"content\">");
         String title = it.title == null ? "" : it.title;
         sb.append("<h1 class=\"rss-title\" align=\"center\">").append(escape(title)).append("</h1>");

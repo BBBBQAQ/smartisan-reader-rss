@@ -113,13 +113,17 @@ public class RssBus {
         public final String keyword;
         public final int readFilter;
         public final long feedId;
+        /** v7.2at: reading progress 0..1 carried from the portrait page (-1 when unknown). */
+        public final float progress;
 
-        PendingArticle(RssItem item, String category, String keyword, int readFilter, long feedId) {
+        PendingArticle(RssItem item, String category, String keyword, int readFilter, long feedId,
+                       float progress) {
             this.item = item;
             this.category = category;
             this.keyword = keyword;
             this.readFilter = readFilter;
             this.feedId = feedId;
+            this.progress = progress;
         }
     }
 
@@ -127,8 +131,17 @@ public class RssBus {
 
     public static void requestLandscapeArticle(RssItem it, String category, String keyword,
                                                 int readFilter, long feedId) {
+        requestLandscapeArticle(it, category, keyword, readFilter, feedId, -1f);
+    }
+
+    /** v7.2at: hands the article over together with its current reading progress (0..1). */
+    public static void requestLandscapeArticle(RssItem it, String category, String keyword,
+                                                int readFilter, long feedId, float progress) {
         if (it == null) return;
-        sPendingArticle = new PendingArticle(it, category, keyword, readFilter, feedId);
+        float p = progress;
+        if (p > 1f) p = 1f;
+        if (p < 0f) p = -1f;
+        sPendingArticle = new PendingArticle(it, category, keyword, readFilter, feedId, p);
     }
 
     public static PendingArticle peekPendingLandscapeArticle() {

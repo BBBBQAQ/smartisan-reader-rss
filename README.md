@@ -10,7 +10,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Android-5.0%2B%20(API%2017)-3ddc84?logo=android&logoColor=white" alt="Android 5.0+">
-  <a href="https://github.com/BBBBQAQ/smartisan-reader-rss/releases/latest"><img src="https://img.shields.io/badge/version-6.0.0%20(3083)-4c75da" alt="v6.0.0"></a>
+  <a href="https://github.com/BBBBQAQ/smartisan-reader-rss/releases/latest"><img src="https://img.shields.io/badge/version-6.0.1%20(3084)-4c75da" alt="v6.0.1"></a>
   <img src="https://img.shields.io/badge/package-com.bbbbqaq.smartisan.reader-8a8072" alt="package">
   <img src="https://img.shields.io/badge/license-MIT-b25b3c" alt="MIT">
 </p>
@@ -48,16 +48,16 @@
 
 ### 下载安装
 
-前往 [Releases](https://github.com/BBBBQAQ/smartisan-reader-rss/releases/latest) 下载最新安装包（如 `smartisan-reader-rss-6.0.0.apk`）：
+前往 [Releases](https://github.com/BBBBQAQ/smartisan-reader-rss/releases/latest) 下载最新安装包（如 `smartisan-reader-rss-6.0.1.apk`）：
 
 - 支持 **Android 5.0+**（minSdk 17）；首次安装直接安装即可，若之前装过不同签名版本需先卸载
   （会清空本地数据，可先在「设置 → 订阅数据」导出 OPML 备份）。
-- 校验：`shasum -a 1 smartisan-reader-rss-6.0.0.apk` 应与 Release 说明中的 SHA-1 一致。
+- 校验：`shasum -a 1 smartisan-reader-rss-6.0.1.apk` 应与 Release 说明中的 SHA-1 一致。
 - 也可以按下方[「构建指南」](#构建指南)从源码自行构建。
 
 ### 与原版的差异与升级
 
-| 维度 | 原版 锤子阅读 2.0.2 | 锤子阅读 · RSS 版 6.0.0 |
+| 维度 | 原版 锤子阅读 2.0.2 | 锤子阅读 · RSS 版 6.0.1 |
 |---|---|---|
 | 定位 | 资讯聚合 + 账号 + 推送 + 商城 | **纯 RSS 阅读器** |
 | 账号 | 需要登录 | 无需登录，零账户、零云端 |
@@ -67,7 +67,7 @@
 | 订阅源主页 | 无独立入口 | 订阅源「查看主页」弹窗式媒体主页：封面报头（最新文章首图，无图时随机传统色纯色封面＋思源宋体标题与文章计数）、「标为已读」「刷新」胶囊操作栏、本源文章列表；上下篇限定在本源内 |
 | 文章排版 | 官方正文 | **规则排版引擎**：正文提取、图片保全与图注、广告 / 分享 / 导航噪音清理、代码块、表格自适应不重叠、中文两端对齐、引用、小标题层级统一 |
 | 上下篇 | 返回列表再点下一篇 | 文章页顶部下拉读上一篇、尾部上滑读下一篇：随页 1:1 平滚、双页零重载交接、居中胶囊提示（带柔和晕影）；只看未读模式下按进入时的有序序列判定，来回切换不跳篇 |
-| 横屏与平板 | 仅竖屏 | 横屏自动切换多栏布局：侧栏图标 + 竖排分类 + 列表 + 详情，手机 / 平板自适应；全屏双页分页阅读、横向跟手翻页；横屏 AI 总结与翻译面板；横竖屏翻译状态保持；方位遵循系统自动旋转开关 |
+| 横屏与平板 | 仅竖屏 | 横屏自动切换多栏布局：侧栏图标 + 竖排分类 + 列表 + 详情，手机 / 平板自适应；全屏双页分页阅读、横向跟手翻页、分页封面圆角；横竖屏旋转保持阅读位置、横屏主题渐变过渡、字号 / 字体 / 字重实时生效；横屏 AI 总结与翻译面板；横竖屏翻译状态保持；方位遵循系统自动旋转开关 |
 | 弹窗 | 无独立弹窗样式 | 所有弹窗统一 16dp 内容槽位、紧凑高度；四周半分辨率位图自绘柔和晕影，浅 / 深色随主题；横屏统一居中于屏幕中央 |
 | 字体 | 系统默认 | 内置思源黑体 / 思源宋体，字号五档分别可调，文章页内可快捷切换 |
 | 外观 | 浅色 | 跟随系统 / 浅色 / 深色，夜间模式完整适配列表、文章与弹窗；全界面 edge-to-edge 沉浸系统栏，文本对比度按 WCAG 2.1 校准（≥ 4.5:1） |
@@ -179,7 +179,7 @@
    ▼
 apktool b → 注入 classes3.dex → zipalign → apksigner
    ▼
-build/out/锤子阅读-RSS版-6.0.0.apk
+build/out/锤子阅读-RSS版-6.0.1.apk
 ```
 
 - `rss_src/`：本项目编写的全部 Java 源码（`com.smartisan.reader.rss`，52 个文件，约 3.3 万行）。
@@ -213,7 +213,7 @@ bash scripts/build.sh
 
 脚本会依次完成：反编译原版 APK → 打补丁 → 生成引用 jar → 编译 `rss_src` → `d8` →
 `apktool b` → 注入 `classes3.dex` → `zipalign` → 签名，并输出
-`build/out/锤子阅读-RSS版-6.0.0.apk`。
+`build/out/锤子阅读-RSS版-6.0.1.apk`。
 
 - 首次构建若 `keystore/rss.keystore` 不存在，会自动用 `keytool` 生成一个（不入库）；
   也可用环境变量 `KEYSTORE` 指定已有密钥，`KEY_ALIAS` / `KEY_PASS` 默认 `rss` / `android`。
@@ -330,18 +330,19 @@ apksigner sign --ks keystore/rss.keystore --ks-pass pass:android --key-pass pass
 │   └── layout-rules-v7.md    # v7.0 阅读版面优化：50 源页面逻辑调研与通用排版规则
 └── eval/
     ├── README.md             # 验收说明
-    └── report.md             # 逐版本验收报告（v5.3 – v6.0.0）
+    └── report.md             # 逐版本验收报告（v5.3 – v6.0.1）
 ```
 
 ---
 
 ## 版本历史
 
-当前版本 **v6.0.0（3083）**。完整逐版本记录见 [`CHANGELOG.md`](CHANGELOG.md)，
+当前版本 **v6.0.1（3084）**。完整逐版本记录见 [`CHANGELOG.md`](CHANGELOG.md)，
 逐版本验收记录见 [`eval/report.md`](eval/report.md)。
 
 近期亮点：
 
+- **v6.0.1**：横竖屏旋转保持阅读位置（横屏分页按页、竖屏按滚动比例），旋转更顺滑；横屏主题切换 PixelCopy 实帧溶解过渡，横屏调字号 / 字体 / 字重实时重排；修复横屏分页封面图旋转后圆角丢失、文章全屏模式旋转方向偶发退出全屏；修复 AI 总结 / 翻译请求 `NoSuchMethodError`；
 - **v6.0.0**：添加订阅弹窗新增 5 类 18 个精选中文 RSS 推荐（分类标签切换、点击订阅、长按查看主页预览），18 个推荐源逐站排版与抓取优化（什么值得买桌面 UA 抓取全文、界面新闻图文去重与导语 / 署名整理等）；AI 总结面板收起态更低调、展开按内容自适应，生成后柔和展开；添加订阅窗口从编辑窗返回后不再缩小；横屏全部弹窗统一居中于屏幕中央；订阅管理页长按订阅源改为弹出管理菜单；
 - **v5.6.53**：竖屏 AI 总结面板补全左右两侧阴影——投影由仅覆盖卡片顶边的横带改为与横屏同构的 2D 连续投影，随卡片拖动 / 展开 / 收起同步；
 - **v5.6.52**：竖屏文章页右上角图标顺序调换；横屏 AI 总结面板遵循总开关；横屏与平板适配（三栏布局、全屏双页分页、横屏 AI 总结 / 翻译面板、悬浮工具栏、侧滑退出全屏、跟随系统自动旋转）；竖屏 AI 面板内收与长按菜单精简；横屏翻译状态跨方向保持；横屏图片代理修复少数派等防盗链源；iui.su「每日分享」源优化

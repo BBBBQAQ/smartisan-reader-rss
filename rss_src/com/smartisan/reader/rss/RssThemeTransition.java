@@ -7,6 +7,11 @@ import android.app.Activity;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Rect;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.PixelCopy;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.LinearInterpolator;
@@ -29,6 +34,10 @@ import java.util.WeakHashMap;
  *
  * Pure view-layer effect: no Activity recreation, no theme attributes touched, the caller
  * simply supplies the in-place "apply new theme" runnable.
+ *
+ * v7.2ar: {@link #playPixel} is the same dissolve but grabs the outgoing frame with PixelCopy
+ * (hardware composited output), used for the landscape home page whose article WebView does
+ * not paint through a software {@code View.draw} snapshot.
  */
 public final class RssThemeTransition {
 
@@ -48,6 +57,8 @@ public final class RssThemeTransition {
 
     /** The dissolve currently running on an activity, so a rapid second switch can retire it. */
     private static final WeakHashMap<Activity, Veil> RUNNING = new WeakHashMap<Activity, Veil>();
+    /** v7.2ar: generation of the latest dissolve request per activity (stale async grabs drop). */
+    private static final WeakHashMap<Activity, Integer> GENS = new WeakHashMap<Activity, Integer>();
 
     private RssThemeTransition() {
     }
@@ -66,6 +77,7 @@ public final class RssThemeTransition {
         }
         // a second tap mid-dissolve: retire the previous veil first (its onEnd runs now so
         // the bar state never gets lost), then start a fresh one from the current picture
+        nextGen(activity);
         cancel(activity);
         Bitmap snap = snapshot(activity);
         if (applyNew != null) applyNew.run();
@@ -73,6 +85,99 @@ public final class RssThemeTransition {
             if (onEnd != null) onEnd.run();
             return;
         }
+        startVeil(activity, snap, toNight, onEnd);
+    }
+
+    /**
+     * v7.2ar: like {@link #play} but the outgoing frame is grabbed with PixelCopy so content
+     * composited by a WebView (hardware layer) is captured as it appears on screen. Falls back
+     * to the software snapshot on API < 26 or when the copy fails.
+     */
+    public static void playPixel(final Activity activity, final boolean toNight,
+                                 final Runnable applyNew, final Runnable onEnd) {
+        if (activity == null || activity.isFinishing()) {
+            if (applyNew != null) applyNew.run();
+            if (onEnd != null) onEnd.run();
+            return;
+        }
+        if (Build.VERSION.SDK_INT < 26 || activity.getWindow() == null) {
+            play(activity, toNight, applyNew, onEnd);
+            return;
+        }
+        final int gen = nextGen(activity);
+        cancel(activity);
+        View decor = null;
+        int w = 0, h = 0;
+        try {
+            decor = activity.getWindow().getDecorView();
+            if (decor != null) {
+                w = decor.getWidth();
+                h = decor.getHeight();
+            }
+        } catch (Throwable ignored) {
+        }
+        if (decor == null || w <= 0 || h <= 0) {
+            play(activity, toNight, applyNew, onEnd);
+            return;
+        }
+        final Bitmap bmp;
+        try {
+            bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        } catch (Throwable t) {
+            play(activity, toNight, applyNew, onEnd);
+            return;
+        }
+        try {
+            PixelCopy.request(activity.getWindow(), new Rect(0, 0, w, h), bmp,
+                    new PixelCopy.OnPixelCopyFinishedListener() {
+                        @Override
+                        public void onPixelCopyFinished(int result) {
+                            Integer cur = GENS.get(activity);
+                            if (cur == null || cur.intValue() != gen) {
+                                // superseded by a newer switch — drop this grab
+                                recycle(bmp);
+                                return;
+                            }
+                            if (activity.isFinishing()
+                                    || (Build.VERSION.SDK_INT >= 17 && activity.isDestroyed())) {
+                                recycle(bmp);
+                                if (applyNew != null) applyNew.run();
+                                if (onEnd != null) onEnd.run();
+                                return;
+                            }
+                            if (result == PixelCopy.SUCCESS) {
+                                if (applyNew != null) applyNew.run();
+                                startVeil(activity, bmp, toNight, onEnd);
+                            } else {
+                                recycle(bmp);
+                                if (applyNew != null) applyNew.run();
+                                if (onEnd != null) onEnd.run();
+                            }
+                        }
+                    }, new Handler(Looper.getMainLooper()));
+        } catch (Throwable t) {
+            recycle(bmp);
+            play(activity, toNight, applyNew, onEnd);
+        }
+    }
+
+    private static int nextGen(Activity activity) {
+        Integer g = GENS.get(activity);
+        int n = (g == null ? 0 : g.intValue()) + 1;
+        GENS.put(activity, n);
+        return n;
+    }
+
+    private static void recycle(Bitmap b) {
+        if (b == null) return;
+        try {
+            if (!b.isRecycled()) b.recycle();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** v7.2ar: mounts the frozen frame + veil above the freshly themed page. */
+    private static void startVeil(Activity activity, Bitmap snap, boolean toNight, Runnable onEnd) {
         ViewGroup content = null;
         try {
             View c = activity.findViewById(android.R.id.content);
@@ -80,11 +185,10 @@ public final class RssThemeTransition {
         } catch (Throwable ignored) {
         }
         if (content == null) {
-            snap.recycle();
+            recycle(snap);
             if (onEnd != null) onEnd.run();
             return;
         }
-
         final Veil veil = new Veil(content, snap, toNight, onEnd);
         RUNNING.put(activity, veil);
         veil.start(activity);

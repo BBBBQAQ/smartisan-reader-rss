@@ -48,6 +48,12 @@ final class RssLandscapeReader {
             "+'.rss-wrapper .content img,.rss-wrapper .content figure,.rss-wrapper .content pre,.rss-wrapper .content blockquote,.rss-wrapper .content table{break-inside:avoid!important;-webkit-column-break-inside:avoid!important;}'",
             "+'.rss-wrapper .content h2,.rss-wrapper .content h3{break-after:avoid!important;}'",
             "+'.rss-wrapper .content img{max-height:48vh!important;width:auto!important;height:auto!important;max-width:100%!important;display:block!important;margin:8px auto!important;}'",
+            // v7.2au: the cover image must NOT keep width:100% in the paged view. WebView 124 fails to
+            // paint border-radius on a replaced element whose width:100% is shrunk by max-height, so
+            // the cover rendered with square corners in landscape (and again after rotating back to
+            // landscape). width:auto yields the same on-screen size for large covers (height-limited
+            // by 48vh) and keeps the 12px rounded corners.
+            "+'.rss-wrapper .content figure.rss-cover img{width:auto!important;max-width:100%!important;height:auto!important;max-height:48vh!important;display:block!important;margin:8px auto!important;border-radius:12px!important;}'",
             "+'#rss-page-ind{position:fixed;left:0;right:0;bottom:'+(12+navB)+'px;text-align:center;font:12px/1.4 sans-serif;letter-spacing:.1em;color:rgba(128,128,128,.72);pointer-events:none;z-index:2147483647;}';",
             "}",
             "function apply(anim){",
@@ -55,7 +61,7 @@ final class RssLandscapeReader {
             "transUntil=anim?(Date.now()+340):0;",
             "content.style.transform='translate3d('+(-page*STEP)+'px,0,0)';",
             "}",
-            "function updateInd(){ind.textContent=(page+1)+' / '+pages;}",
+            "function updateInd(){ind.textContent=(page+1)+' / '+pages;try{if(window.RssReader&&window.RssReader.onPagerPage)window.RssReader.onPagerPage(page+1,pages);}catch(e){}}",
             "function countColumns(){",
             "var maxR=0;",
             "var kids=content.children;",
@@ -141,6 +147,7 @@ final class RssLandscapeReader {
             "window.addEventListener('resize',function(){clearTimeout(rz);rz=setTimeout(function(){measure();},80);});",
             "window.__rssPager={",
             "cur:function(){return page;},",
+            "pages:function(){return pages;},",
             "curX:function(){try{if(transUntil>Date.now()){var st=getComputedStyle(content).transform;if(st&&st!=='none'){var m3=st.indexOf('matrix3d');if(m3===0)return parseFloat(st.substring(9,st.length-1).split(',')[12])||0;var m=st.indexOf('matrix(');if(m===0)return parseFloat(st.substring(7,st.length-1).split(',')[4])||0;}}}catch(e){}try{if(dragging)return offX;}catch(e){}return -page*STEP;},",
             "relayout:function(){measure();},",
             "go:function(p){if(p<0)p=0;if(p>pages-1)p=pages-1;page=p;apply(true);updateInd();},",

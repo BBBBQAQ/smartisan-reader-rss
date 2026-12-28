@@ -439,7 +439,10 @@ public final class RssAi {
 
         JSONObject payload = new JSONObject();
         payload.put("model", model);
-        payload.put("temperature", temperature);
+        // v7.2as: pass an explicit double — Android's org.json has no put(String, float)
+        // overload (desktop json.jar does), so a float argument compiled against the desktop
+        // jar throws NoSuchMethodError at runtime.
+        payload.put("temperature", (double) temperature);
         payload.put("max_tokens", maxTokens);
         payload.put("stream", false);
         JSONArray messages = new JSONArray();

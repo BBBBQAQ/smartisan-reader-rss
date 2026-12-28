@@ -53,14 +53,64 @@ public final class RssTheme {
      */
     public static void rethemeBackgroundHome() {
         try {
-            Activity home = sHomeRef != null ? sHomeRef.get() : null;
+            final Activity home = sHomeRef != null ? sHomeRef.get() : null;
             if (home == null || home.isFinishing()) return;
             if (android.os.Build.VERSION.SDK_INT >= 17 && home.isDestroyed()) return;
             if (home.findViewById(R.id.title_bar_normal) == null) return;
+            final RssFragment frag = findHomeFragment(home);
+            if (frag != null && frag.isLandscapeShellActive()) {
+                // v7.2ar: landscape settings is a left overlay panel above the home page, so
+                // the home page (list + article pane) stays visible beside the panel. Dissolve
+                // the home page through the new palette in lockstep with the panel instead of
+                // swapping it in a single frame; the article WebView restyles itself in place.
+                RssThemeTransition.playPixel(home, RssColors.isNight(home), new Runnable() {
+                    @Override
+                    public void run() {
+                        refreshHome(home, false);
+                        RssPrefs.noteThemeApplied(home);
+                    }
+                }, new Runnable() {
+                    @Override
+                    public void run() {
+                        RssSystemBars.apply(home);
+                    }
+                });
+                return;
+            }
             refreshHome(home, true);
             RssPrefs.noteThemeApplied(home);
         } catch (Throwable ignored) {
         }
+    }
+
+    /**
+     * v7.2ar: tells the home page that the article typography preferences (size / family /
+     * weight) changed. In landscape the settings page is a left panel over the home page and
+     * the article pane beside it stays visible, so the open article must be restyled at once
+     * instead of waiting for a reopen.
+     */
+    public static void notifyArticleStyleChanged() {
+        try {
+            Activity home = sHomeRef != null ? sHomeRef.get() : null;
+            if (home == null || home.isFinishing()) return;
+            if (android.os.Build.VERSION.SDK_INT >= 17 && home.isDestroyed()) return;
+            RssFragment f = findHomeFragment(home);
+            if (f != null) f.applyArticleStyleLive();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static RssFragment findHomeFragment(Activity activity) {
+        try {
+            if (activity instanceof android.support.v4.app.FragmentActivity) {
+                android.support.v4.app.Fragment f =
+                        ((android.support.v4.app.FragmentActivity) activity)
+                                .getSupportFragmentManager().findFragmentById(R.id.fragment_container);
+                if (f instanceof RssFragment) return (RssFragment) f;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
     }
 
     /**

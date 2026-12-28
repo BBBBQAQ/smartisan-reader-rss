@@ -1,10 +1,21 @@
 # 更新日志 · CHANGELOG
 
-版本号规则：`versionName` 随功能迭代递增，`versionCode` 从 3000 起逐版 +1（当前 `6.0.0 / 3083`）。
+版本号规则：`versionName` 随功能迭代递增，`versionCode` 从 3000 起逐版 +1（当前 `6.0.1 / 3084`）。
 
 > 说明：v1–v5.2 是项目的早期探索阶段（RSS 解析、首页列表、文章页、AI 重排版规则引擎、
 > 字号拆分、内置思源字体、图注居中、深色模式等），本文件自 v5.3 起逐版记录。
 > 更详细的逐版本验收记录见 [`eval/report.md`](eval/report.md)。
+
+## v6.0.1 / 3084（2026-12-28）
+
+- 版本号：`versionCode 3084 / versionName 6.0.1`（五处同步）。
+- 旋转流畅与横屏主题过渡（v7.2ar）：方向切换由 `onConfigurationChanged` 直接驱动、以显示旋转为准，不再等待布局；横屏主题切换改为 PixelCopy 实帧 + 860ms smootherstep 溶解；横屏下调整字号 / 字体 / 字重原位改写样式块并重排分页，实时生效。
+- AI 请求修复（v7.2as）：`RssAi.chat` 温度参数改为 `(double)`，修复 Android `org.json` 缺少 `put(String,float)` 导致的 `NoSuchMethodError`，AI 总结与翻译恢复正常。
+- 横竖屏阅读位置保持（v7.2at）：竖↔横切换携带阅读进度（横屏分页按页、竖屏按滚动比例）；横→竖期间隐藏列表避免闪现、新页 WebView 首绘淡入；竖→横落点直接跳到对应页。
+- 横屏分页封面圆角（v7.2au）：分页 CSS 覆盖封面图为 `width:auto!important` 并保留 `border-radius:12px!important`，修复 WebView 124 分页多列下封面图旋转后圆角丢失。
+- 全屏旋转稳定性（v7.2av）：竖→横交接进入全屏改为确定性同步；方向回调以显示旋转为准；pending 交接改为 180ms 二次确认才清除；快速折返不丢文章；PixelCopy 与玻璃隐藏回调加代次校验；修复横屏文章全屏下旋转方向偶发退出全屏。
+- 回归：Unit50 **pass=1492 fail=0**（含版本同步断言）；模拟器 rss35（API 35，WebView 124）实测设置页显示「版本 6.0.1」、竖↔横往返 10 轮与反向横屏 / 快速折返 / 随机压力全屏保持、三栏往返与封面圆角正常，`FATAL EXCEPTION` 0；产物 20,040,762 字节，证书 SHA-1 `2c957481…` 不变；发布 Release v6.0.1。
+- 截图：`screenshots/v72ar`–`screenshots/v72av` 与 `screenshots/v601`。
 
 ## v6.0.0 / 3083（2026-12-27）
 

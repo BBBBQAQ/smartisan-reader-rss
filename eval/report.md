@@ -3450,6 +3450,97 @@
 - 源码同步：`RssDialog.java`、`RssDialogs.java` 已同步仓库工作区。
 - 产物三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72aq.apk` = 顶层 `锤子阅读-RSS版.apk`，20,032,570 字节，sha1 `5a0f3f2bc16b735cb6b3f4ce962a37c12c098d1b`，sha256 `2a9126bfbf2922132b289d94f7ea9a8f9086eaf5d7f923795ef97898ab9d64b0`，aapt 仍 `5.6.53 / 3082`）；按默认约定未升版本号、未提交、未推送。
 
+## 四十二、v7.2ar 横竖屏旋转流畅化、横屏主题渐变过渡与文章排版实时生效（2026-12-28）
+
+- 用户反馈：「1、横竖屏旋转不够流畅丝滑；2、横屏下主题切换过程，背景不够自然过渡；3、横屏下调整文章字号、字体和字重，文章文字没有实时生效」。
+- 问题定位：
+  - 旋转：旧实现只在宿主尺寸变化后的 layout 回调里切 shell，旋转瞬间旧 shell 仍按新尺寸重排一帧（旧包实测竖→横 / 横→竖中间帧出现被拉伸的旧界面）；每次切换销毁横屏 WebView 并重建整个横屏 shell，还带 240ms 淡入。
+  - 主题：横屏设置是覆盖在主页之上的左侧面板，切换主题时 `rethemeBackgroundHome → refreshHome(home, true)` 同步刷新后台主页，右侧列表 / 文章区整屏瞬切；软件 `decor.draw` 快照也抓不到 WebView 硬件层。
+  - 排版：横屏文章的字号 / 字体 / 字重 / 夜间配色在 `buildHtml` 时一次性写入 HTML，设置面板改动只写偏好并刷新面板，已打开的右侧文章不更新。
+- 修改：
+  - `RssFragment`：`onConfigurationChanged` 按 `newConfig.orientation` 直接 `switchOrientation(true/false)`，不再等 layout；`isLandscapeNow()` 优先 `WindowManager.getDefaultDisplay().getRealSize`；`switchOrientation` 去掉淡入动画，两个 shell 均保留实例（横→竖只把 `tabs` / `listContainer` 迁回竖屏布局并 `resetLandForPortrait` 休眠横屏 shell，WebView 不销毁），竖→横 `attachLandToShell` 复用原 shell 与 WebView；`onDestroyView` 统一置空横屏引用。
+  - `RssTheme` / `RssThemeTransition`：横屏 `rethemeBackgroundHome` 走新增 `playPixel`——`PixelCopy.request(window, …)` 抓硬件合成帧，回调中执行 `refreshHome(home, false)` 并挂 860ms smootherstep 溶解层（`startVeil`），`GENS` 代际防连点旧回调；`rethemeBackgroundHome` 不再整页重载文章。
+  - `RssLandscapeArticle` / `RssLandscapeGlass`：夜间配色始终输出可寻址 `<style id="rss-dark">`（白天为空串），新增 `darkCss / planCss / bodyClass / styleUpdateJs`；`styleUpdateJs` 原位改写 `#rss-plan`、`#rss-fonts`、`#rss-dark` 与 `body.className`，并调用 `window.__rssLandGlassRebuild()`（玻璃克隆重建）与 `window.__rssPager.relayout()`（分页重排）。
+  - `RssSettingsActivity`：文章字号 / 字体 / 字重三处点击在 `applyPreview` 后调用 `RssTheme.notifyArticleStyleChanged()`。
+  - `RssFragment.applyArticleStyleLive()`：以 `articleStyleSig`（字号档位 | 字体 | 字重 | 夜间）判重，后台线程生成 `styleUpdateJs`，主线程 `evalLandJs` 注入；`openArticleInPane` / `onPageFinished` / `onResume` / `applyLandscapeTheme` 补漏；`applyLandscapeTheme` 末尾不再 `openArticleInPane(landArticle)` 整页重载。
+- 验证：
+  - Unit50 **pass=1476 fail=0**（新增 `testV72ar` 5 条：onConfigurationChanged 直切 / 双 shell 保活不销毁 WebView / playPixel 溶解 / 可寻址样式块 / 三处排版点击实时刷新；更新 v7.2b 方向断言与 v7.2r 退场清理断言）。
+  - 模拟器 rss35（API 35，手机 1080×2400@420）：竖→横 / 横→竖抓帧无拉伸过渡帧，旋转后 shell 直接落位；全屏分页（1/24）状态旋转往返正常回到对应页面；横屏设置内点「标准 / 特大」字号、「思源宋体 / 思源黑体」字体、「粗体」字重，右侧文章原地重排立即生效且不闪白；横屏设置切浅色 / 深色连续抓帧右侧主页经 860ms 渐变过渡（无瞬切，面板自带 dim 压暗保持）；平板 1600×2560@320 横竖屏与横屏文章正常；`FATAL EXCEPTION` 0。
+- 截图 21 张：`work/shots/v72ar/` 与 `smartisan-reader-rss/screenshots/v72ar/`（旋转前后、字号 / 字体 / 字重实时、浅色 / 深色过渡帧、全屏旋转往返、平板三栏）。
+- 源码同步：`RssFragment` / `RssLandscapeArticle` / `RssLandscapeGlass` / `RssSettingsActivity` / `RssTheme` / `RssThemeTransition` 已同步仓库工作区。
+- 产物三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72ar.apk` = 顶层 `锤子阅读-RSS版.apk`，20,036,666 字节，sha1 `6196eab27a730379d607a84b3afccf7203439aa4`，sha256 `d9e85618727365f7b24d17dbc0ec915e4b34beaa39f4c5597e4c0f2951c5baed`，aapt 仍 `6.0.0 / 3083`）；按默认约定未升版本号、未提交、未推送。
+
+## 四十三、v7.2as 修复 AI 请求 NoSuchMethodError（temperature 浮点重载）（2026-12-28）
+
+- 用户反馈：「AI模块是不是有问题，没办法正常输出了」，错误提示「已自动重试 2 次仍失败：No virtual method put(Ljava/lang/String;F)Lorg/json/JSONObject; in class Lorg/json/JSONObject;」。
+- 根因：`RssAi.chat` 中 `payload.put("temperature", temperature)` 的 `temperature` 为 `float`；重建的构建脚本 `/tmp/build50b.sh` 把桌面版 `/tmp/v46jars/json.jar`（含 `put(String, float)`）排在 `android.jar` 之前，javac 编译期选中桌面重载，生成 `invokevirtual JSONObject.put(String, float)` 字节码；Android 运行时的 `org.json.JSONObject` 没有 float 重载（只有 double / int / boolean / Object），请求一发出即抛 `NoSuchMethodError`，AI 总结与 AI 翻译共用 `chat()` 所以两者都失败。
+- 修改：
+  - `RssAi.java`：`payload.put("temperature", (double) temperature);`，显式按 Android 的 `put(String, double)` 重载编译（`javap` 校验 `RssAi.chat` 中 JSONObject.put 调用均为 `(String,Object)` / `(String,D)` / `(String,I)` / `(String,Z)`，无 `(String,F)`）。
+  - 构建脚本 `/tmp/build50b.sh`：classpath 顺序改为 `android.jar` 在前、`/tmp/v46jars/json.jar` 在后，避免再次编译到桌面 json 独有重载。
+- 验证：
+  - Unit50 **pass=1478 fail=0**（新增 `testV72as` 2 条：temperature 显式 double、AI payload 仅使用 Android org.json 重载）。
+  - 模拟器 rss35（API 35，手机 1080×2400@420）：安装 v7.2as，配置本地模拟 OpenAI 兼容接口（`http://10.0.2.2:18080/v1`）后：设置页保存 Key 自动获取模型列表成功；文章页展开 AI 总结，`POST /v1/chat/completions` 返回 200 并正常显示模拟总结文本（`temperature: 0.3` 序列化为 double）；点 AI 翻译逐段输出模拟译文，`POST /v1/chat/completions` 200；`FATAL EXCEPTION` 0。
+- 截图 2 张：`work/shots/v72as/` 与 `smartisan-reader-rss/screenshots/v72as/`（`01_ai_summary_output` / `02_ai_translate_output`）。
+- 源码同步：`RssAi.java` 已同步仓库工作区。
+- 产物三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72as.apk` = 顶层 `锤子阅读-RSS版.apk`，20,036,666 字节，sha1 `e408f299e33c4a3c1f2fcb6a055cc47ea545ab48`，sha256 `ce900746b3ebca8a62b86014f90c127adb0ee5493ac403e930ca868016f83fae`，aapt 仍 `6.0.0 / 3083`）；按默认约定未升版本号、未提交、未推送。
+
+## 四十四、v7.2at 文章详情页横竖屏旋转保持阅读位置、消除「重新加载」感（2026-12-28）
+
+- 用户反馈：「在文章详情页面，由横屏转到竖屏时，页面不是旋转，而是重新加载的感觉，能不能优化一下」。
+- 根因分析（4 点）：
+  1. 横→竖时横屏文章由 `RssFragment` 承载，切回竖屏必须 `startActivity(RssArticleActivity)` 并重新 `renderArticle` + `loadDataWithBaseURL`，WebView 实例无法复用，必然有重排；能做的是让重排看起来像「旋转」而不是「重载」。
+  2. 旧逻辑不携带阅读位置：竖屏新页总是从文章顶部开始（横屏在第 8/9 页，回竖屏却跳回开头），这是「重新加载」感的主要来源。
+  3. 过渡期间 `switchOrientation(false)` 无条件 `root.setVisibility(View.VISIBLE)`，文章页打开前会先闪现一帧竖屏文章列表。
+  4. 新页面加载完成后文字直接「弹出」，没有淡入过渡。
+- 修改：
+  - `RssLandscapeReader.java`：`updateInd()` 追加 `window.RssReader.onPagerPage(page+1, pages)` 回报；`__rssPager` 新增 `pages()` 方法。
+  - `RssBus.java`：`PendingArticle` 新增 `progress` 字段；`requestLandscapeArticle` 增加带 `float progress` 的重载（clamp 到 [0,1]，<0 记 -1），旧签名委托为 -1。
+  - `RssFragment.java`：新增 `landPagerPage / landPagerPages / landScrollY / landScrollMax / landStartProgress` 与 `landReadingProgress()`（全屏分页按 `(page-1)/(pages-1)`，三栏滚动按 `y/max`）；`LandReaderBridge` 新增 `onPagerPage` / `onLandScroll`；非分页模式注入 `LAND_PROGRESS_WATCH_JS`（scroll 节流 120ms 回报）；`scheduleLandStartProgress()` 在横屏文章页就绪后执行 `__rssPager.go(Math.round(prog*(n-1)))` 落到同进度页；`switchOrientation(false)` 计算 `carryProg` 并先 `root.setVisibility(View.GONE)`，`host.post` 内用 7 参 `RssArticleActivity.open(..., 0L, carryProg)` 打开竖屏页，异常分支恢复列表可见；`onResume` 兜底恢复 `root` 可见；`resetLandForPortrait()` / `openArticleInPane` 清理进度字段。
+  - `RssArticleActivity.java`：新增 `EXTRA_START_PROGRESS` 与 7 参 `open(..., float startProgress)`（启动后 `overridePendingTransition(0, 0)` 去掉窗口动画）；`portraitProgress()` 回报竖屏滚动进度给 `handoffToLandscape()`；`onCreate` 读取进度并设 1800ms 截止；有起始进度时 `webView.setAlpha(0f)` 标记 `rotFadePending`；`onPageFinished` 主页面分支调用 `applyStartProgress()`（`scrollTo(0, maxY * p)` + 300ms 后校正）；`onMainPagePainted()` 首绘时 180ms 淡入 WebView；`showError()` 兜底恢复 alpha。
+- 验证：
+  - Unit50 **pass=1483 fail=0**（新增 `testV72at` 5 条：横→竖携带进度并隐藏列表、横屏回报进度、竖屏恢复进度且无窗口动画、竖→横携带进度且分页器跳页、首绘淡入）。
+  - 模拟器 rss35（API 35，1080×2400@420 / 2400×1080）：竖屏滚到中段（约 70–80%）→ 切横屏落在 **8 / 9 页**（内容与竖屏位置对应）；横屏切回竖屏连拍 6 帧：加载期仅见「标题栏 + 空白 + AI 总结卡片」一帧（WebView alpha=0，列表未闪现），随后文字直接出现在同一中段位置（「由此，大空间成为丰富业态的载体…」）并淡入，未回顶部；再次横竖往返仍停在同一位置；点返回可正常回到文章列表（`root` 恢复可见）；未滚动文章横屏为 **1 / 9 页**、回竖屏在顶部；`FATAL EXCEPTION` 0。
+- 截图 6 张：`work/shots/v72at/` 与 `smartisan-reader-rss/screenshots/v72at/`（`01_portrait_mid` / `02_landscape_page8` / `03_land_to_port_loading` / `04_portrait_restored` / `05_top_landscape_page1` / `06_back_to_list`）。
+- 源码同步：`RssArticleActivity.java`、`RssFragment.java`、`RssBus.java`、`RssLandscapeReader.java` 已同步仓库工作区。
+- 产物三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72at.apk` = 顶层 `锤子阅读-RSS版.apk`，20,040,762 字节，sha1 `19450788de7ff685f4c55ec90c7046e9b1e939ff`，sha256 `7611664a720d913698f9cbd693f2c2868f78d1a54e4aa2fac0253611019c64dc`，aapt 仍 `6.0.0 / 3083`）；按默认约定未升版本号、未提交、未推送。
+
+## 四十五、v7.2au 横屏分页封面图圆角丢失修复（2026-12-28）
+
+- 用户反馈：「旋转之后再转回图片圆角会丢失」。
+- 复现与定位：
+  - rss35 实测：竖屏文章封面图圆角正常；转到横屏（全屏分页）后封面图变为直角，内文图片（`figure.content-img-focus`）圆角正常；横→竖后竖屏页圆角正常（新页重建），再转回横屏仍是直角——即问题在横屏分页渲染的封面图 `figure.rss-cover img`。
+  - 排查过程：离线用 `RssLayout.apply` 生成文章 HTML/CSS 确认 `figure.rss-cover img{width:100%!important;...;border-radius:12px!important}` 规则存在且桌面 Chrome 渲染圆角正常；通过临时改写模拟器数据库文章内容做设备内对照实验：① 给封面图加内联 `border-radius:24px!important` 仍为直角（排除级联/规则覆盖）；② 再加内联 `width:auto!important` 后 24px 圆角立即正常显示。
+  - 根因：Android System WebView 124 在分页多列（`-webkit-column` + `will-change/transform`）中，对「`width:100%` 被 `max-height:48vh` 等比压缩」的替换元素（封面图）不绘制 `border-radius` 圆角；内文图片本身为 `width:auto` 所以不受影响。竖屏无 `max-height` 限制，封面圆角正常。
+- 修改：`RssLandscapeReader.java` 分页 CSS 在通用 `img` 规则之后新增高优先级覆盖规则：
+  `.rss-wrapper .content figure.rss-cover img{width:auto!important;max-width:100%!important;height:auto!important;max-height:48vh!important;display:block!important;margin:8px auto!important;border-radius:12px!important;}`
+  大图在 48vh 限高下 `width:auto` 的显示尺寸与原 `width:100%` 被等比压缩后的结果一致（约 346×197 CSS px），同时恢复 12px 圆角；竖屏 CSS 未改动。
+- 验证：
+  - Unit50 **pass=1485 fail=0**（新增 `testV72au` 2 条：分页 CSS 含封面 `width:auto` 覆盖规则、覆盖规则位于通用 img 规则之后）。
+  - 模拟器 rss35（API 35，WebView 124，1080×2400@420 / 2400×1080）：竖屏封面圆角正常 → 转横屏第 1 页封面 12px 圆角正常；横→竖→横往返后仍正常；第二篇带内文图文章（《开了五倍速的2026年…》24 页）第 1 页封面圆角正常、第 4 页内文图圆角正常；`FATAL EXCEPTION` 0。测试期间为定位问题临时改写的数据库内容已恢复为原始库。
+- 截图 6 张：`work/shots/v72au/` 与 `smartisan-reader-rss/screenshots/v72au/`（`01_landscape_cover_rounded` / `02_landscape_after_roundtrip` / `03_portrait_cover_rounded` / `04_landscape_article2_cover` / `05_landscape_inline_rounded` / `06_landscape_article2_after_roundtrip`）。
+- 源码同步：`RssLandscapeReader.java` 已同步仓库工作区。
+- 产物三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72au.apk` = 顶层 `锤子阅读-RSS版.apk`，20,040,762 字节，sha1 `4fa19edc5585dac5db73f9d7f81244ff2e5c627a`，sha256 `4b3bc9439c7c3d5342e2431e472c2800ecffcff98c4d54f03eae65a59ff41df9`，aapt 仍 `6.0.0 / 3083`）；按默认约定未升版本号、未提交、未推送。
+
+## 四十六、v7.2av 横屏文章全屏旋转偶发退出全屏修复（2026-12-28）
+
+- 用户反馈：「文章全屏模式，旋转方向有概率退出全屏」。
+- 复现与定位：
+  - 在 rss35 上用传感器注入（竖↔横、横屏 90↔270 反向、快速折返、停留 0.0–1.5s、AI 面板展开态、冷启动交接、CPU 负载）做多轮旋转压测，未稳定复现；通过临时 `RSSROT` 埋点还原竖→横交接链路，日志显示 `consumePendingLandscapeArticle()` 在 `switchOrientation(true)` 内同步调用 `setLandFullscreen(true)`，此时 `landRoot` 尚未测量（w=0/h=0）或宿主窗口刚变更配置无 backing surface（`Window doesn't have a backing surface!`），PixelCopy 必然失败并回退 `legacy`，玻璃 live 时还要走 `hideLandGlassThen` 的 150ms 异步重入。
+  - 逐条梳理全屏退出路径后确认根因是一组方向切换时序问题：① 竖→横交接进入全屏依赖异步抓帧/玻璃隐藏握手，状态可能被随后的旋转事件或异步回调覆盖；② `onConfigurationChanged` 直接按 `newConfig.orientation` 切壳，回调携带陈旧方向时会把横屏壳切到竖屏（`resetLandForPortrait()` 关闭全屏并把文章交回竖屏页）；③ 交接 pending 在 `onResume`/`layoutPost` 里只要 `!displayLandscapeNow()` 就立即清除，旋转瞬间的一次陈旧读数会丢掉交接，回到横屏后落在三栏列表；④ `switchOrientation(false)` 延迟打开竖屏文章页时若设备已转回横屏，原逻辑直接丢弃携带的文章；⑤ `switchOrientation(land==landscapeMode)` 重复横屏回调只刷新 chrome，不重新保证全屏态；⑥ PixelCopy 与玻璃隐藏握手没有代次校验，旧回调可能在新状态之后落地。
+- 修改（`RssFragment.java`、`RssArticleActivity.java`）：
+  - 新增 `enterLandFullscreenDirect()`：竖→横交接、横屏 feed 面板打开、以及折返场景直接同步 `applyLandFullscreenState(true)` + `injectPaged(true)` + `showLandMenuTemporarily()`，不再经过 PixelCopy / 玻璃隐藏握手；新增 `ensureLandFullscreenLayout()` 重新隐藏侧栏/标签栏/列表并恢复文章 WebView 可见。
+  - `consumePendingLandscapeArticle()` 增加 `displayLandscapeNow()` 校验（显示仍为竖屏时保留 pending 等待下一次布局/回调）；`onConfigurationChanged` 统一用 `displayLandscapeOr(newConfig.orientation)`（显示旋转为准，读不到才回退配置）决定切壳方向；`switchOrientation(land==landscapeMode)` 在横屏全屏时调用 `ensureLandFullscreenLayout()` 并消费 pending。
+  - 新增 `landPendingClearRun`（180ms 后二次确认显示仍为竖屏才清除 pending），替换原 `onResume`/`layoutPost` 的立即清除；`switchOrientation(false)` 的延迟打开竖屏页在 `landscapeMode` 已转回横屏时改为直接把携带文章重新打开为横屏全屏（或重新写入 pending 并消费）。
+  - 全屏抓帧/玻璃隐藏握手增加 `landFsGen` / `landFsGrabGen` 代次校验，过期的 PixelCopy 回调与 `hideLandGlassThen` 回调不再翻转状态；`resetLandForPortrait()` / `onDestroyView()` 使代次失效。
+  - `RssArticleActivity` 新增 `displayLandscapeNow()`：`onConfigurationChanged` 仅在显示确为横屏时才交接，`onCreate` 在显示已横屏时直接交接。
+  - 移除全部临时 `RSSROT` 调试日志。
+- 验证：
+  - Unit50 **pass=1492 fail=0**（新增 `testV72av` 7 条：确定性交接进入全屏、重复横屏配置变更保持全屏、方向回调以显示旋转为准、pending 二次确认、折返保留文章、过期抓帧/玻璃隐藏回调不翻转状态、调试埋点已移除；同步更新受影响的 v7.2r/v7.2ac/v7.2ae/v7.2ar 源码字面量断言）。
+  - 模拟器 rss35（API 35，WebView 124，1080×2400@420 / 2400×1080）：竖屏文章 → 横屏全屏 10 轮往返全部保持全屏（每次回到竖屏文章页）；横屏全屏反向横屏（ROTATION_270）连续翻转 6 次保持全屏；竖→横快速折返 9 档延迟（0.05–1.3s）全部落在全屏；随机方向/停留（0.9–2.4s）14 轮全部全屏；三栏路径：全屏返回键退出到三栏 → 竖屏（携带文章页）→ 横屏回全屏正常；无文章时三栏列表竖横往返正常；`FATAL EXCEPTION` 0。
+- 截图 5 张：`work/shots/v72av/` 与 `smartisan-reader-rss/screenshots/v72av/`（`00_portrait_article` / `01_landscape_fullscreen` / `02_landscape_threepane` / `03_landscape_fullscreen_after_roundtrip` / `04_reverse_landscape_fullscreen`）。
+- 源码同步：`RssFragment.java`、`RssArticleActivity.java` 已同步仓库工作区。
+- 产物三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72av.apk` = 顶层 `锤子阅读-RSS版.apk`，20,040,762 字节，sha1 `4f496409a9577114a471cbc8235105ade2bd7256`，sha256 `465d062573a9eafa273e32e398d143a6c4f7461812c95fb7080480ad11256e68`，aapt 仍 `6.0.0 / 3083`）；按默认约定未升版本号、未提交、未推送。
+
 ## 一百一十二、v6.0.0（3083）发布汇总与 GitHub 同步（2026-12-27）
 
 - 版本号：`5.6.53 / 3082` → `6.0.0 / 3083`（五处同步：`RssSettingsActivity` 7 处、`RssUpdate.CURRENT_VERSION`、`apktool_full/apktool.yml`、`AndroidManifest.xml` platformBuild、`eval/Compare.java` 标签）；Unit50 版本断言同步（`isNewer` 用例改指向 `v6.0.1` / `v6.1.0`，旧泛化断言改按 6.x），新增 `testV600`，`pass=1471 fail=0`。
