@@ -3541,6 +3541,227 @@
 - 源码同步：`RssFragment.java`、`RssArticleActivity.java` 已同步仓库工作区。
 - 产物三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72av.apk` = 顶层 `锤子阅读-RSS版.apk`，20,040,762 字节，sha1 `4f496409a9577114a471cbc8235105ade2bd7256`，sha256 `465d062573a9eafa273e32e398d143a6c4f7461812c95fb7080480ad11256e68`，aapt 仍 `6.0.0 / 3083`）；按默认约定未升版本号、未提交、未推送。
 
+## 一百二十五、v7.2bi IGN 中国视频页与少数派视频帖内联播放（2026-12-29）
+
+- 用户请求：支持 IGN 中国视频页（`https://www.ign.com.cn/ygzyxjzclmovie/65019/dian-ying-yong-gan-zhe-you-xi-3shi-kong-shi-jie-pian-duan`）与少数派视频帖（`https://sspai.com/post/121807`）的片内视频播放；并询问是否每个站点都需要单独适配。
+- 现状与方案：
+  - IGN：RSS 仅摘要+缩略图，页面无 `<video>/<iframe>`，视频地址藏在播放器容器 `data-json` 的 `mediaFiles`（1080/720/480/360 四档公开 mp4）与 JSON-LD `VideoObject.contentUrl`；正文在 `#id_text`（段落未闭合、图片为 `data-src` + `data:` 占位）。新增 `RssIgn` 适配器：抓取页面→清理推荐位/分享按钮→修复懒加载图与未闭合段落→按 720/1080/480/360 优先级取 mp4 生成 `kind=direct` 视频卡片（海报取 `poster`，缺失回退 `og:image`）→ deck（`#id_deck`）作为副标题→卡片+副标题+正文。`RssService` 对 ign.com.cn 始终走结构化全文抓取（含已缓存旧摘要文章的打开时升级）。
+  - 少数派：RSS 仅摘要，SSR 页面只有封面与播放按钮，播放器代码在公开文章 API `/api/v1/article/info/get?id=<id>` 的 `video_code`（本作为 B 站 `player.bilibili.com` iframe）。新增 `RssSspai` 适配器：仅对视频帖返回结果（`video_code` 支持 iframe / `<video>` / 裸 URL，`video_info` 作后备；非视频帖返回空串并在进程内缓存标记，继续走既有通用页面抓取，图文帖行为不变）；视频帖输出 `summary` 副标题 + `kind=embed` 卡片（标签「哔哩哔哩」，海报取 `banner`）+ API 正文。`RssService.needsFullContent` 对少数派文章在内容尚无视频卡片时触发检查，使旧缓存文章也能补上播放器。
+  - 全屏兜底（`RssVideoActivity`）：模拟器实测 IGN 的 mp4 在原生 `MediaPlayer` 下于 1MB/2MB 处报 `MediaHTTPConnection: unexpected end of stream`（同一直链在 WebView `<video>` 内正常）。为直链模式增加「原生失败自动切换 WebView HTML5 播放器」兜底：释放播放器与 Surface、复用已有加载/错误层（`buildWebUi(false)`），以 `loadDataWithBaseURL` 载入 `<video controls autoplay playsinline poster src>` 页面，保留标题栏与「浏览器打开」，`loading/errorBox` 增加 `bringToFront()` 确保覆盖在 WebView 之上。对任意直链视频均生效，非 IGN 专用。
+- 验证：
+  - Unit50 **pass=1671 fail=0**（新增 `testV72bj` 16 条：IGN URL 识别/排除、视频页副标题与 720p 直链卡片/海报/正文、图文页无卡片与懒加载图修复/推荐位清理/未闭合段落、JSON-LD contentUrl 兜底、封面与海报同图去重、阅读顺序；`testV72bk` 12 条：少数派 URL/ID、B 站 embed 卡片与标签、海报绝对化、summary 副标题、正文与外链保留、顺序、图文帖返回空、`<video>` 直链、`video_info` 后备、布局保留）。
+  - 真实页面抽检：IGN 目标视频页 800 字符输出含 `data-rss-video=.../1280/ign_cn-65019-1798513442.mp4`、`data-rss-kind="direct"`、副标题「现已定档2027年1月9日登陆国内院线」；《REPLIK》预告同样命中；IGN 图文帖（65021）无卡片且 5 图正常。少数派 API 视频帖输出 2602 字符含 B 站 embed 卡片与完整正文；图文帖 `post/120982` 返回空并标记为非视频帖。
+  - 模拟器 rss35（API 35）：安装 v72bi，添加 IGN 中国订阅（40 篇）→ 打开《勇敢者游戏3：失控世界》片段：副标题 + 视频卡片（封面即卡片海报、无重复封面）→ 点卡片页内 `<video>` 播放（进度推进、MediaCodec h264 解码、`×` 恢复卡片）→ 点「全屏」原生报错后自动切到 WebView HTML5 播放器并播放；少数派刷新后打开《对话 INFTYLAB》：副标题 + 哔哩哔哩 embed 卡片 → 点卡片页内 iframe 播放（00:04/50:17）→ 点「全屏」进入 `RssVideoActivity` Web 播放器正常播放；少数派图文帖《App+1｜LightLog》仍走通用抓取、排版正常；`FATAL EXCEPTION` 0。
+- 截图 6 张：`work/shots/v72bi/` 与 `smartisan-reader-rss/screenshots/v72bi/`（`00_ign_card` / `01_ign_inline_play` / `02_ign_fullscreen_fallback` / `03_sspai_card` / `04_sspai_inline_play` / `05_sspai_fullscreen`）。
+- 通用化讨论（答用户问）：标准 `<video>/<source>/enclosure/og:video` 与常见 iframe（B 站/YouTube/腾讯/优酷/Vimeo）已通用；可进一步把 JSON-LD `VideoObject`（contentUrl/embedUrl）与页面内嵌 JSON 直链扫描做成通用 `RssVideoExtract` 层，站点适配器仅保留给机核（play-auth 令牌）、少数派（私有 API）这类特例；本轮未实施该通用层。
+- 产物三处同步（`work/build/rss_signed_v72bi.apk` = 顶层 `锤子阅读-RSS版.apk` = 仓库 `build/锤子阅读-RSS版.apk`，20,069,434 字节，sha1 `99e50bafe846c0c707cdf7349b97155b097bfa71`，sha256 `6fdc1d2d75e6e117a9c17773c2036171aaab49c14d8f85964470a739b4b5ae20`，版本仍 `6.0.1 / 3084`）；源码 `RssIgn.java`、`RssSspai.java`、`RssService.java`、`RssVideoActivity.java` 已同步仓库镜像；按默认约定未升版本号、未提交、未推送。
+
+## 一百二十四、v7.2bh 排版细节优化：标题层级、字号联动、长串对齐、链接对比度与图注（2026-12-29）
+
+- 用户请求：对上一轮排版建议「落地」，并明确第 9 项（长竖图限高）不处理；本轮实施 P1 五项。
+- 改动（`RssLayout.java`）：
+  - 标题层级：文章标题 h1 由 21px/30px 提升为 24px/33px（按 fontScale 缩放），与 20px 的 h2 拉开 4px 级差。
+  - 间距与辅助字号随字号档联动：段落间距 `margin=round(14×fontScale)`（xs/s/默认/xl/xxl = 11/12/14/16/18px），列表项间距、图片/引用/表格/视频/代码块外边距同步按比例；h2–h6 与 `p.rss-subhead` 上下间距乘 fontScale（默认档数值与原先完全一致）；图注 12px/18px → 13px/19px（下限 12px，xxl 为 16px/23px）；行内代码与 `pre` 由 app.css 固定的 13.5px/22px 改为 14px/22px 随档缩放（xxl 18px/29px）；表格 `th/td` 由固定 14px 改为 15px 随档缩放并设 `line-height:1.55`。
+  - 长英文串对齐：`markUrlParagraphs` 新增纯文本长串检测 `LONG_ASCII_TOKEN_RE`（≥24 位连续 ASCII，路径/标识符/裸 URL），命中段落加 `.rss-url` 左对齐，避免中文两端对齐被拉伸；跳过图注、副标题、作者行与译文块等居中/特殊块。全量复扫命中 244 个中文段落（1.3%，73 篇）。
+  - 链接：正文链接颜色由 `#4c75da`（白底 4.32:1，低于 WCAG AA 4.5:1）改为 `#3f66cc`（5.27:1），夜间维持 `#7fa3f0`（6.89:1）；统一加 1px 下划线、`text-underline-offset:3px` 与半透明下划线色，图片链接显式取消下划线；作者行与媒体回退链接仍保持无下划线。
+  - 图注：字号 13px/19px（下限 12px）并随字号缩放。
+- 验证：
+  - Unit50 **pass=1643 fail=0**（更新图注断言 12px→13px；新增 `testV72bh` 11 条：标题与 h2 级差、标题缩放、段距三档缩放、标题间距缩放、图注三档、代码缩放、表格缩放与行高、日/夜链接颜色与下划线、图片链接无下划线、长英文串段落加 `rss-url`、普通中文段落不加）。
+  - 五档字号 CSS 实测：h1 19.5/21/24/27/30px，段距 11/12/14/16/18px，图注 12/12/13/15/16px，代码 12/12/14/16/18px，表格 13/13/15/16/18px，均单调递增无跳变。
+  - 全量 36 源真实管线回归：918 篇 renderErr=3（已知量子位空摘要），noTime=0、escTitles=0；`coverDupImg=0`、顶层重复段 0（`dupPara=9` 均为列表内结构性内容）。
+  - 模拟器 rss35（API 35）：安装 v72bh，打开月光博客《深圳前海博物馆游记》确认 24px 标题与封面/内嵌图排版，打开《开了五倍速的2026年…》确认图注 13px 与段落节奏，打开阮一峰《科技爱好者周刊（第 425 期）》确认正文链接「语义化版本已死」呈加深蓝色并带下划线；`FATAL EXCEPTION` 0。
+- 截图 3 张：`work/shots/v72bh/` 与 `smartisan-reader-rss/screenshots/v72bh/`（`00_title_24px` / `01_caption_13px` / `02_link_underline`）。
+- 产物三处同步（`work/build/rss_signed_v72bh.apk` = 顶层 `锤子阅读-RSS版.apk` = 仓库 `build/锤子阅读-RSS版.apk`，20,065,338 字节，sha1 `00e49110f40054374ef0357ca580a48cd6ff8921`，sha256 `67acff09745d392ff4bca892f9243a250be56a771c830dac28d6ec964ddd2879`，版本仍 `6.0.1 / 3084`）；按默认约定未升版本号、未提交、未推送。
+
+## 一百二十三、v7.2bg 正文图片显示、重复内容与副标题/小标题排版复检（2026-12-29）
+
+- 用户请求：复检推荐源「有没有内容重复，副标题和小标题有没有优化排版」「正文图片有没有正常显示」。
+- 复检发现（真实管线扫描 36 源 915 篇可渲染文章）：
+  - 图片：共 5682 张正文图、640 篇文章含图；`http` 314 张（应用已开启 `usesCleartextTraffic` / `MIXED_CONTENT_ALWAYS_ALLOW`）、相对地址 0、空 src 0、data: 0、懒加载属性残留 0、srcset 残留 0；抽样 173 张（含全部 53 张 http 图）全部返回 image/* 且 HTTP 200。3 篇 feed 有图而渲染 0 图：钛媒体 4 篇唯一图为 `/tkrss/` App 下载二维码横幅（已被 `cleanCover`/junk 过滤正确移除），异次元软件世界 1 篇为封面 logo 与正文图同源（封面已展示）。
+  - 重复内容：`h1` 残留 0、重复副标题/封面/作者 0；15 篇文章存在 16 处顶层正文段落完全重复（虎嗅 3、钛媒体 1、JavaGuide 3、DesignObserver 8 处 newsletter 样板、Yanko Design 1、游研社 1、36氪 1），其余重复位于 `li` 列表项（美团「论文类型」x12、JavaGuide 列表项）属结构性内容，不应去重。机核 2 篇《科隆在场》封面图与视频卡片海报同图重复输出 2 次。
+  - 副标题：`RssLayout` 已有 `p.subtitle/standfirst/lede/dek/summary/.rss-subtitle` 识别与专属样式（居中、略大字号、底部细分割线），合成样例验证 `markRoles` 可正确打标；但 36 个真实源中仅 IT之家 3 篇带副标题类名，最终渲染 0 篇生成 `.rss-subtitle`；尝试用 `description` 补副标题的候选 152 条多为正文摘录或公众号引流语（如爱范儿「欢迎关注爱范儿官方微信公众号」、JavaGuide 推广语），判定噪声过大，不做启发式注入。
+  - 小标题：渲染出 h2 1476、h3 704、h4 136，无空标题、无与文章标题重复的标题；但 53 篇文章正文首个标题为 h3（张鑫旭 5/5、爱范儿 10/20、Dezeen 23/50 等），CSS 中 h2=20px、h3=18px，导致首个小标题比后续 h2 更小、层级倒置。
+- 改动（`RssLayout.java`）：
+  - 新增 `normalizeHeadingLevels(Element)`：正文最浅标题层级大于 h2 时整体上移，使首个小标题恒为 h2（带左侧强调条 20px），更深层级保持相对顺序；已含 h2 的混排结构（如 indienova「推荐游戏」h3 引子 + 游戏名 h2）不强行提升。
+  - 新增 `dedupeParagraphs(Element)`：仅删除顶层重复的完整正文段落（>=40 字、无媒体、父级非 `li/td/th/blockquote/figcaption/figure`），保留首次出现；列表项、表格、引用、图注不受影响。
+  - `markRoles` 封面逻辑：当封面图与视频卡片海报同源（`coverInVideo`）时不再生成独立 `figure.rss-cover`，并移除正文中同源的普通内联副本，视频卡片保留海报。
+- 验证：
+  - Unit50 **pass=1631 fail=0**（新增 `testV72bg` 7 条：h3/h4 提升、h2/h3 保持不变、h3 先于 h2 不提升、重复段落只留一次、列表结构保留、短句重复保留、封面与视频海报不重复输出）。
+  - 复扫 915 篇：`h3BeforeH2` 53 → 1（剩余 1 篇为 indienova 列表式结构，判定合理保留）；顶层重复段落 16 → 0（列表内结构性重复仍保留）；`coverDupImg` 2 → 0；`h1` 残留、空标题、标题重复均为 0。
+  - 模拟器 rss35（API 35）：安装 v72bg，刷新机核订阅后打开《科隆在场》上集，顶部仅显示 1 张带「机核视频」标签的海报（原重复封面消失）；刷新月光博客后打开《深圳前海博物馆游记》，封面图与正文内嵌展品图均正常加载、圆角满宽显示，《中国2026年社会热点大事记》加粗段落小标题层级清晰；`FATAL EXCEPTION` 0。
+- 截图 4 张：`work/shots/v72bg/` 与 `smartisan-reader-rss/screenshots/v72bg/`（`00_gcores_kelong_single_poster` / `01_williamlong_subheads` / `02_williamlong_cover_image` / `03_williamlong_inline_image`）。
+- 产物三处同步（`work/build/rss_signed_v72bg.apk` = 顶层 `锤子阅读-RSS版.apk` = 仓库 `build/锤子阅读-RSS版.apk`，20,065,338 字节，sha1 `5b19eec39328ab5c930a302b58def90fef11e504`，sha256 `39d6ba1ba58fabc2354169d5793d9c9058384c43fcb72a255a7519232133ddf0`，版本仍 `6.0.1 / 3084`）；按默认约定未升版本号、未提交、未推送。
+
+## 一百二十二、v7.2bf 全文质量判定、英文排印与高视频占比源实测（2026-12-29）
+
+- 用户请求：「继续」承接 v7.2be 未纳入的 P2 三项。
+- 改动：
+  - `RssService.java`：新增 `isAppStub(String)`，识别短篇幅（<400 字）的「打开界面新闻APP，查看原文 / 打开客户端查看原文」等 App 引流截断样板；`fetchFullContent` 的有效全文判定由 `exPlain > plain + 80` 收紧为 `exPlain > plain + 80 && !isAppStub(exPlain)`，避免把 204 字导航+引流样板覆盖掉原 feed 摘要；合法短新闻与长文不受影响。
+  - `RssLayout.java`：`appendBaseTypography` 新增 `latin` 参数，英文主导文章使用西文优先字体栈 `Roboto,"Helvetica Neue","Noto Sans",Arial,sans-serif`（Android 自带 Roboto），中文文章维持原 CJK 系统字体栈；读者自定义字体仍以 `!important` 优先，不破坏用户偏好。既有 `latin` 段落节奏（段距/行高/词距）保持不变。
+  - `RssParser.java`：修复双重 HTML 转义标题（实测 Core77 feed 标题为 `&amp;amp;`，XML 解析后文章页显示 `&amp;` 字面量）；`parseRssItem` / `parseAtomEntry` 新增 `decodeDoubleEntities`，仅在含 `&` 时最多两轮解码，标题正确显示 `&`。
+- 验证：
+  - Unit50 **pass=1624 fail=0**（新增 `testV72bf` 10 条：App 引流样板拒绝 / 合法短新闻与长文不误伤 / null 安全 / 英文与中文主导判定 / 西文优先与 CJK 字体栈 / 自定义字体优先级 / RSS 与 Atom 双重转义标题解码）。
+  - 真实管线复核：Core77、DesignObserver `isLatinDominant=true` 输出西文字体栈；少数派、爱范儿 `false` 保持 CJK 栈；界面新闻 204 字截断 `isAppStub=true`，36氪短讯 `false`；Core77 标题解码为 `Best Organizational Objects & Designs Spotted in 2026`。
+  - 模拟器 rss35（API 35）：UI 订阅 Core77 拉取 15 篇（时间 `12-28 23:00 · Rain Noe` 正常），首篇英文正文与西文字体排印正常，5 个 imgur mp4 视频卡片显示黑底播放圆盘，点击后阅读页内展开原生 `<video>`（0:00 / 0:09 正常加载）与主题化「全屏」「×」按钮，「×」关闭恢复原卡片；重新订阅后文章页标题正确显示 `&`；UI 订阅 DesignObserver 拉取 12 篇（时间正常），含 YouTube 嵌入卡片的文章点击后页内展开 iframe 与「全屏」「×」控件（iframe 内容受模拟器网络限制未加载，属外部环境因素，App 层播放框架与控件正常）；两条测试订阅已删除，`FATAL EXCEPTION` 0，`theme_mode` 未改动。
+- 截图 7 张：`work/shots/v72bf/` 与 `smartisan-reader-rss/screenshots/v72bf/`（`00_core77_feed` / `01_core77_article_latin_title` / `02_core77_video_card` / `03_core77_video_inline` / `04_core77_video_closed` / `05_designobserver_article` / `06_designobserver_youtube_inline`）。
+- 源码同步：`RssLayout.java`、`RssService.java`、`RssParser.java` 已同步仓库工作区；两份 `eval/report.md` 新增本节。
+- 产物三处同步（`work/build/rss_signed_v72bf.apk` = 顶层 `锤子阅读-RSS版.apk` = 仓库 `build/锤子阅读-RSS版.apk`，20,065,338 字节，sha1 `53503f7a0eeb9fa7bc692e60fc165285908d13b5`，sha256 `2d848759bb9a9cdb500730b0c43b07657114f5e967b12a2f406e5a16f68588a0`，版本仍 `6.0.1 / 3084`）；按默认约定未升版本号、未提交、未推送。
+
+## 一百二十一、v7.2be 推荐源体检修复与时间字段解析兜底（2026-12-29）
+
+- 用户请求：「还有哪方面可以优化的没有？」→「OK，开始优化」。本轮先对全部 37 个推荐源与解析/全文抓取路径做只读实测体检，再按确认范围落地 P0（推荐源维护）+ P1（时间解析修复）。
+- 体检结论（实测事实）：
+  - 有赞技术 `https://tech.youzan.com/rss/` 15 条全部发布于 2021-12 ~ 2022-10，停更约 4 年；channel `lastBuildDate` 为 2026-10 但条目未更新。
+  - 界面新闻 `https://a.jiemian.com/index.php?m=article&a=rss` 30 条中 27 条短摘要，文章页在 `m.` 与 `www.` 均仅返回 71 字正文 +「打开界面新闻APP，查看原文」，通用全文抓取仅得 204 字。
+  - 美团技术团队（10/10）与 Core77（15/15）`pubTime=0`：Core77 使用 `<a10:updated>`（RSS 2.0 中带 Atom 命名空间前缀），`RssParser.parseRssItem` 仅识别 `pubDate` / `dc:date`；美团技术团队 feed 无日期标签但链接含 `/2026/12/24/` 日期路径。
+  - 其余 35 源全部 HTTP 200 且时效正常；少数派、量子位、InfoQ 中文、掘金、博客园、知识分子等短摘要源经真实全文抓取抽查均能得到完整正文。
+- 改动：
+  - `RssRecommends.java`：商业深度用 **36氪** `https://www.36kr.com/feed`（30 条当天更新、feed 全文 1064–10878 字、两次抓取稳定、排版干净）替换界面新闻；移除停更的有赞技术（编程技术仍余 7 个达标源）。总数 37 → 36，6 个分类不变，每组 ≥3。
+  - `RssParser.java`：新增 `firstDateText(Element)` 按本地标签名优先匹配 `pubdate/published/date/updated/issued/created`（忽略命名空间前缀，兼容 `a10:updated`、`dc:date`），`parseRssItem`/`parseAtomEntry` 统一调用；新增 `public static long dateFromUrl(String)` 当 feed 无日期标签时从 URL `/YYYY/MM/DD/` 路径兜底解析（UTC）。
+- 验证：
+  - 真实 `RssParser.parse` 全量 37 源复测：美团技术团队 10/10、Core77 15/15 的 `pubTime` 全部恢复，NO_TIME 源归零；`a10:updated` 解析得 2026-12-28，URL 日期兜底得 2026-12-24。
+  - Unit50 **pass=1614 fail=0**（新增 `testV72be` 7 条：清单 6 组 36 源 / 每组 ≥3 与商业 3 编程 7 / 36氪替换与界面新闻及有赞移除 / 命名空间日期解析 / URL 日期兜底 / 无效 URL 返回 0 / 36氪全文渲染；同步 `testV72ak` / `testV72az` / `testV72ba` / `testV72bb` / `testV72bc` 总数断言为 36 与旧源断言）。
+  - 模拟器 rss35（API 35）：「添加订阅 → 精选推荐 → 商业深度」显示虎嗅/钛媒体/36氪；UI 订阅 36氪拉取 30 篇、列表时间显示「5分钟前/8分钟前」、文章正文与署名排版正常；「编程技术」推荐源不再含有赞技术；原有订阅的美团技术团队刷新后拉取 10 篇，文章时间显示 `12-24 08:00`、`12-10 08:00`、`12-03 08:00`（P1 真机生效）；测试订阅 36氪已删除，用户原有订阅（含界面新闻）未改动；`FATAL EXCEPTION` 0，`theme_mode` 未改动。
+- 截图 5 张：`work/shots/v72be/` 与 `smartisan-reader-rss/screenshots/v72be/`（`00_add_dialog` / `01_biz_recommends_36kr` / `02_36kr_feed` / `03_36kr_article` / `04_code_recommends`）。
+- 源码同步：`RssParser.java` 与 `RssRecommends.java` 已同步仓库工作区；两份 `eval/report.md` 新增本节。
+- 产物三处同步（`work/build/rss_signed_v72be.apk` = 顶层 `锤子阅读-RSS版.apk` = 仓库 `build/锤子阅读-RSS版.apk`，20,065,338 字节，sha1 `c16123d0706f9e2775a6b92f64b3bee54f6b9822`，sha256 `ea11e85b41f2791622d0473d64b62fecbbf817b116d5da3c0b60ccf9c3ddba0f`，版本仍 `6.0.1 / 3084`）；按默认约定未升版本号、未提交、未推送。
+
+## 一百二十、v7.2bc/v7.2bd 新增「设计美学」分类与英文设计源（2026-12-29）
+
+- 用户请求：「把这批英文工业设计源挑几个加进推荐列表」→「其他设计范畴的内容也可以考虑」。
+- 定向探测与真实 `RssParser` / `RssSites` / `RssLayout.apply` 管线复核：中文设计站点（优设、站酷、普象、设计癖、金点、设计邦中文）无公开可用 RSS；英文设计源中 5 个高全文密度源入选，另淘汰 Creative Bloq（25/25 短摘要 45–152 字）、Fast Company Design（15/15 短摘要 72–105 字）、ArchDaily Global（21/24 短摘要）。
+- 新增第 6 个分类「设计美学」（`RssRecommends.java`，总数 30 → 37，分类 5 → 6），均为连续两次实抓稳定、全文完整、排版干净、近 1–2 周更新的英文源：
+  - v7.2bc 工业 / 产品设计：Core77 `https://www.core77.com/feed`（15 条，15/15 全文带图，11 条视频卡片）、Yanko Design `https://www.yankodesign.com/feed/`（16 条，16/16 全文带图）、Dezeen `https://www.dezeen.com/feed/`（50 条，50/50 全文带图）。
+  - v7.2bd 宽设计门类：designboom `https://www.designboom.com/feed/`（10 条，10/10 全文带图）、Wallpaper* `https://www.wallpaper.com/feeds.xml`（50 条，49/50 全文带图；由 `/rss` 302 规范化为 `/feeds.xml`）、Design Milk `https://www.design-milk.com/feed/`（12 条，12/12 全文带图）、DesignObserver `https://designobserver.com/feed`（12 条，12/12 全文，9 条视频卡片，设计评论与视觉文化）。
+- 验证：
+  - Unit50 **pass=1607 fail=0**（`testV72ak` / `testV72az` / `testV72ba` / `testV72bb` 总数与分组断言同步为 6 组 37 源；`testV72bc` 扩展至 10 条：6 组 37 源 / 每组 ≥3 / 7 个设计源分类与描述 / 淘汰源未混入 / 5 个代表源真实 `RssParser` + `RssLayout` 渲染）。
+  - 模拟器 rss35（API 35）：「添加订阅 → 精选推荐」分类栏第 6 项「设计美学」可正常横滑并显示 7 个源与描述；UI 订阅 Core77 拉取 15 篇、首篇全文与圆角封面/署名排版正常；订阅 Wallpaper* 拉取 50 篇；测试后已删除两条测试订阅及其文章；`FATAL EXCEPTION` 0。
+- 截图 6 张：`work/shots/v72bd/` 与 `smartisan-reader-rss/screenshots/v72bd/`（`00_add_dialog` / `01_design_tab_top` / `02_design_tab_bottom` / `03_design_tab_scrolled` / `04_core77_feed` / `05_core77_article`）。
+- 源码同步：`RssRecommends.java` 已同步仓库工作区；两份 `eval/report.md` 新增本节。
+- 产物三处同步（`work/build/rss_signed_v72bd.apk` = 顶层 `锤子阅读-RSS版.apk` = 仓库 `build/锤子阅读-RSS版.apk`，20,065,338 字节，sha1 `ddee5f4a9c73e1fff0781d74090f506728f4f05e`，sha256 `2291d8f6ab96982c6338f96e62259e50ef7810dfd28add9fa5789ef01f10f872`，版本仍 `6.0.1 / 3084`）；按默认约定未升版本号、未提交、未推送。
+
+## 一百一十九、v7.2bb 生活文化优质源复核与新增（2026-12-29）
+
+- 用户请求：「生活文化方面还有其他的吗」→「现在能用的这么少吗？」→「注意要优质」。随后追问「有没有工业设计相关的？」
+- 打破了此前按常见域名猜 feed 路径的窄范围方式：下载并解析公开中文 RSS / OPML 清单（tidings、xluotong/chinese-rss-feeds、awesome-blogCN-feeds、AndyBoWu/rss），去重得 949 个唯一源、843 个直连候选，批量实抓验证得到 **381 个中文可用源**（`/tmp/opml_live.json`）；再按生活文化关键词与全文量筛出 149 个，精选 16 个用真实 `RssParser` / `RssSites` / `RssLayout.apply` 管线复核，并对入选源连续两次实抓确认稳定性与时效性。
+- 新增 4 个机构级、全文完整、排版干净的「生活文化」源（`RssRecommends.java`，总数 26 → 30，5 个分类不变，生活文化 5 → 9）：
+  - 游研社 `https://www.yystv.cn/rss/feed`（12 条、12/12 全文带图，1498–3554 字，含 1 条视频卡片；v7.2ba 曾因试探了错误路径误记为 468，本次定位到正确 feed 地址）。
+  - 理想生活实验室 `https://www.toodaylab.com/feed`（20 条、20/20 全文带图，754–6279 字）。
+  - indienova 独立精神 `https://indienova.com/feed/`（10 条、9/10 全文带图，2151–13930 字，含 3 条视频卡片）。
+  - 摄影世界 `https://www.photoworld.com.cn/feed`（10 条、10/10 全文带图，2281–3919 字、每篇 9–12 图）。
+- 按「宁缺毋滥」淘汰的候选（记录原因）：
+  - 短摘要 / 空正文：书伴、Tripper Press、中新网文化、卢昌海、叉息的空中咖啡馆。
+  - 主题不符：36氪、人人都是产品经理、土豆不好吃、宇宙的心弦、Tw93 Blog（个人博客）。
+  - 排版 / 体积不达标：ArchDaily 中文（feed 17/24 为短摘要，文章页需强制全文抓取且含 `translation missing`、引用样板、「你知道吗」推广与 41–45 张图）、赫赫文王（6/10 短摘要及巨大表格）。
+- 工业设计方向专项复核（回应用户追问）：381 个中文可用源中无独立工业设计源；定向探测优设（仅 1 条旧文）、站酷 / 普象 / 设计癖 / 金点设计奖 / 设计邦中文（均无有效条目）亦无可用中文工业设计 RSS。中文最接近的是本次新增的「理想生活实验室」以及已在榜的「少数派 / 数字尾巴 / 异次元软件世界」。英文工业设计源 Core77 / Dezeen / Yanko Design / designboom / Design Milk 均日更、全文、排版干净，已通过真实管线复核，是否加入待用户确认（推荐列表目前定位为国内中文源）。
+- 验证：
+  - Unit50 **pass=1597 fail=0**（`testV72ak` / `testV72az` / `testV72ba` 总数断言同步为 30；新增 `testV72bb` 8 条：清单 5 组 30 源 / 每组 ≥3 且生活文化 9 源 / 4 个新源分类与描述 / 淘汰源未混入 / 4 个新源真实 `RssParser` + `RssLayout` 渲染）。
+  - 模拟器 rss35（API 35）：「订阅管理 → ＋ → 精选推荐 → 生活文化」正确显示 4 个新源与描述；UI 订阅「游研社」拉取 12 篇、打开首篇全文与排版正常；订阅「摄影世界」拉取 10 篇、打开首篇标题/署名/正文/圆角配图均正常；测试后已删除两条测试订阅及其文章；`FATAL EXCEPTION` 0。
+- 截图 10 张：`work/shots/v72bb/` 与 `smartisan-reader-rss/screenshots/v72bb/`（`00_main` / `01_manage` / `02_recommends_tech` / `03_recommends_life_top` / `04_recommends_life_new` / `05_yystv_feed` / `06_yystv_article` / `07_add_photoworld` / `08_photoworld_feed` / `09_photoworld_article`）。
+- 源码同步：`RssRecommends.java` 已同步仓库工作区；两份 `eval/report.md` 新增本节。
+- 产物三处同步（`work/build/rss_signed_v72bb.apk` = 顶层 `锤子阅读-RSS版.apk` = 仓库 `build/锤子阅读-RSS版.apk`，20,065,338 字节，sha1 `61535989684eeed254056d3a353a6ac738576421`，sha256 `7e65b4c9edf7b2bb40645dc9e2013d82ca1fe063b5c89fdbc0f2d4138425cb21`，版本仍 `6.0.1 / 3084`）；按默认约定未升版本号、未提交、未推送。
+
+## 一百一十八、v7.2ba 新增一批国内优质推荐订阅源与无封面视频播放按钮修复（2026-12-29）
+
+- 用户请求：「再添加一批国内的优质内容源吧，同样要复核规范」。
+- 复核规范（沿用 v7.2ak/v7.2az）：候选源逐一实抓（多次验证稳定性）→ 真实 `RssParser` / `RssSites` / `RssFetcher.extractArticle` / `RssLayout.apply` 管线体检（每源前 3 篇）→ 检查全文长度、图片、重复标题/段落、空标签、超大 data URI、视频与分类语义；入选源必须 https、描述准确、分类一致、无重复地址、每组 ≥3 个源。
+- 体检淘汰的候选（记录原因）：新浪科技（停更旧闻、仅 139 字摘要）、SegmentFault（问答社区、多条仅 29 字）、Kubernetes 中文（124 字固定摘要、停更）、豆瓣电影/读书/音乐（feed 仅封面与打分，正文在 Draft.js JSON 截断片段且文章页反爬/仅 180 字摘要）、科学空间（feed 摘要 301–688 字且文章页 403）、36氪（feed 地址多数返回 HTML 页面、偶发可用不稳定）、游研社（468）、极客公园（403）、果壳/第一财经/华尔街见闻/优设/站酷等（无公开可用 RSS 或反爬）。
+- 新增 8 个通过的优质源（`RssRecommends.java`，总数 18 → 26，5 个分类不变）：
+  - 科技数码：超能网 `https://www.expreview.com/feed`（硬件评测，30 条、485–897 字摘要带图）、雷锋网 `https://www.leiphone.com/feed`（AI 与科技产业，20 条、全文 6000+ 字带图）。
+  - 编程技术：美团技术团队 `https://tech.meituan.com/feed/`（10 条、全文 5000–7200 字带图）、有赞技术 `https://tech.youzan.com/rss/`（15 条、全文 3800–14900 字带图）、JavaGuide `https://javaguide.cn/rss.xml`（100 条、Java 后端与系统设计）、张鑫旭 `https://www.zhangxinxu.com/wordpress/feed/`（5 条、前端/CSS 全文笔记）。
+  - 生活文化：游戏陀螺 `https://www.youxituoluo.com/feed`（游戏产业，30 条、全文 3300–4500 字带图与视频卡片）、知识分子 `https://www.zhishifenzi.com/rss`（科学人文，20 条、全文 3300–9100 字）。
+- 顺带修复新增源暴露的既有缺陷：游戏陀螺等无封面视频卡片的纯 CSS 播放圆盘 `<span class="rss-video-play"></span>` 被 `RssLayout` 最终空标签清理误删（只显示黑底与「视频」标签）。已在空元素清理中保护 `.rss-video-play`，卡片恢复中央播放三角。
+- 验证：
+  - Unit50 **pass=1589 fail=0**（`testV72ak` 总数断言同步为 26；新增 `testV72ba` 7 条：清单 5 组 26 源 / 每组 ≥3 / 8 个新源分类与描述 / 淘汰源未混入 / 无封面视频卡片保留播放按钮）。
+  - 模拟器 rss35：「添加订阅 → 精选推荐」三个分类均正确显示 8 个新源与描述；UI 订阅「游戏陀螺」成功并拉取 30 篇，打开文章排版正常，无封面视频卡片中央播放三角正常显示；订阅 JavaGuide（100 篇）与美团技术团队（10 篇）后下拉刷新均成功拉取，文章排版清晰、无重复标题/段落；`FATAL EXCEPTION` 0；测试后已删除测试订阅与文章、恢复 `theme_mode=light` 并关闭模拟器。
+- 截图 8 张：`work/shots/v72ba/` 与 `smartisan-reader-rss/screenshots/v72ba/`（`01_recommends_tech_light` / `02_recommends_code_light` / `03_recommends_life_light` / `04_subscribe_editor_gamegyro` / `05_gamegyro_article_light` / `06_gamegyro_video_play_disc_fixed` / `07_javaguide_article_light` / `08_meituan_article_light`）。
+- 源码同步：`RssRecommends.java`、`RssLayout.java` 已同步仓库工作区；两份 `eval/report.md` 新增本节。
+- 产物三处同步（`work/build/rss_signed_v72ba.apk` = 顶层 `锤子阅读-RSS版.apk` = 仓库 `build/锤子阅读-RSS版.apk`，20,061,242 字节，sha1 `634c385a02c2be742de22adb14add4a652d8bf77`，sha256 `789d00ce31377d3c7bb15161590da6281c82a0539d3e7d7835e0248ad9b22436`，版本仍 `6.0.1 / 3084`）；按默认约定未升版本号、未提交、未推送。
+
+## 一百一十七、v7.2az 推荐订阅源全量体检与适配优化（2026-12-29）
+
+- 用户请求：「检查一下所有 推荐订阅源 看有没有需要优化添加支持的，处理一下」。
+- 全量体检：对 `RssRecommends` 的 18 个推荐源逐一实抓 RSS/Atom，并用真实 `RssParser` / `RssSites` / `RssGcores` / `RssOschina` / `RssFetcher.extractArticle` / `RssLayout.apply` 走完整流程（每源前 3 篇），检查条目数、全文获取、重复标题/段落、图片、data URI、视频与营销样板。
+- 发现与处理：
+  1. **什么值得买订阅源失效**：`https://post.smzdm.com/feed/` 及所有 smzdm 地址均返回 202 + 瑞数 JS 探测页（`probe.js`），订阅后 0 篇文章。已将推荐列表中的「什么值得买」替换为「异次元软件世界」`https://feed.iplaysoft.com/`（生活文化，稳定 30 条、自带摘要且可抓全文），保留 `RssSites` 对 smzdm 文章页的既有适配不破坏旧测试。
+  2. **量子位超大内联 base64 图**：`qbitai` 某篇早报在正文内嵌 6 张 `data:image/png;base64` 图（其中单张 2.4MB），导致 `extractArticle` 提取结果 2.47MB、`RssLayout.apply` 渲染 1.40MB。已在 `RssFetcher.extractArticle` 与 `RssLayout.normalizeImages` 双处剔除长度 > 65536 字符的超大 `data:` URI 图（保留小图标/雪碧图，父 `figure` 空则一并删除），该文数据库正文由 2,468,573 字节降至 45,073 字节，渲染 HTML 由 1,403,827 降至 44,231 字节。
+  3. **量子位模板营销尾巴**：扩展 `RssSites.cleanQbitai`，移除 `.line_font` 版权条及「一键三连」「欢迎在评论区留下你的想法」「— 完 —」「点亮星标」「科技前沿进展每日见」等短营销段。
+  4. **正文裸视频页链接支持页内播放**：扩展 `RssVideo.clickJs()` 点击委托，正文中指向 B 站（BV/av）、YouTube、腾讯、优酷、Vimeo 及机核 `/videos/<id>` 的裸链接点击后就地替换为 `.rss-video` 卡片并直接页内播放（机核走 `resolveGcores` 异步解析，失败则恢复原链接）；覆盖开源中国等仅在正文给出视频链接的推荐源。
+- 其余 16 个源体检结果：虎嗅、钛媒体、界面新闻、奇客 Solidot、小众软件、开源中国、阮一峰、InfoQ、掘金、博客园、机核、月光博客、少数派、爱范儿、IT之家、数字尾巴均可正常解析，抽样文章无重复标题/段落、无残留空 `<source>`；开源中国走 `RssOschina.fetchHtml`、机核走 `RssGcores.fetchHtml` 结构化正文；全文抓取型源（少数派、量子位、InfoQ、掘金、博客园）均触发并成功补全。
+- 验证：
+  - Unit50 **pass=1582 fail=0**（新增 `testV72az` 7 条：推荐清单有效性与替换、超大 data URI 渲染剔除、量子位营销尾清理、裸视频链接转换、extractArticle 源头剔除；校验 JS 语法 `node --check` 通过）。
+  - 模拟器 rss35：「添加订阅 → 生活文化」显示「异次元软件世界」，订阅后成功拉取 30 篇文章且排版正常；量子位问题文章抓全文后数据库正文 45,073 字节、页面无营销尾巴与重复；开源中国文章点击正文 B 站裸链接就地展开 B 站内联播放器；机核文章点击主视频卡片与底部「跳转下集」裸链接均页内播放（阿里云 H5 播放器）；爱范儿直链视频回归正常；`FATAL EXCEPTION` 0，测试后已恢复 `theme_mode=light`、清除测试订阅与临时文章并关闭模拟器。
+- 截图 8 张：`work/shots/v72az/` 与 `smartisan-reader-rss/screenshots/v72az/`（`01_recommends_life_light` / `02_iplaysoft_subscribe_dialog` / `03_iplaysoft_article_light` / `04_qbitai_article_light` / `05_oschina_bili_inline_light` / `06_gcores_inline_light` / `07_gcores_bare_link_inline_light` / `08_ifanr_inline_regression_light`）。
+- 源码同步：`RssRecommends.java`、`RssFetcher.java`、`RssLayout.java`、`RssSites.java`、`RssVideo.java` 已同步仓库工作区；两份 `eval/report.md` 新增本节。
+- 产物三处同步（`work/build/rss_signed_v72az.apk` = 顶层 `锤子阅读-RSS版.apk` = 仓库 `build/锤子阅读-RSS版.apk`，20,061,242 字节，sha1 `c5bedaf13276c6ff0de26f7e06a977d19f4516ca`，sha256 `38b132efb21ad048c52b7ad01aae151855d304685b9d337173bbec864f4ed2e1`，版本仍 `6.0.1 / 3084`）；按默认约定未升版本号、未提交、未推送。
+
+## 一百一十六、v7.2ay 机核视频页内播放（阿里云 VOD play-auth + H5 播放器）（2026-12-29）
+
+- 用户追问：「就适配了爱范儿吗？」并给出机核视频文章《科隆在场》：变局中的游戏创作者｜上集（`https://www.gcores.com/videos/224116`）——即要求机核视频页也能在阅读页内直接播放，而不是跳全屏。
+- 现状与方案：机核 `/videos/<id>` 的视频不是普通 mp4/m3u8，而是阿里云 VOD 私有加密资源（JSON:API 只有 `vod-file-id`，`/medias/protected/videos/<id>/play-auth` 返回 `play-auth` 令牌），无法用 `<video>` 直链播放，也不能作为普通视频页 iframe 嵌入（官方无 embed 路由，页面是完整 SPA）。方案：原生侧在后台线程拉取 `vid + play-auth`，回调给页面脚本，在视频卡片内用 `srcdoc` iframe 加载阿里云官方 H5 播放器（`g.alicdn.com/de/prismplayer/2.13.2/aliplayer-min.js` + CSS，`vid/playauth/useH5Prism/encryptType:1/autoplay`）就地播放；失败或令牌异常时仍自动兜底打开全屏 `RssVideoActivity` 页面播放器。
+- 修改：
+  - `RssGcores.java`：新增 `inlineAuth(String pageUrl)`（仅 `/videos/<id>`）：`fetchApi(videos/<id>/media)` 取 `vod-file-id` → `fetchJson(medias/protected/videos/<id>/play-auth)` 取 `play-auth` 与 `cover-url` → 返回 `{"vid","playauth","cover"}` JSON，失败返回空串。
+  - `RssVideo.java`：`clickJs()` 扩展——`isGcores(u)` 命中 `page` 卡片时置 `data-rss-resolving` 令牌、标签改「加载中…」并调用桥 `resolveGcores(u, tok)`；全局 `window.RssVideoInline.resolve/fail` 接收结果：成功用 `gdoc(d)` 生成含阿里云播放器的 srcdoc 文档并 `openFrame`（复用内联 iframe 容器与「全屏」「×」按钮），失败 `restore` 后回退 `playVideo`；抽出 `addBtns/openFrame` 供 direct/embed/gcores 共用。
+  - `RssArticleActivity.java`（`ScrollBridge`）与 `RssFragment.java`（`LandReaderBridge`）：新增 `@JavascriptInterface resolveGcores(url, token)`，后台线程调用 `RssGcores.inlineAuth`，UI 线程通过 `evaluateJavascript`（API<19 回退 `loadUrl("javascript:")`）回调 `window.RssVideoInline.resolve/fail`。
+- 验证：
+  - Unit50 **pass=1575 fail=0**（新增 `testV72ay` 6 条：机核适配器取 vid/play-auth、点击脚本异步解析与 `data-rss-resolving`、srcdoc 阿里云 H5 播放器配置、失败兜底 `playVideo`、竖屏/横屏桥 `resolveGcores`；同步更新 `testV72ax` 中 page 分支断言）。
+  - 模拟器 rss35：打开机核《科隆在场》上集（文章 id 1666）→ 点击卡片：卡片内直接播放（进度 00:07 / 10:48，阿里云 H5 控件：暂停、音量、设置、进度条、全屏图标可用）；「×」停止并恢复封面卡片；「全屏」进入 `RssVideoActivity` 页面播放；横屏全屏分页阅读器第 1/2 页点击卡片同样页内播放且不翻页；`FATAL EXCEPTION` 0；测试后恢复竖屏并关闭模拟器。
+- 截图 5 张：`work/shots/v72ay/` 与 `smartisan-reader-rss/screenshots/v72ay/`（`01_gcores_article_card_light` / `02_gcores_inline_playing_light` / `03_gcores_inline_closed_restored` / `04_gcores_inline_fullscreen_button` / `05_gcores_landscape_paged_inline`）。
+- 源码同步：`RssGcores.java`、`RssVideo.java`、`RssArticleActivity.java`、`RssFragment.java` 已同步仓库工作区；两份 `eval/report.md` 新增本节。
+- 产物三处同步（`work/build/rss_signed_v72ay.apk` = 顶层 `锤子阅读-RSS版.apk` = 仓库 `build/锤子阅读-RSS版.apk`，20,061,242 字节，sha1 `282c5a15451058eb977edf9525f56c305051d9c9`，sha256 `86495d43e0a04d3f14f9fb98bd2ff27aebe604bb187d127301b9554a30c5d6ed`，版本仍 `6.0.1 / 3084`）；按默认约定未升版本号、未提交、未推送。
+
+## 一百一十五、v7.2ax Engadget 文章重复修复与阅读页内联视频播放（2026-12-28）
+
+- 用户反馈：①「How to stop the endless spinning wheel on your MacBook Pro」这篇 Engadget 订阅源文章有重复现象；②「另外不能直接在阅读页面直接播放视频吗？跳转体验有点差」。
+- 根因（三个叠加问题）：
+  1. Engadget 封面/首图同图异名：订阅源 enclosure / `media:thumbnail` 为 `.../l-intro-<id>.jpg`（大图变体），正文首图为 `.../intro-<id>.jpg`，`RssLayout.imageStem` 只剥扩展名与尺寸后缀、未处理 `l-` 前缀，`sameImageUrl` 判为不同图 → 顶部出现 `figure.rss-cover`（l-intro）与正文首图（intro）两张同画面图；正文 `<figure><source></source><source></source><img/></figure>` 还残留空 `<source>` 占位。
+  2. 构建/运行时 jsoup 版本错配（真机清理被静默中断）：构建与单测的 classpath 把新版 `jsoup.jar` 排在前，javac 针对新版 `Elements.get(int)` 返回 `Element` 的协变重载生成调用；真机 `classes2.dex` 里是旧版 jsoup（无该重载），`RssLayout.cleanup` 在 4a 处 `top.get(i)` 抛 `NoSuchMethodError`，被 `apply()` 的 `try/catch (Throwable ignored)` 吞掉 → 4a 之后的重复标题、正文署名、meta、空标签清理等步骤在真机上全部没有执行，所以应用内文章仍显示正文 `<h1>` 重复标题和残留「By」。
+  3. 机核视频文章封面与视频卡片海报同图：封面逻辑跳过视频卡片内 `img`，找不到目标后另插一张 `figure.rss-cover`，与卡片海报形成两张相同图片。
+- 修改：
+  - `RssLayout.java`：`imageStem` 增加 Engadget 大图变体前缀归一（`^l-` 且余下 ≥12 字符才剥），尺寸/变体后缀补充 `[._-](sm|md|lg|xl)`；`sameImageUrl` 因而把 `l-intro-…` 与 `intro-…`（含 `.sm.webp` 变体）判为同图，封面归一到正文首图并移除重复图；最终 tidy 移除无 `src` 的 `<source>/<track>` 空标签；`markRoles` 封面步骤记录「封面已在视频卡片海报中」（`coverInVideo`），命中时不再额外插入封面图；CSS 新增内联播放器样式（`.rss-video.rss-video-active`、`.rss-inline-wrap/video/frame/btn/close/full`，16:9 卡片内铺满、黑底、`object-fit:contain`、右上角半透明胶囊「全屏」「×」）。
+  - `RssVideo.java`：`clickJs()` 重写为「先页内播放、失败/未知视频页再兜底跳转」：direct → 卡片内展开 `<video controls autoplay playsinline poster>`；embed → 卡片内展开 `<iframe allowfullscreen allow="autoplay; fullscreen; encrypted-media; picture-in-picture">`；page → 将 B 站（BV/av）、YouTube（watch/youtu.be/shorts/live）、腾讯（x/page、x/cover）、优酷、Vimeo 视频页链接转换为对应内嵌播放器 URL 后页内播放；机核等未知视频页保留原 `playVideo` 全屏兜底；「×」停止并释放媒体、恢复封面卡片；「全屏」按钮调用桥打开 `RssVideoActivity` 全屏播放。
+  - `RssArticleActivity.java`、`RssFragment.java`：文章 WebView（竖屏阅读页与横屏三栏/分页阅读器）设置 `setMediaPlaybackRequiresUserGesture(false)`，使卡片点击后内联播放器自动开始播放。
+  - 构建与测试环境对齐真机：`/tmp/v46jars/jsoup-runtime.jar`（取 `classes2.jar` 旧版 jsoup 类 + 实体资源），`/tmp/rununit.sh`、`/tmp/build50b.sh` 改用该 jar，避免再次编译出真机不存在的方法引用。
+- 验证：
+  - Unit50 **pass=1569 fail=0**（新增 `testV72ax`：`imageStem` 归一源码断言、Engadget `l-intro`/`intro`/`.sm.webp` 归并为单图、不同 gallery 图不误并、短 `l-` 名不误并、空 `<source>` 清除、内联 JS/CSS/WebView 设置、机核封面与视频卡片海报同图不重复且不同封面仍保留；适配 6 条旧断言到真机旧版 jsoup 序列化输出：`<img ...>` 无自闭合斜杠、`class="rss-cap"` 无前导空格）。
+  - 模拟器 rss35（API 35）：刷新 Engadget 订阅源（20 篇）后打开目标文章：封面只出现一次、无重复正文标题、无残留「By」、无 `<source>`；爱范儿直链文章（1304）卡片点击后页内展开视频并自动播放（00:09/01:00 原生控件可用）、「×」恢复封面卡片、「全屏」进入 `RssVideoActivity` 正常播放；爱范儿腾讯视频 embed（880）卡片点击后页内 iframe 播放（贴片广告后正片）；机核视频页文章（1680）封面与卡片合并为一张卡片、点击走全屏页面播放兜底；横屏全屏分页阅读器第 17/22 页点卡片页内播放且不翻页；深色主题（`theme_mode=dark`）内联播放正常；抽检少数派文章（1243）排版正常；`FATAL EXCEPTION` 0；测试后 `theme_mode` 已恢复 `light`，模拟器已关闭。
+- 截图 8 张：`work/shots/v72ax/` 与 `smartisan-reader-rss/screenshots/v72ax/`（`01_engadget_fixed_light` / `02_inline_direct_playing_light` / `03_inline_closed_card_restored` / `04_inline_embed_tencent_light` / `05_inline_fullscreen_button` / `06_gcores_cover_card_dedup` / `07_landscape_paged_inline_play` / `08_inline_direct_dark`）。
+- 源码同步：`RssLayout.java`、`RssVideo.java`、`RssArticleActivity.java`、`RssFragment.java` 已同步仓库工作区；两份 `eval/report.md` 新增本节。
+- 产物三处同步（`work/build/rss_signed_v72ax.apk` = 顶层 `锤子阅读-RSS版.apk` = 仓库 `build/锤子阅读-RSS版.apk`，20,061,242 字节，sha1 `3641a072fc8aa108c72af34d60b00dd6b0b17ec7`，sha256 `cf7a453d291b45ecdf5897b1b94e74859cf4bcc311782c138583bc993c2fdff8`，版本仍 `6.0.1 / 3084`）；按默认约定未升版本号、未提交、未推送。
+
+## 一百一十四、v7.2aw 文章视频播放支持与播放器主题化（2026-12-28）
+
+- 用户请求：「有一些文章是视频内容，有没有可能支持一下播放？」，随后补充「注意视频播放器的交互元件风格也要适配界面风格」。
+- 现状与方案：
+  - 订阅源里的视频有四种形态：WordPress 的 `<video poster><source src=*.mp4>` 且常与 `<enclosure type="video/mp4">` 重复（爱范儿）；只有 enclosure / `media:content` 没有内联视频；第三方播放器 `<iframe>`（腾讯视频 `v.qq.com/txp/iframe/player.html`、YouTube、哔哩哔哩）；视频页链接（机核 `/videos/<id>`、B 站、YouTube、腾讯、优酷、Vimeo、西瓜、抖音）。原解析白名单会剥掉 `<video>` 的 src/poster、丢弃 iframe，`RssLayout.fallbackMedia` 只留不可播放的 `.rss-media` 占位。
+  - 机核视频页 JSON:API 只有 `content/thumb/desc`，`/media` 返回加密播放资源（需阿里云播放器 SDK），拿不到直链；改为用应用内 WebView 加载原页面播放。
+  - 统一为「视频卡片」：解析阶段把上述形态归一为 `div.rss-video[data-rss-video][data-rss-poster][data-rss-kind=direct|embed|page][data-rss-label]`，文章 WebView 不内嵌任何远程播放器；点击由注入脚本调用原生桥打开全屏播放器。
+- 修改：
+  - 新增 `RssVideo.java`（public 工具类，纯 JVM 可测）：`isHttp/absUrl/normKey/isPlayable/videoSource/embedInfo/isVideoPageUrl/pageLabel/cardElement/cardHtml/clickJs`；`clickJs()` 幂等注册捕获阶段点击委托，命中卡片 `preventDefault/stopPropagation` 后调 `(window.RssReader||window.RssScrollBridge).playVideo(u,p,l,k)`。
+  - `RssParser.java`：白名单 `div` 保留 `data-rss-video/data-rss-poster/data-rss-kind/data-rss-label`；`convertVideoNodes` 将 `<video>`（src→source→a[href]）转 direct 卡片、已知播放器 iframe 转 embed 卡片、未知 iframe 仍丢弃、无源 `<video>` 丢弃；新增 `videoEnclosures`（`enclosure` / `media:content` / Atom `link[rel=enclosure]`，按 `normKey` 去重）与 `addVideoCards`（正文已有同 URL 卡片不重复插入，多余附件倒序前置；视频页链接且正文无 page 卡片时最前插 page 卡片）。
+  - `RssLayout.java`：新增 `inVideoCard`，封面选取/同源去重/垃圾图清理/`canonicalizeHtml`/图注/重复图等循环跳过卡片内 `img`；顶部扫描跳过 `.rss-video`；`fallbackMedia` 将残留 `<video>` 转卡片（无源移除）；新增 `.rss-video` 卡片样式（16:9 圆角 12px 黑底、封面铺满、56px 播放圆盘 `rgba(0,0,0,.44)` + `inset 0 0 0 1px rgba(255,255,255,.35)` 细描边、左下角标签胶囊）；`detectContentType` 对 `.rss-video` 计 `scoreVideo += 3`。
+  - `RssTranslate.java`：卡片及卡片内文本不参与翻译（`data-tr` 不打在卡片上）。
+  - `RssGcores.java`：`URL_RE` 扩展 `(articles|radios|videos)`；`fetchHtml` 命中视频页走 `renderVideo`（Draft.js 正文或 `desc` 兜底，前置「机核视频」page 卡片）。
+  - `RssArticleActivity.java` / `RssLandscapeArticle.java`：模板末尾注入 `RssVideo.clickJs()`；`ScrollBridge.playVideo` 打开播放器；`RssFragment.LandReaderBridge.playVideo` 横屏三栏同样桥接；`RssLandscapeReader` 分页脚本 `onEnd` 命中 `.rss-video` 时直接返回，点卡片不再同时切换菜单。
+  - 新增 `RssVideoActivity.java`（`extends Activity`，全屏沉浸、黑底、`FLAG_KEEP_SCREEN_ON`、刘海安全区 padding）：直链模式 `TextureView + MediaPlayer`（自动播放、暂停/继续、SeekBar 拖动、缓冲/渲染态加载圈、播完停在末尾并可重播、音频焦点暂停、错误重试/浏览器打开、旋转不销毁 surface 并等比适配）；embed/page 模式视频 WebView（JS/DOM storage/第三方 cookie、`setMediaPlaybackRequiresUserGesture(false)`、`WebChromeClient.onShowCustomView/onHideCustomView` 支持网页全屏、同站导航留 WebView、异站按模式外开浏览器或拦截、顶栏「浏览器打开」）。两份 `AndroidManifest.xml` 注册 `RssVideoActivity`（`exported=false`、`hardwareAccelerated=true`、`screenOrientation="user"`、`Theme.Black.NoTitleBar.Fullscreen`）。
+  - 主题化（应用设计语言适配）：`night = RssColors.isNight(this)`；网页播放器顶栏改为应用标题栏样式（`titleBarBg` 底色 + `divider` 细线 + `titleBarText` 返回/标题 + `accentText` 的「浏览器打开」+ 按压态 8dp 圆角底）；错误态改为应用对话框卡片（`dialogBg` 14dp 圆角 + `divider` 细描边 + `dialogTitle` 文案，主按钮 `accent`/`accentPressed` 8dp 圆角白字、次按钮 `dialogInputBg`/`dialogItemPressed`）；播放器圆钮（返回、中央播放、左下播放/暂停）改用 `sheetCloseFill/sheetCloseRing` 半透明墨色圆盘 + 细描边（与应用封面关闭圆钮同配方，含按压态）；进度条与加载圈用夜间强调文字色 `DARK_ACCENT_TEXT`（黑底在两种主题下均可读）；去除按钮焦点高亮；准备阶段只显示封面 + 加载圈，`onPrepared` 后才显示控制条。
+- 验证：
+  - Unit50 **pass=1554 fail=0**（新增 `testV72aw`：RssVideo 可播放/视频页/iframe 识别与卡片标记、点击脚本委托桥、`sanitize` 视频与腾讯/YouTube iframe 转卡片且未知 iframe 仍丢弃、feed 内联视频与重复 enclosure 只留一张卡、仅 enclosure / Atom enclosure / 视频页链接前置卡片、普通文章无卡片、`RssGcores.renderVideo` 卡片 + 正文与 desc 兜底、`RssLayout.apply` 保留卡片且海报只出现在卡片内、CSS 含卡片与圆盘细描边、`detectContentType` 计为 video、翻译跳过卡片、竖屏/横屏桥与分页脚本、播放器源码与两份清单注册、主题令牌断言；同步更新 3 条旧断言：无源 `<video>` 不再保留占位、CSS 不再含 `border-radius:0 !important`、机核 videos URL 改为匹配）。
+  - 模拟器 rss35（API 35，WebView 124，1080×2400@420 / 2400×1080）：下拉刷新后新解析出 5 篇带卡片文章（爱范儿直链 7 段 mp4、爱范儿腾讯视频 iframe、机核视频页 3 篇）；直链：卡片（浅/深主题）→ 加载圈 → 自动播放（01:00）→ 暂停/继续、拖动到 00:43、播完停在 01:02 且可重播、横竖屏旋转保持播放、返回文章停在原位；embed：腾讯视频 iframe 加载并播放正片（含贴片广告后正片）；page：机核视频页加载并播放，网页全屏按钮进入全屏、返回恢复页面；横屏全屏分页阅读器第 2 页点卡片直接进播放器且不切换菜单；深色主题（`theme_mode=dark`）下网页顶栏、直链控件、错误卡片均为深色令牌；临时把首个视频链接替换为失效地址验证错误卡片（应用对话框样式），测试后恢复数据库内容与 `theme_mode=light`；`FATAL EXCEPTION` 0。
+  - 过程中修复：`setVideoScalingMode` 在 MediaPlayer Idle 状态调用抛 `IllegalStateException`（`MediaPlayerNative: invoke failed: wrong state 1`）导致直接报错 → 移到 `onPrepared`；播完后 `tick` 读到复位位置 → `tick` 增加 `completed` 保护，完成时进度置满、时间显示总时长；圆钮出现系统焦点蓝圈 → 移除 `setFocusable` 与 focused 态。
+- 截图 15 张：`work/shots/v72aw/` 与 `smartisan-reader-rss/screenshots/v72aw/`（`01_article_card_light` / `02_article_card_dark` / `03_direct_loading` / `04_direct_playing_light` / `05_direct_paused_light` / `06_direct_landscape` / `07_direct_playing_dark` / `08_embed_tencent_light` / `09_embed_tencent_dark` / `10_embed_tencent_playing` / `11_page_gcores_light` / `12_page_gcores_fullscreen` / `13_error_card_dark` / `14_landscape_reader_card` / `15_landscape_reader_player`）。
+- 源码同步：`RssVideo.java`、`RssVideoActivity.java`（新增）与 `RssParser.java`、`RssLayout.java`、`RssTranslate.java`、`RssGcores.java`、`RssArticleActivity.java`、`RssLandscapeArticle.java`、`RssFragment.java`、`RssLandscapeReader.java` 已同步仓库工作区；两份 `AndroidManifest.xml`（`apktool_full/` 与 `overlay/`）同步注册 `RssVideoActivity`。
+- 产物三处同步（`work/build/v50test/signed.apk` = `work/build/rss_signed_v72aw.apk` = 顶层 `锤子阅读-RSS版.apk` = 仓库 `build/锤子阅读-RSS版.apk`，20,057,146 字节，sha1 `6e85f18802af54dacfb8a4e2acb13d213848cdd4`，sha256 `57f0b8a089b46793b338fc5913933bd6a3637fc9329913f88ccc6ad509988157`，版本仍 `6.0.1 / 3084`）；按默认约定未升版本号、未提交、未推送。
+
+## 一百二十七、v6.0.2（3085）发布汇总与 GitHub 同步（2026-12-29）
+
+- 用户请求：「打包上传吧」——按项目发版约定升级版本号并发布 GitHub Release。
+- 版本升级：`6.0.1 / 3084` → `6.0.2 / 3085`，五处同步（`RssSettingsActivity` 7 处、`RssUpdate.CURRENT_VERSION`、`apktool_full/apktool.yml`、`apktool_full/AndroidManifest.xml` 与 `overlay/AndroidManifest.xml` platformBuild、`overlay/apktool.yml`、`eval/Compare.java` 标签）；Unit50 版本断言同步（更新检查的 newer 基准前移为 v6.0.3），**pass=1688 fail=0**。
+- 合并内容：v7.2aw–v7.2bj 共 20 个本地迭代，核心为文章视频播放与主题化、阅读页内联播放（机核 / IGN / 少数派）、通用 `RssVideoExtract` 层、推荐源扩充与排版细节优化（详见「一百一十四」至「一百二十六」节及 `CHANGELOG.md`）。
+- 产物：`rss_signed_v602.apk` 20,073,530 字节，sha1 `7b830552990d8818a2681cb2d56f4d34d399f43a`，sha256 `70a1dd57aa0e0b888c17e57191dba83bab2b34d892a40a376cb9cdd93539fdbf`；aapt 校验 `versionCode=3085 / versionName=6.0.2`；apksigner v1/v2 均通过，证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 与历史版本一致；三处 APK 一致（`work/build/rss_signed_v602.apk` = 顶层 `锤子阅读-RSS版.apk` = 仓库 `build/锤子阅读-RSS版.apk`）。
+- 模拟器 rss35（API 35）：安装 v6.0.2，设置页关于卡片显示「版本 6.0.2」，`FATAL EXCEPTION` 0；截图 `screenshots/v602/phone_light_01_settings_version_602.png`。
+- 仓库同步：源码镜像、两份 `AndroidManifest.xml` / `apktool.yml`、CHANGELOG v6.0.2 条目、README 徽章 / 下载名 / 差异表 / 版本历史、eval/README 索引、截图 `screenshots/v72aw`–`screenshots/v72bj` 与 `screenshots/v602`。
+
 ## 一百一十三、v6.0.1（3084）发布汇总与 GitHub 同步（2026-12-28）
 
 - 用户要求「上传更新吧」。版本 6.0.0/3083 → 6.0.1/3084（五处同步：`RssSettingsActivity` 7 处、`RssUpdate.CURRENT_VERSION`、`apktool_full/apktool.yml`、`AndroidManifest.xml` platformBuild、`eval/Compare.java` 标签；overlay 清单与 `apktool.yml` 同步）；Unit50 版本断言同步（含 `isNewer` 用例），**pass=1492 fail=0**。
@@ -3626,3 +3847,19 @@
 - 产物：`work/build/v50test/signed.apk` = `work/build/rss_signed_v5649.apk` = `smartisan-reader/锤子阅读-RSS版.apk`（19,962,938 字节，sha1 `54e465dd6af2dd2f25f372ec07f4f77a0c1c0753`，sha256 `0bfb48b288896eb1e79713556910499dff75593ceeed485ba2a090c95ce2ab29`）；aapt 校验 `3078 / 5.6.49`；签名证书 SHA-1 `2c957481f80c67721282ce87591b06384e49506c` 不变。
 - 仓库同步：rss_src（12 文件，含新增 `RssFilterButton` / `RssFrost` / `RssTopShadow`）、overlay（版本号 + nodpi 条纹瓦片，`apply_patches.py` 清理旧密度桶条纹）、eval（Compare / report / README）、CHANGELOG、README、`docs/layout-rules-v7.md`、screenshots v70–v71y；tag `v5.6.49`，Release v5.6.49。
 - GitHub 同步：release 提交 `3234e78`（tag `v5.6.49`）已推送；Release https://github.com/BBBBQAQ/smartisan-reader-rss/releases/tag/v5.6.49 （Latest，资产 `smartisan-reader-rss-5.6.49.apk`，19,962,938 字节，哈希与本地构建一致）；docs 提交记录本节。
+
+## 一百二十六、v7.2bj 通用视频抽取层 RssVideoExtract（2026-12-29）
+
+- 用户请求：落地「把 JSON-LD `VideoObject` 与页面内嵌 JSON 直链扫描做成通用 `RssVideoExtract` 层，可覆盖大多数『页面内嵌 JSON 直链』站点，站点适配器只保留给令牌/API/加密类」。
+- 实现（新增 `RssVideoExtract.java`）：
+  - `extract(html, pageUrl)` 按优先级依次探测：`<video>/<source>` → 元素 `data-*` 结构化 JSON（非 generic，仅命中 `mediaFiles/contentUrl/playUrl/videoUrl/videoSrc/videoInfo` 等键）→ JSON-LD `VideoObject`（遍历全部 `script[type*=ld+json]`，支持 `@graph`/`@type` 数组、`contentUrl`/`embedUrl` 及对象/数组形式值）→ `og:video:secure_url` 等 meta → 已知播放器 iframe → 内联脚本结构化键 → 内联脚本引号内媒体扩展名兜底（`generic=true`）→ 元素 `data-*` 通用兜底；首个有效命中返回。多清晰度 `mediaFiles` 按 720/1080/480/360 优先，过滤广告/占位媒体域（`isJunkMedia`），海报缺失回退 `og:image`/`twitter:image`/订阅源配图。
+  - `attachCard(bodyHtml, html, pageUrl, fallbackPoster)` 在通用全文分支把卡片插到正文前，并调用 `stripDuplicatePoster` 删除与卡片海报同图的 `figure.rss-cover`/`figure.rss-figure`，避免封面重复；`cardForPage` 提供独立的卡片 HTML 构造。
+  - `RssService.fetchFullContent` 通用分支：保持「全文平文长度 > 摘要 +80 且非 `isAppStub`」的 `better` 判定不变（先比对再插卡，避免卡片影响长度比较），命中后调用 `RssVideoExtract.attachCard`。对已含 `data-rss-video` 的正文不重复插卡。
+  - `RssIgn.renderPage` 改用 `RssVideoExtract.extract` 解析视频元数据，删除 IGN 专有的 `data-json.mediaFiles` / `contentUrl` 正则解析；仅保留 IGN 专属正文清理（`#id_text`、推荐位与懒加载图修复）、`#id_deck` 副标题与「IGN视频」标签。少数派（`RssSspai`）与机核适配器因依赖私有 API / 令牌，保持站点专用。
+- 验证：
+  - Unit50 **pass=1688 fail=0**（新增 `testV72bm` 17 条：JSON-LD `@graph` VideoObject 与缩略图、数组 `contentUrl` 优于 `embedUrl`、`embedUrl` → B 站 embed 与provider 标签、非 VideoObject 忽略、`<video><source>`、`og:video:secure_url`、已知 iframe、内联脚本 `videoUrl` 与 `\/` 转义、引号内裸 mp4 兜底、`data-*` `mediaFiles` 720 缺失回退 1080、广告域过滤、generic 扫描 opt-in、`cardForPage` 与海报回退、`attachCard` 去重）。
+  - 真实页面抽检：IGN 目标视频页 `RssVideoExtract.extract` 命中 720p 直链 mp4 + `thumbnailUrl` 海报；IGN 图文页与少数派 SSR 页均返回 null（不误插卡片）；YouTube / B 站页面命中 `embed`（YouTube / 哔哩哔哩标签 + 海报）。IGN 适配器输出仍为副标题 + 「IGN视频」卡片 + 正文，无重复封面。
+  - 36 源离线回归：918 篇，noTime=0、escTitles=0、renderErr=3（既有已知）、latinFeeds=7、vidCards=102，与 v7.2bi 基线一致。
+  - 模拟器 rss35（API 35）：安装 v72bj，IGN《勇敢者游戏3：失控世界》片段卡片/页内 `<video>` 播放/全屏回退 WebView 播放器均正常；自建本地测试源（JSON-LD `VideoObject` 嵌套在 `NewsArticle.video` 中，无站点适配器）点开文章后自动插入 `kind=direct` 视频卡片、海报与正文封面无重复，点卡片页内 h264 解码播放，点「全屏」进入回退播放器正常播放；`FATAL EXCEPTION` 0。
+- 截图 6 张：`work/shots/v72bj/` 与 `smartisan-reader-rss/screenshots/v72bj/`（`00_ign_card` / `01_ign_inline_play` / `02_ign_fullscreen_fallback` / `03_generic_jsonld_card` / `04_generic_inline_play` / `05_generic_fullscreen`）。
+- 产物三处同步（`work/build/rss_signed_v72bj.apk` = 顶层 `锤子阅读-RSS版.apk` = 仓库 `build/锤子阅读-RSS版.apk`，20,073,530 字节，sha1 `b5dabb6957c2982801d42406e8cbd9ad51b04351`，sha256 `9962404e865ca8461f09126bcd5e01c4b57c4b798138980a9c8f277c7f48393f`，版本仍 `6.0.1 / 3084`）；源码 `RssVideoExtract.java`（新增）、`RssIgn.java`、`RssService.java` 已同步仓库镜像；按默认约定未升版本号、未提交、未推送。

@@ -14,6 +14,23 @@ import java.util.concurrent.TimeUnit;
 /** Feed subscription / refresh orchestration (blocking; call from a background thread). */
 public class RssService {
 
+    /** v7.2bf: short "open the app for the full story" stubs that must not replace a feed excerpt. */
+    private static final String[] APP_STUB_MARKERS = {
+            "打开界面新闻APP", "打开APP，查看原文", "打开App，查看原文",
+            "打开APP查看原文", "打开客户端查看原文", "请打开APP查看",
+            "下载客户端查看完整", "阅读全文请打开", "查看完整内容请打开"
+    };
+
+    public static boolean isAppStub(String plain) {
+        if (plain == null) return false;
+        String s = plain.replace('\u00a0', ' ').replaceAll("\\s+", "");
+        if (s.length() >= 400) return false;
+        for (int i = 0; i < APP_STUB_MARKERS.length; i++) {
+            if (s.contains(APP_STUB_MARKERS[i].replace(" ", ""))) return true;
+        }
+        return false;
+    }
+
     public static class ServiceException extends Exception {
         public ServiceException(String msg) {
             super(msg);
@@ -367,6 +384,15 @@ public class RssService {
         if (RssGcores.isGcoresUrl(item.link)) return true;
         // v7.2al: oschina pages are an SPA shell; the JSON API holds the article body
         if (RssOschina.isOschinaUrl(item.link)) return true;
+        // v7.2bi: IGN 中国 feeds only carry an excerpt; the page holds the body and, on video
+        // pages, the public mp4 renditions the in-article player needs.
+        if (RssIgn.isIgnUrl(item.link)) return true;
+        // v7.2bi: sspai video posts keep their player markup in the article API (video_code),
+        // which the server-rendered page omits; re-check posts until a video card is present.
+        if (RssSspai.isSspaiUrl(item.link)) {
+            String cur = item.content == null ? "" : item.content;
+            if (!cur.contains("rss-video") && !RssSspai.isKnownTextPost(item.link)) return true;
+        }
         // v7.2al: some feeds (什么值得买) are excerpt-only regardless of excerpt length
         if (RssSites.forceFullFetch(item.link)) return true;
         String content = item.content == null ? "" : item.content;
@@ -384,8 +410,10 @@ public class RssService {
         String plain = RssParser.plainText(content);
         boolean gcores = RssGcores.isGcoresUrl(item.link);
         boolean oschina = RssOschina.isOschinaUrl(item.link);
+        boolean ign = RssIgn.isIgnUrl(item.link);
+        boolean sspai = RssSspai.isSspaiUrl(item.link);
         boolean force = RssSites.forceFullFetch(item.link);
-        if (!gcores && !oschina && !force && plain.length() >= 240) return null;
+        if (!gcores && !oschina && !ign && !sspai && !force && plain.length() >= 240) return null;
         try {
             // v5.6.13: gcores pages only carry image placeholders / carousel chrome in static
             // HTML; its public JSON:API serves the structured Draft.js body instead. Fall back
@@ -399,6 +427,15 @@ public class RssService {
                 // v7.2al: oschina.net serves /news and /doc bodies from a public JSON API.
                 extracted = RssOschina.fetchHtml(item.link);
                 if (extracted != null && extracted.trim().length() > 0) structured = true;
+            } else if (ign) {
+                // v7.2bi: ign.com.cn pages hold the body and (on video pages) the mp4 data.
+                extracted = RssIgn.fetchHtml(item.link);
+                if (extracted != null && extracted.trim().length() > 0) structured = true;
+            } else if (sspai) {
+                // v7.2bi: sspai video posts expose their player in the article API; text posts
+                // return "" here and keep the generic page extraction below.
+                extracted = RssSspai.fetchHtml(item.link);
+                if (extracted != null && extracted.trim().length() > 0) structured = true;
             }
             // v5.6.14: the API body is authoritative even when the stored feed description is
             // a long page dump (which the old length check refused to replace), and is matched
@@ -411,16 +448,29 @@ public class RssService {
                 return extracted;
             }
             if (!force && plain.length() >= 240) return null;
+            String pageHtml = null;
+            String pageUrl = null;
             if (extracted == null || extracted.trim().length() == 0) {
                 // v7.2al: forced article fetches (什么值得买) use a desktop browser UA; the source
                 // answers the app's mobile UA with an anti-bot probe page instead of the article.
                 RssFetcher.Response resp = force ? RssFetcher.fetchPage(item.link) : RssFetcher.fetchQuick(item.link);
-                String html = RssFetcher.decode(resp.data, resp.contentType);
-                extracted = RssFetcher.extractArticle(html, resp.finalUrl);
+                pageHtml = RssFetcher.decode(resp.data, resp.contentType);
+                pageUrl = resp.finalUrl != null && resp.finalUrl.trim().length() > 0
+                        ? resp.finalUrl : item.link;
+                extracted = RssFetcher.extractArticle(pageHtml, pageUrl);
             }
             String exPlain = RssParser.plainText(extracted);
-            // Generic extraction must still be meaningfully longer than the feed excerpt.
-            boolean better = exPlain.length() > plain.length() + 80;
+            // v7.2bf: generic extraction must be meaningfully longer than the feed excerpt AND must
+            // not be a short "open the app" stub (e.g. jiemian serves 204 chars of nav + app promo).
+            boolean better = exPlain.length() > plain.length() + 80 && !isAppStub(exPlain);
+            // v7.2bj: generic page-level video extraction. Many sites describe their video only
+            // in JSON-LD VideoObject / embedded JSON (mediaFiles, contentUrl, playUrl) / og:video
+            // instead of a <video> element; insert a playable card ahead of the body. The length
+            // comparison above ran before insertion so the card does not skew the "better" check.
+            if (better && pageHtml != null && extracted != null
+                    && !extracted.contains("data-rss-video")) {
+                extracted = RssVideoExtract.attachCard(extracted, pageHtml, pageUrl, item.image);
+            }
             if (better) {
                 // v5.0: the original feed HTML is kept in raw_content (updateArticleContent stores
                 // it before overwriting); the in-memory item keeps it too.

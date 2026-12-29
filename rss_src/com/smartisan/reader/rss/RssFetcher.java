@@ -933,6 +933,19 @@ public class RssFetcher {
                         && meta.author.toLowerCase(Locale.US).contains(host)) meta.author = "";
             }
             cleanBodyChrome(best);
+            // v7.2az: some feeds inline multi-megabyte PNGs as data: URIs (e.g. qbitai).
+            // Strip them at extraction time so SQLite never stores a 2MB base64 blob; tiny
+            // inline icons are kept. RssLayout.normalizeImages applies the same guard to
+            // feeds that already ship full HTML.
+            for (Element img : new ArrayList<Element>(best.getElementsByTag("img"))) {
+                String src = img.attr("src").trim();
+                if (!src.startsWith("data:") || src.length() <= 65536) continue;
+                Element par = img.parent();
+                img.remove();
+                if (par != null && "figure".equals(par.tagName())
+                        && par.getElementsByTag("img").isEmpty()
+                        && par.text().trim().length() == 0) par.remove();
+            }
             String out = best.html();
             // ---- header roles: subtitle, byline, cover (in that reading order) ----
             String title = meta.headline == null ? "" : meta.headline.trim();

@@ -240,6 +240,8 @@ final class RssLandscapeArticle {
         // the WebView compositor behind the native panel (true 60fps scroll/page tracking).
         sb.append(RssLandscapeGlass.runtimeJs());
         sb.append("</script>");
+        // v7.2aw: delegated tap handler for in-article video cards
+        sb.append("<script>").append(RssVideo.clickJs()).append("</script>");
         sb.append("</body></html>");
         return sb.toString();
     }

@@ -1,10 +1,21 @@
 # 更新日志 · CHANGELOG
 
-版本号规则：`versionName` 随功能迭代递增，`versionCode` 从 3000 起逐版 +1（当前 `6.0.1 / 3084`）。
+版本号规则：`versionName` 随功能迭代递增，`versionCode` 从 3000 起逐版 +1（当前 `6.0.2 / 3085`）。
 
 > 说明：v1–v5.2 是项目的早期探索阶段（RSS 解析、首页列表、文章页、AI 重排版规则引擎、
 > 字号拆分、内置思源字体、图注居中、深色模式等），本文件自 v5.3 起逐版记录。
 > 更详细的逐版本验收记录见 [`eval/report.md`](eval/report.md)。
+
+## v6.0.2 / 3085（2026-12-29）
+
+- 版本号：`versionCode 3085 / versionName 6.0.2`（五处同步）。
+- 文章视频播放与主题化（v7.2aw）：新增 `RssVideo` 卡片模型与 `RssVideoActivity` 全屏播放器（直链 TextureView+MediaPlayer，embed/page 视频 WebView），把 `<video>` / enclosure / 常见 iframe / 视频页链接统一归一为 `div.rss-video` 卡片；播放器顶栏、错误卡片、圆钮与进度条适配应用浅深主题令牌，两份清单注册播放器。
+- 阅读页内联播放与机核视频（v7.2ax / v7.2ay）：点卡片在文章 WebView 内直接展开 `<video>` / `<iframe>` 播放，「×」恢复卡片、「全屏」进播放器；机核视频页走 `vod-file-id` + `play-auth` 与阿里云 prismplayer 2.13.2 页内播放；修复 Engadget 封面与正文同图重复、旧版 jsoup 真机 `NoSuchMethodError`。
+- 站点适配器（v7.2bi）：新增 `RssIgn`（IGN 中国视频页 `data-json.mediaFiles` 720p 优先、deck 副标题、正文清理与懒图修复）与 `RssSspai`（少数派 `/api/v1/article/info/get` 视频帖 `video_code` B 站 embed + summary 副标题，图文帖保持通用抓取）；`RssVideoActivity` 直链模式原生失败自动回退 WebView HTML5 播放器。
+- 通用视频抽取层（v7.2bj）：新增 `RssVideoExtract`，按序识别 `<video>/<source>`、元素 `data-*` 结构化 JSON、JSON-LD `VideoObject`（`@graph` / `contentUrl` / `embedUrl`）、`og:video`、已知 iframe、内联脚本结构化键与引号内媒体 URL 兜底；`RssService` 通用全文分支插卡并去除重复封面海报，`RssIgn` 复用该层，仅机核（令牌）与少数派（私有 API）保留专用适配器。
+- 推荐源、排版与全文质量（v7.2az–v7.2bh）：新增「设计美学」分类与英文设计源、补充国内优质推荐源并全量体检；修复时间字段解析、双重转义标题、App 桩页判定、英文排印字体栈与长英文串左对齐；标题升至 24px、字号联动、链接对比度提升至 5.27:1 并加下划线、图注 13px、小标题层级归一化与顶层重复段去重。
+- 回归：Unit50 **pass=1688 fail=0**（含版本同步断言）；36 源离线回归 918 篇与基线一致；模拟器 rss35（API 35）实测 IGN / 少数派 / 通用 JSON-LD 视频卡片、页内播放与全屏回退、排版与封面去重均正常，设置页显示「版本 6.0.2」，`FATAL EXCEPTION` 0；产物 20,073,530 字节，证书 SHA-1 `2c957481…` 不变；发布 Release v6.0.2。
+- 截图：`screenshots/v72aw`–`screenshots/v72bj` 与 `screenshots/v602`。
 
 ## v6.0.1 / 3084（2026-12-28）
 

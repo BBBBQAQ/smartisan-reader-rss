@@ -24,9 +24,9 @@ public class RssGcores {
     private static final String IMAGE_PARAMS =
             "?x-oss-process=image/resize,limit_1,m_mfit,w_2000/quality,q_90/format,webp";
 
-    /** {@code https://www.gcores.com/articles/167778} or {@code .../radios/223703} (query/fragment allowed). */
+    /** {@code https://www.gcores.com/articles/167778}, {@code .../radios/223703} or {@code .../videos/224019}. */
     private static final Pattern URL_RE = Pattern.compile(
-            "^https?://(?:www\\.)?gcores\\.com/(articles|radios)/(\\d+)(?:[/?#].*)?$",
+            "^https?://(?:www\\.)?gcores\\.com/(articles|radios|videos)/(\\d+)(?:[/?#].*)?$",
             Pattern.CASE_INSENSITIVE);
 
     private RssGcores() {
@@ -55,7 +55,80 @@ public class RssGcores {
         try {
             RssFetcher.Response r = RssFetcher.fetchApi(api);
             if (r == null || r.data == null) return "";
-            return render(RssFetcher.decode(r.data, r.contentType));
+            String json = RssFetcher.decode(r.data, r.contentType);
+            // v7.2aw: video pages get a playable card in front of their body
+            if (isVideoPage(url)) return renderVideo(json, url);
+            return render(json);
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    private static boolean isVideoPage(String url) {
+        if (url == null) return false;
+        Matcher m = URL_RE.matcher(url.trim());
+        return m.matches() && "videos".equalsIgnoreCase(m.group(1));
+    }
+
+    /**
+     * v7.2aw: gcores video pages (/videos/<id>). The RSS item only carries a cover and a short
+     * description; the JSON:API serves the body. The stream itself plays on the gcores page
+     * inside the in-app player, so the article opens with a video card followed by the text.
+     */
+    public static String renderVideo(String apiJson, String pageUrl) {
+        if (apiJson == null || apiJson.trim().length() == 0) return "";
+        try {
+            JSONObject root = new JSONObject(apiJson);
+            JSONObject data = root.optJSONObject("data");
+            JSONObject attrs = data == null ? null : data.optJSONObject("attributes");
+            if (attrs == null) return "";
+            String content = attrs.optString("content", "");
+            String html = "";
+            if (content.trim().length() > 0) {
+                html = draftToHtml(new JSONObject(content));
+            }
+            if (html.trim().length() == 0) {
+                String desc = attrs.optString("desc", "").trim();
+                if (desc.length() > 0) html = "<p>" + escapeHtml(desc) + "</p>";
+            }
+            String card = RssVideo.cardHtml(pageUrl, imageUrl(attrs.optString("thumb", "")), "page", "机核视频");
+            return card + html;
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    /**
+     * v7.2ay: resolves the inline playback credentials of a gcores video page. Gcores streams
+     * are Aliyun VOD assets protected by play-auth (no public mp4/m3u8), so the article page
+     * embeds Aliyun's H5 player inside the video card and needs the {@code vod-file-id} plus a
+     * fresh {@code play-auth} token. Runs on a background thread; returns a JSON object
+     * {@code {"vid":"...","playauth":"...","cover":"..."}} or "" on failure.
+     */
+    public static String inlineAuth(String pageUrl) {
+        if (pageUrl == null) return "";
+        Matcher m = URL_RE.matcher(pageUrl.trim());
+        if (!m.matches() || !"videos".equalsIgnoreCase(m.group(1))) return "";
+        String id = m.group(2);
+        try {
+            RssFetcher.Response mr = RssFetcher.fetchApi(API_BASE + "videos/" + id + "/media");
+            if (mr == null || mr.data == null) return "";
+            JSONObject mroot = new JSONObject(RssFetcher.decode(mr.data, mr.contentType));
+            JSONObject mdata = mroot.optJSONObject("data");
+            JSONObject mattrs = mdata == null ? null : mdata.optJSONObject("attributes");
+            String vid = mattrs == null ? "" : mattrs.optString("vod-file-id", "").trim();
+            if (vid.length() == 0) return "";
+            RssFetcher.Response ar = RssFetcher.fetchJson(
+                    API_BASE + "medias/protected/videos/" + id + "/play-auth");
+            if (ar == null || ar.data == null) return "";
+            JSONObject aroot = new JSONObject(RssFetcher.decode(ar.data, ar.contentType));
+            String auth = aroot.optString("play-auth", "").trim();
+            if (auth.length() == 0) return "";
+            JSONObject out = new JSONObject();
+            out.put("vid", vid);
+            out.put("playauth", auth);
+            out.put("cover", aroot.optString("cover-url", "").trim());
+            return out.toString();
         } catch (Throwable t) {
             return "";
         }

@@ -10,8 +10,14 @@ import org.jsoup.select.Elements;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Calendar;
 import java.util.Locale;
+import java.util.Set;
+import java.util.TimeZone;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class RssParser {
 
@@ -46,6 +52,8 @@ public class RssParser {
             "yyyy/MM/dd HH:mm:ss",
             "yyyy/MM/dd"
     };
+    /** v7.2be: some feeds (e.g. tech.meituan.com) omit date tags but carry /YYYY/MM/DD/ in links. */
+    private static final Pattern URL_DATE_RE = Pattern.compile("/(20\\d{2})/(\\d{1,2})/(\\d{1,2})(?:/|$)");
 
     public static ParsedFeed parse(String xml, String baseUrl) throws ParseException {
         if (xml == null || xml.trim().length() == 0) {
@@ -109,7 +117,7 @@ public class RssParser {
 
     private static RssItem parseRssItem(Element item, String baseUrl) {
         RssItem it = new RssItem();
-        it.title = firstText(item, "title");
+        it.title = decodeDoubleEntities(firstText(item, "title"));
         if (it.title == null || it.title.trim().length() == 0) it.title = "(无标题)";
         it.link = firstText(item, "link");
         if (it.link == null || it.link.trim().length() == 0) it.link = firstText(item, "guid");
@@ -120,10 +128,8 @@ public class RssParser {
         it.author = RssSites.cleanAuthor(author, it.link);
         // v7.2al: drop site-specific title suffixes (e.g. cnblogs "标题 - 作者")
         it.title = RssSites.cleanTitle(it.title, it.author, it.link);
-        String pub = firstText(item, "pubDate");
-        if (pub == null) pub = firstText(item, "dc:date");
-        if (pub == null) pub = firstText(item, "date");
-        it.pubTime = parseDate(pub);
+        it.pubTime = parseDate(firstDateText(item));
+        if (it.pubTime <= 0) it.pubTime = dateFromUrl(it.link);
 
         String descHtml = htmlOf(item, "description");
         String contentHtml = htmlOf(item, "content:encoded");
@@ -142,6 +148,8 @@ public class RssParser {
         if (digest.length() > 0) summaryText = digest;
         it.summary = RssSites.cleanSummary(summaryText, it.link);
         it.image = RssSites.cleanCover(extractImage(item, it.content, rawBody, base), it.link);
+        // v7.2aw: enclosure-only videos and video-page links become playable cards
+        addVideoCards(it, item, base);
         it.guidKey = guid != null && guid.trim().length() > 0 ? guid.trim()
                 : (it.link != null && it.link.trim().length() > 0 ? it.link.trim() : it.title);
         return it;
@@ -149,7 +157,7 @@ public class RssParser {
 
     private static RssItem parseAtomEntry(Element entry, String baseUrl) {
         RssItem it = new RssItem();
-        it.title = firstText(entry, "title");
+        it.title = decodeDoubleEntities(firstText(entry, "title"));
         if (it.title == null || it.title.trim().length() == 0) it.title = "(无标题)";
         it.link = atomLink(entry, "alternate");
         if (it.link == null) it.link = firstText(entry, "link");
@@ -164,10 +172,8 @@ public class RssParser {
         it.author = RssSites.cleanAuthor(author, it.link);
         // v7.2al: drop site-specific title suffixes (e.g. cnblogs "标题 - 作者")
         it.title = RssSites.cleanTitle(it.title, it.author, it.link);
-        String pub = firstText(entry, "published");
-        if (pub == null) pub = firstText(entry, "updated");
-        if (pub == null) pub = firstText(entry, "issued");
-        it.pubTime = parseDate(pub);
+        it.pubTime = parseDate(firstDateText(entry));
+        if (it.pubTime <= 0) it.pubTime = dateFromUrl(it.link);
 
         String contentHtml = htmlOf(entry, "content");
         String summaryHtml = htmlOf(entry, "summary");
@@ -181,9 +187,92 @@ public class RssParser {
         if (digest.length() > 0) summaryText = digest;
         it.summary = RssSites.cleanSummary(summaryText, it.link);
         it.image = RssSites.cleanCover(extractImage(entry, it.content, rawBody, base), it.link);
+        // v7.2aw: enclosure-only videos and video-page links become playable cards
+        addVideoCards(it, entry, base);
         it.guidKey = id != null && id.trim().length() > 0 ? id.trim()
                 : (it.link != null && it.link.trim().length() > 0 ? it.link.trim() : it.title);
         return it;
+    }
+
+    /** v7.2aw: enclosure / media:content / Atom enclosure video URLs of an item. */
+    private static List<String> videoEnclosures(Element item, String base) {
+        List<String> out = new ArrayList<String>();
+        if (item == null) return out;
+        for (Element e : item.getElementsByTag("enclosure")) {
+            String url = e.attr("url").trim();
+            String type = e.attr("type").trim();
+            if (url.length() == 0) continue;
+            String abs = RssVideo.absUrl(url, base);
+            if (RssVideo.isPlayable(abs, type)) addUniqueVideo(out, abs);
+        }
+        for (Element e : item.getElementsByTag("media:content")) {
+            String url = e.attr("url").trim();
+            String type = e.attr("type").trim();
+            String medium = e.attr("medium").trim();
+            if (url.length() == 0) continue;
+            String abs = RssVideo.absUrl(url, base);
+            boolean video = "video".equalsIgnoreCase(medium) || RssVideo.isVideoType(type);
+            if (video && RssVideo.isHttp(abs)) addUniqueVideo(out, abs);
+        }
+        for (Element e : item.select("link")) {
+            String rel = e.attr("rel").trim();
+            String href = e.attr("href").trim();
+            if (!"enclosure".equalsIgnoreCase(rel) || href.length() == 0) continue;
+            String abs = RssVideo.absUrl(href, base);
+            if (RssVideo.isPlayable(abs, e.attr("type").trim())) addUniqueVideo(out, abs);
+        }
+        return out;
+    }
+
+    private static void addUniqueVideo(List<String> out, String url) {
+        String key = RssVideo.normKey(url);
+        for (String u : out) {
+            if (RssVideo.normKey(u).equals(key)) return;
+        }
+        out.add(url);
+    }
+
+    private static boolean hasCardKind(String content, String kind) {
+        if (content == null || content.indexOf("rss-video") < 0) return false;
+        try {
+            Document d = Jsoup.parseBodyFragment(content);
+            for (Element card : d.select(".rss-video")) {
+                if (kind.equals(card.attr("data-rss-kind"))) return true;
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    /**
+     * v7.2aw: prepends video cards for media the feed exposes outside the body HTML:
+     * {@code <enclosure type="video/mp4">} / {@code media:content} entries that have no inline
+     * {@code <video>} counterpart, and video-page links (机核视频 / 哔哩哔哩 / YouTube ...).
+     */
+    private static void addVideoCards(RssItem it, Element item, String base) {
+        if (it == null) return;
+        String content = it.content == null ? "" : it.content;
+        StringBuilder prefix = new StringBuilder();
+        List<String> vids = videoEnclosures(item, base);
+        if (vids.size() > 0) {
+            Set<String> present = new HashSet<String>();
+            try {
+                Document d = Jsoup.parseBodyFragment(content, base == null ? "" : base);
+                for (Element card : d.select(".rss-video")) {
+                    present.add(RssVideo.normKey(card.attr("data-rss-video")));
+                }
+            } catch (Throwable ignored) {
+            }
+            for (int i = vids.size() - 1; i >= 0; i--) {
+                String v = vids.get(i);
+                if (present.contains(RssVideo.normKey(v))) continue;
+                prefix.insert(0, RssVideo.cardHtml(v, it.image, "direct", "视频"));
+            }
+        }
+        if (RssVideo.isVideoPageUrl(it.link) && !hasCardKind(content, "page")) {
+            prefix.insert(0, RssVideo.cardHtml(it.link, it.image, "page", RssVideo.pageLabel(it.link)));
+        }
+        if (prefix.length() > 0) it.content = prefix.toString() + content;
     }
 
     private static String atomLink(Element parent, String rel) {
@@ -218,6 +307,61 @@ public class RssParser {
         String t = el.text();
         if (t == null) t = el.data();
         return t == null ? null : t.trim();
+    }
+
+    /**
+     * v7.2bf: some feeds (e.g. Core77) double-escape entities in <title> (&amp;amp;), so XML
+     * parsing leaves a literal "&amp;" that the article page displays verbatim. Decode up to two
+     * passes only when an entity-looking sequence is present.
+     */
+    private static String decodeDoubleEntities(String s) {
+        if (s == null || s.indexOf('&') < 0) return s;
+        String t = s;
+        for (int i = 0; i < 2; i++) {
+            String next = Jsoup.parseBodyFragment(t).text();
+            if (next == null || next.equals(t)) break;
+            t = next;
+        }
+        return t;
+    }
+
+    /**
+     * v7.2be: resolves publication dates across RSS/Atom namespace prefixes (e.g. a10:updated,
+     * dc:date) by local tag name, so feeds that only emit prefixed date tags no longer lose the
+     * article timestamp. Order preserves the historical preference (pubDate/published first).
+     */
+    private static String firstDateText(Element parent) {
+        if (parent == null) return null;
+        String[] prefs = {"pubdate", "published", "date", "updated", "issued", "created"};
+        for (String want : prefs) {
+            for (Element c : parent.children()) {
+                String name = c.tagName();
+                if (name == null) continue;
+                int colon = name.lastIndexOf(':');
+                String local = colon >= 0 ? name.substring(colon + 1) : name;
+                if (!local.equalsIgnoreCase(want)) continue;
+                String t = c.text();
+                if (t == null) t = c.data();
+                if (t != null && t.trim().length() > 0) return t.trim();
+            }
+        }
+        return null;
+    }
+
+    /** v7.2be: falls back to a /YYYY/MM/DD/ path segment when the feed carries no date tag. */
+    public static long dateFromUrl(String url) {
+        if (url == null) return 0L;
+        Matcher m = URL_DATE_RE.matcher(url);
+        if (!m.find()) return 0L;
+        try {
+            Calendar cal = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+            cal.clear();
+            cal.set(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)) - 1,
+                    Integer.parseInt(m.group(3)));
+            return cal.getTimeInMillis();
+        } catch (Exception ignored) {
+            return 0L;
+        }
     }
 
     /**
@@ -388,7 +532,8 @@ public class RssParser {
                 "data-original-src", "data-echo", "data-url", "srcset", "alt", "title");
         w.addAttributes("a", "target", "rel");
         w.addAttributes("figure", "class");
-        w.addAttributes("div", "class");
+        // v7.2aw: reader video cards (see RssVideo) carry their media URL / poster / provider
+        w.addAttributes("div", "class", "data-rss-video", "data-rss-poster", "data-rss-kind", "data-rss-label");
         w.addAttributes("span", "class");
         w.addAttributes("p", "class", "style");
         // v5.3.2: keep breadcrumb/category list classes so the cleaner can recognise a
@@ -601,6 +746,40 @@ public class RssParser {
     }
 
     /**
+     * v7.2aw: turns {@code <video>} elements and known third-party video player iframes into
+     * safe reader video cards (RssVideo). Unknown iframes are still dropped.
+     */
+    private static void convertVideoNodes(Document frag, String base) {
+        if (frag == null) return;
+        for (Element v : new ArrayList<Element>(frag.select("video"))) {
+            if (v.parent() == null) continue;
+            String src = RssVideo.videoSource(v, base);
+            String poster = RssVideo.absUrl(v.attr("poster"), base);
+            String label = v.attr("title").trim();
+            if (label.length() == 0) label = "视频";
+            if (RssVideo.isHttp(src)) {
+                v.replaceWith(RssVideo.cardElement(base, src, poster, "direct", label));
+            } else {
+                Element a = v.select("a[href]").first();
+                if (a != null && RssVideo.isHttp(RssVideo.absUrl(a.attr("href"), base))) {
+                    v.replaceWith(a);
+                } else {
+                    v.remove();
+                }
+            }
+        }
+        for (Element f : new ArrayList<Element>(frag.select("iframe"))) {
+            if (f.parent() == null) continue;
+            String[] info = RssVideo.embedInfo(f.attr("src"));
+            if (info != null) {
+                f.replaceWith(RssVideo.cardElement(base, info[0], "", "embed", info[1]));
+            } else {
+                f.remove();
+            }
+        }
+    }
+
+    /**
      * Sanitizes article body HTML while resolving relative URLs against base.
      */
     public static String sanitize(String bodyHtml, String base) {
@@ -642,6 +821,12 @@ public class RssParser {
             // v4.3: tidy messy feed markup before whitespace cleaning so the reading page
             // keeps a consistent rhythm (see the app.css normalisation rules as well).
             tidyMarkup(frag);
+            // v7.2aw: keep playable video as reader cards instead of letting the whitelist
+            // strip the media attributes / dropping embeds entirely.
+            try {
+                convertVideoNodes(frag, base);
+            } catch (Exception ignored) {
+            }
             html = frag.body().html();
         } catch (Exception ignored) {
         }

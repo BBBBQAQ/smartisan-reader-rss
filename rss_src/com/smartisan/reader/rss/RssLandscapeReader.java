@@ -122,6 +122,8 @@ final class RssLandscapeReader {
             "var dt=Math.max(1,Date.now()-t0);",
             "if(!horiz){",
             "if(!moved&&Math.abs(dx)<8&&dt<500){",
+            // v7.2aw: a tap on a video card opens the player; do not also toggle the menu
+            "var vt=e&&e.target;if(vt&&vt.closest&&vt.closest('.rss-video')){dx=0;moved=false;horiz=false;return;}",
             "try{if(window.RssReader&&window.RssReader.onTap)window.RssReader.onTap();}catch(err){}",
             "}",
             "return;",

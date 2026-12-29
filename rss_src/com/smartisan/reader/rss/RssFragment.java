@@ -2435,6 +2435,11 @@ public class RssFragment extends a implements RssBus.Listener {
         ws.setDisplayZoomControls(false);
         ws.setTextZoom(100);
         ws.setCacheMode(WebSettings.LOAD_DEFAULT);
+        // v7.2ax: inline video / iframe players expand in place and start after the card tap
+        try {
+            ws.setMediaPlaybackRequiresUserGesture(false);
+        } catch (Throwable ignored) {
+        }
         try {
             if (Build.VERSION.SDK_INT >= 21) {
                 ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
@@ -3626,6 +3631,51 @@ public class RssFragment extends a implements RssBus.Listener {
 
     /** v7.2c / v7.2f: JS bridge (tap -> header toggle; paragraph list -> AI translation). */
     private final class LandReaderBridge {
+        /** v7.2aw: an in-article video card was tapped; opens the in-app player. */
+        @JavascriptInterface
+        public void playVideo(final String url, final String poster, final String label, final String kind) {
+            final Activity a = getActivity();
+            if (a == null) return;
+            runOnUi(new Runnable() {
+                @Override
+                public void run() {
+                    if (viewDestroyed || a.isFinishing()) return;
+                    RssVideoActivity.open(a, url, poster, label, kind,
+                            landArticle != null ? landArticle.title : "");
+                }
+            });
+        }
+
+        /** v7.2ay: gcores inline playback credentials (see RssArticleActivity.ScrollBridge). */
+        @JavascriptInterface
+        public void resolveGcores(final String url, final String token) {
+            final Activity a = getActivity();
+            if (a == null) return;
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    final String json = RssGcores.inlineAuth(url);
+                    final String tok = token == null ? "" : token;
+                    runOnUi(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (viewDestroyed || a.isFinishing() || landArticleWeb == null) return;
+                            String js = "window.RssVideoInline&&window.RssVideoInline."
+                                    + (json != null && json.length() > 0
+                                    ? "resolve(" + org.json.JSONObject.quote(tok) + ","
+                                    + org.json.JSONObject.quote(json) + ")"
+                                    : "fail(" + org.json.JSONObject.quote(tok) + ")") + ";";
+                            try {
+                                if (Build.VERSION.SDK_INT >= 19) landArticleWeb.evaluateJavascript(js, null);
+                                else landArticleWeb.loadUrl("javascript:" + js);
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                    });
+                }
+            }, "rss-gcores-inline").start();
+        }
+
         @JavascriptInterface
         public void onTap() {
             runOnUi(new Runnable() {

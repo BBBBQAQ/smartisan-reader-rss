@@ -283,7 +283,7 @@ public final class RssSites {
 
     /** 量子位: page container starts with a text logo, site byline/date and ends with copyright. */
     private static void cleanQbitai(Element body, String title) {
-        for (Element e : new ArrayList<Element>(body.select(".wx_img, .article_info"))) {
+        for (Element e : new ArrayList<Element>(body.select(".wx_img, .article_info, .line_font"))) {
             if (attached(e, body)) e.remove();
         }
         String nt = norm(title);
@@ -307,7 +307,11 @@ public final class RssSites {
                     || t.contains("观点仅为原作者所有")
                     || t.contains("版权所有，未经授权不得以任何形式转载")
                     || t.contains("违者必究");
-            if (byline || copyright) p.remove();
+            // v7.2az: the early-brief template appends a call-to-action / sign-off block.
+            boolean promo = t.contains("一键三连") || t.contains("欢迎在评论区留下你的想法")
+                    || t.contains("点亮星标") || t.contains("科技前沿进展每日见")
+                    || t.matches("—\\s*完\\s*—");
+            if (byline || copyright || promo) p.remove();
         }
     }
 

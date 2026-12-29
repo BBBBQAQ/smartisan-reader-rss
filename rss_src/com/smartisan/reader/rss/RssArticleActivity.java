@@ -1095,6 +1095,11 @@ public class RssArticleActivity extends BaseActivity {
         ws.setDisplayZoomControls(false);
         ws.setTextZoom(100);
         ws.setCacheMode(WebSettings.LOAD_DEFAULT);
+        // v7.2ax: inline video / iframe players expand in place and start after the card tap
+        try {
+            ws.setMediaPlaybackRequiresUserGesture(false);
+        } catch (Throwable ignored) {
+        }
         // v4.7: feed bodies mix http images into an https-ish page; the WebView must not block them.
         try {
             if (Build.VERSION.SDK_INT >= 21) ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
@@ -1457,6 +1462,8 @@ public class RssArticleActivity extends BaseActivity {
         sb.append("rep();})();</script>");
         sb.append("</div>");
         sb.append("<div id=\"rss-frost\"></div>");
+        // v7.2aw: delegated tap handler for in-article video cards
+        sb.append("<script>").append(RssVideo.clickJs()).append("</script>");
         sb.append("</body></html>");
         return sb.toString();
     }
@@ -3857,6 +3864,54 @@ public class RssArticleActivity extends BaseActivity {
         @JavascriptInterface
         public void frostReady() {
             onFrostReadyReported(owner);
+        }
+
+        /** v7.2aw: an in-article video card was tapped; opens the in-app player. */
+        @JavascriptInterface
+        public void playVideo(final String url, final String poster, final String label, final String kind) {
+            if (owner == null || owner != webView) return;
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (isFinishing() || isDestroyed()) return;
+                    RssVideoActivity.open(RssArticleActivity.this, url, poster, label, kind,
+                            item != null ? item.title : "");
+                }
+            });
+        }
+
+        /**
+         * v7.2ay: a gcores video card asked for inline playback. Fetches the Aliyun VOD vid and
+         * play-auth on a background thread, then hands the credentials back to the page script
+         * (which embeds the official H5 player inside the card) or reports failure so the page
+         * falls back to the fullscreen player.
+         */
+        @JavascriptInterface
+        public void resolveGcores(final String url, final String token) {
+            if (owner == null || owner != webView) return;
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    final String json = RssGcores.inlineAuth(url);
+                    final String tok = token == null ? "" : token;
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (isFinishing() || isDestroyed() || webView == null) return;
+                            String js = "window.RssVideoInline&&window.RssVideoInline."
+                                    + (json != null && json.length() > 0
+                                    ? "resolve(" + org.json.JSONObject.quote(tok) + ","
+                                    + org.json.JSONObject.quote(json) + ")"
+                                    : "fail(" + org.json.JSONObject.quote(tok) + ")") + ";";
+                            try {
+                                if (Build.VERSION.SDK_INT >= 19) webView.evaluateJavascript(js, null);
+                                else webView.loadUrl("javascript:" + js);
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                    });
+                }
+            }, "rss-gcores-inline").start();
         }
     }
 

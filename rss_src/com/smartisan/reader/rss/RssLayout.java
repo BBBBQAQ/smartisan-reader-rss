@@ -291,6 +291,11 @@ public final class RssLayout {
             "tags", "tag-list", "post-tags", "entry-tags", "article-tags", "tagcloud", "keywords",
             "categories", "cat-links", "post-categories", "tag-links"));
 
+    // v7.2bh: a long unbreakable ASCII run (file path, identifier, bare URL) inside a CJK
+    // paragraph makes justified text stretch the surrounding glyphs; such paragraphs are
+    // switched to left alignment like the existing long-link paragraphs.
+    private static final Pattern LONG_ASCII_TOKEN_RE = Pattern.compile("[A-Za-z0-9_\\-./:%#@?=&+~]{24,}");
+
     private static final Pattern RELATED_RE = Pattern.compile(
             "(相关阅读|相关文章|相关推荐|延伸阅读|推荐阅读|猜你喜欢|热门文章|热门推荐|往期回顾|往期精选|更多精彩"
                     + "|你可能还喜欢|精彩推荐|阅读推荐|好文推荐|新闻精选|更多新闻|相关新闻|热点推荐|精彩内容"
@@ -1124,6 +1129,19 @@ public final class RssLayout {
                 } catch (Throwable ignored) {
                 }
             }
+            // v7.2az: some feeds (e.g. qbitai) inline megabyte-sized PNGs as data: URIs.
+            // Storing those in SQLite and handing them to the WebView inflates a single article
+            // to >1MB of HTML, so drop oversized inline images but keep tiny icons/sprites.
+            if (src.startsWith("data:") && src.length() > 65536) {
+                Element par = img.parent();
+                img.remove();
+                if (par != null && "figure".equals(par.tagName())
+                        && par.getElementsByTag("img").isEmpty()
+                        && par.text().trim().length() == 0) {
+                    par.remove();
+                }
+                continue;
+            }
             // strip srcset once src is decided (avoids the WebView picking a stale candidate)
             img.removeAttr("srcset");
             img.removeAttr("data-src");
@@ -1296,6 +1314,7 @@ public final class RssLayout {
         // 2) a short caption-like line right below an image block (no caption class at all)
         for (Element img : new ArrayList<Element>(body.getElementsByTag("img"))) {
             if (!attached(img, body)) continue;
+            if (inVideoCard(img)) continue;
             Element blk = imageBlock(img);
             if (blk.hasClass("rss-cap")) continue;
             Element sib = blk.nextElementSibling();
@@ -1386,6 +1405,8 @@ public final class RssLayout {
         }
         for (Element img : new ArrayList<Element>(body.getElementsByTag("img"))) {
             if (!attached(img, body)) continue;
+            // v7.2aw: keep video card posters out of figure wrapping
+            if (inVideoCard(img)) continue;
             Element par = img.parent();
             if (par != null && "figure".equals(par.tagName().toLowerCase(Locale.US)) && attached(par, body)) continue;
             // leave images inside tables / code / text links alone: a <figure> there would break the host block
@@ -1455,6 +1476,59 @@ public final class RssLayout {
         }
     }
 
+    /**
+     * v7.2bg: keeps the visual hierarchy of section headings consistent across feeds. Some
+     * sources start their body at {@code <h3>} (or deeper) instead of {@code <h2>}; without
+     * promotion the top-level section heading would render smaller than a later {@code <h2>}.
+     * Shift every heading up so the shallowest heading in the body is always {@code <h2>}.
+     */
+    private static void normalizeHeadingLevels(Element body) {
+        if (body == null) return;
+        int min = 7;
+        for (Element h : body.select("h1,h2,h3,h4,h5,h6")) {
+            if (!attached(h, body)) continue;
+            String tag = h.tagName().toLowerCase(Locale.US);
+            if (tag.length() != 2) continue;
+            int lvl = tag.charAt(1) - '0';
+            if (lvl >= 1 && lvl <= 6 && lvl < min) min = lvl;
+        }
+        if (min > 6 || min <= 2) return;
+        int delta = min - 2;
+        for (Element h : new ArrayList<Element>(body.select("h1,h2,h3,h4,h5,h6"))) {
+            if (!attached(h, body)) continue;
+            String tag = h.tagName().toLowerCase(Locale.US);
+            if (tag.length() != 2) continue;
+            int lvl = tag.charAt(1) - '0';
+            if (lvl < 1 || lvl > 6) continue;
+            int nl = lvl - delta;
+            if (nl < 2) nl = 2;
+            if (nl > 6) nl = 6;
+            if (nl != lvl) h.tagName("h" + nl);
+        }
+    }
+
+    /**
+     * v7.2bg: exact duplicate prose paragraphs (feeds that repeat the lede at the top and
+     * bottom, newsletter boilerplate printed twice, repeated promo lines) are kept only once.
+     * List items, table cells, quotes and captions are left alone: repeated short labels there
+     * are structural, not duplication.
+     */
+    private static void dedupeParagraphs(Element body) {
+        if (body == null) return;
+        java.util.HashSet<String> seen = new java.util.HashSet<String>();
+        for (Element p : new ArrayList<Element>(body.getElementsByTag("p"))) {
+            if (!attached(p, body)) continue;
+            if (p.select("img,video,iframe,table,pre").size() > 0) continue;
+            Element par = p.parent();
+            String pt = par == null ? "" : par.tagName().toLowerCase(Locale.US);
+            if (pt.equals("li") || pt.equals("td") || pt.equals("th") || pt.equals("blockquote")
+                    || pt.equals("figcaption") || pt.equals("figure")) continue;
+            String t = p.text().replace('\u00a0', ' ').replaceAll("\\s+", " ").trim();
+            if (t.length() < 40) continue;
+            if (!seen.add(t)) p.remove();
+        }
+    }
+
     /** v5.0: wraps tables / pre blocks so narrow screens can scroll them horizontally. */
     private static void wrapScrollables(Element body) {
         if (body == null) return;
@@ -1474,10 +1548,32 @@ public final class RssLayout {
         }
     }
 
-    /** v5.0: replaces unplayable video/audio with a readable fallback block (title + original link). */
+    /** v7.2aw: true when the element lives inside a reader video card (.rss-video). */
+    private static boolean inVideoCard(Element el) {
+        Element cur = el;
+        for (int i = 0; i < 8 && cur != null; i++, cur = cur.parent()) {
+            if (cur.hasClass("rss-video")) return true;
+        }
+        return false;
+    }
+
+    /**
+     * v5.0: replaces unplayable audio with a readable fallback block (title + original link).
+     * v7.2aw: a surviving {@code <video>} element becomes a playable reader video card.
+     */
     private static void fallbackMedia(Element body) {
         if (body == null) return;
-        for (Element m : new ArrayList<Element>(body.select("video,audio"))) {
+        for (Element m : new ArrayList<Element>(body.select("video"))) {
+            if (!attached(m, body)) continue;
+            String src = RssVideo.videoSource(m, body.baseUri());
+            String poster = RssVideo.absUrl(m.attr("poster"), body.baseUri());
+            if (RssVideo.isHttp(src)) {
+                m.replaceWith(RssVideo.cardElement(body.baseUri(), src, poster, "direct", "视频"));
+            } else {
+                m.remove();
+            }
+        }
+        for (Element m : new ArrayList<Element>(body.select("audio"))) {
             if (!attached(m, body)) continue;
             String src = m.attr("src").trim();
             String poster = m.attr("poster").trim();
@@ -1486,14 +1582,14 @@ public final class RssLayout {
                 Elements sources = m.select("source");
                 if (sources.size() > 0) src = sources.first().attr("src").trim();
             }
-            // keep playable direct sources (mp4/webm/mp3) with their poster; only fall back when
+            // keep playable direct sources (mp3/m4a) with their poster; only fall back when
             // the element carries no usable source at all (typical for RSS feeds)
             boolean usable = src.startsWith("http://") || src.startsWith("https://");
             if (usable && !poster.isEmpty()) {
                 // leave as is: WebView can show the poster/controls
                 continue;
             }
-            String label = title.length() > 0 ? title : ("video".equals(m.tagName().toLowerCase(Locale.US)) ? "视频" : "音频");
+            String label = title.length() > 0 ? title : "音频";
             Element box = new Element(org.jsoup.parser.Tag.valueOf("div"), body.baseUri());
             box.addClass("rss-media");
             Element a = new Element(org.jsoup.parser.Tag.valueOf("a"), body.baseUri());
@@ -1562,11 +1658,17 @@ public final class RssLayout {
             // A bare "_0122" is an identifier (The Verge photo sequence numbers), not a size —
             // stripping it would merge distinct frames, so single dash/underscore numbers stay.
             String next = base.replaceAll(
-                    "(?:[._@-]\\d{2,4}x\\d{2,4}|[._-](?:w|h)\\d{2,4}|@\\d+x|-\\d{2,4}-\\d{2,4}|\\.\\d{2,4}|-(?:small|medium|large|thumb|thumbnail|scaled|resized|original|default|preview|full))$",
+                    "(?:[._@-]\\d{2,4}x\\d{2,4}|[._-](?:w|h)\\d{2,4}|@\\d+x|-\\d{2,4}-\\d{2,4}|\\.\\d{2,4}|[._-](?:small|medium|large|thumb|thumbnail|scaled|resized|original|default|preview|full|sm|md|lg|xl))$",
                     "");
             if (next.equals(base)) break;
             base = next;
         }
+        // v7.2ax: Engadget serves the same gallery asset as "<name>-<id>.jpg" inside the article
+        // and as "l-<name>-<id>.jpg" (large variant) in the feed enclosure / og:image. Strip the
+        // leading "l-" size prefix so the cover and the in-body lead image collapse into one
+        // figure instead of showing the same picture twice at the top of the article.
+        String noL = base.replaceAll("^l-", "");
+        if (!noL.equals(base) && noL.length() >= 12) base = noL;
         return base;
     }
 
@@ -1745,15 +1847,41 @@ public final class RssLayout {
         String cover = coverUrl == null ? "" : coverUrl.trim();
         if (cover.length() > 0 && !isUsableCover(cover)) cover = "";
         Element target = null;
+        // v7.2ax: when the item cover is the same picture as a video card's poster, the card
+        // already shows it (with its play badge); inserting a separate cover figure would
+        // print the same image twice at the top of the article.
+        boolean coverInVideo = false;
         if (cover.length() > 0) {
             for (Element img : body.getElementsByTag("img")) {
                 if (!attached(img, body)) continue;
+                // v7.2aw: a video card poster is not the article cover
+                if (inVideoCard(img)) {
+                    if (sameImageUrl(img.attr("src"), cover)) coverInVideo = true;
+                    continue;
+                }
                 if (sameImageUrl(img.attr("src"), cover)) { target = img; break; }
+            }
+        }
+        // v7.2bg: when the cover picture is already the poster of a video card, a plain inline
+        // copy of the same picture (gcores ships both) would print it twice. Drop the copy and
+        // skip the separate cover figure; the card keeps showing the picture.
+        if (coverInVideo) {
+            target = null;
+            for (Element img : new ArrayList<Element>(body.getElementsByTag("img"))) {
+                if (!attached(img, body) || inVideoCard(img)) continue;
+                if (!sameImageUrl(img.attr("src"), cover)) continue;
+                Element par = img.parent();
+                img.remove();
+                if (par != null && par != body && "figure".equals(par.tagName().toLowerCase(Locale.US))
+                        && par.select("img").isEmpty()) {
+                    par.remove();
+                }
             }
         }
         if (target == null) {
             for (Element img : body.getElementsByTag("img")) {
                 if (!attached(img, body)) continue;
+                if (inVideoCard(img)) continue;
                 if (!nearTop(img, body, 4)) continue;
                 if (isJunkImage(img)) continue;
                 Element par = img.parent();
@@ -1776,12 +1904,13 @@ public final class RssLayout {
             String src = target.attr("src");
             for (Element img : new ArrayList<Element>(body.getElementsByTag("img"))) {
                 if (img == target || !attached(img, body)) continue;
+                if (inVideoCard(img)) continue;
                 if (!sameImageUrl(img.attr("src"), src)) continue;
                 Element f = img.parent();
                 if (f != null && f != body && "figure".equals(f.tagName().toLowerCase(Locale.US))) f.remove();
                 else img.remove();
             }
-        } else if (cover.length() > 0) {
+        } else if (cover.length() > 0 && !coverInVideo) {
             Element nf = new Element(org.jsoup.parser.Tag.valueOf("figure"), body.baseUri());
             nf.addClass("rss-cover");
             Element img = new Element(org.jsoup.parser.Tag.valueOf("img"), body.baseUri());
@@ -1871,6 +2000,7 @@ public final class RssLayout {
         // v5.0: never delete a figure/figcaption with the image, never delete a cover image.
         for (Element img : new ArrayList<Element>(body.getElementsByTag("img"))) {
             if (!attached(img, body)) continue;
+            if (inVideoCard(img)) continue;
             if (isJunkImage(img) && !isCoverImage(img) && !hasCaption(img)) {
                 Element p = img.parent();
                 img.remove();
@@ -1920,7 +2050,7 @@ public final class RssLayout {
             }
             checked++;
             // v7.0: header roles are never meta noise; a byline duplicating the feed author is dropped
-            if (el.hasClass("rss-subtitle") || el.hasClass("rss-cover")) continue;
+            if (el.hasClass("rss-subtitle") || el.hasClass("rss-cover") || el.hasClass("rss-video")) continue;
             if (el.hasClass("rss-byline")) {
                 if (author != null && author.trim().length() > 0 && sameAuthor(author, t)) {
                     el.remove();
@@ -1958,7 +2088,8 @@ public final class RssLayout {
                 String tag = el.tagName().toLowerCase(Locale.US);
                 if (!tag.equals("div") && !tag.equals("span") && !tag.equals("p")) continue;
                 if (el.select("img,table,video,pre,ul,ol,blockquote").size() > 0) continue;
-                if (el.hasClass("rss-subtitle") || el.hasClass("rss-byline") || el.hasClass("rss-cover")) continue;
+                if (el.hasClass("rss-subtitle") || el.hasClass("rss-byline") || el.hasClass("rss-cover")
+                        || el.hasClass("rss-video") || inVideoCard(el)) continue;
                 String t = el.text().replace('\u00a0', ' ').trim();
                 if (t.length() == 0 || t.length() > 60) continue;
                 if (el.select("a").size() > 1) continue;
@@ -2191,6 +2322,7 @@ public final class RssLayout {
             Set<String> seenSrc = new HashSet<String>();
             for (Element img : new ArrayList<Element>(body.getElementsByTag("img"))) {
                 if (!attached(img, body)) continue;
+                if (inVideoCard(img)) continue;
                 String src = img.attr("src").trim();
                 if (src.length() == 0) continue;
                 if (!seenSrc.add(src)) img.remove();
@@ -2218,6 +2350,9 @@ public final class RssLayout {
         // v5.3: unify the cleaned markup of every feed into the same reading skeleton
         // (h1 -> h2, plain images -> figure, captions inside figure, no inline styling).
         canonicalizeHtml(body);
+        // v7.2bg: consistent section-heading hierarchy and exact-duplicate paragraph removal
+        normalizeHeadingLevels(body);
+        dedupeParagraphs(body);
         // 5) final tidy: drop wrappers left empty after removals; unwrap figure that only
         // wraps a placeholder-free single image? (keep figures: they are semantic captions)
         for (Element el : new ArrayList<Element>(body.getAllElements())) {
@@ -2234,10 +2369,19 @@ public final class RssLayout {
             if (tag.equals("p") || tag.equals("div") || tag.equals("span") || tag.equals("section")
                     || tag.equals("li") || tag.equals("a") || tag.equals("figure") || tag.equals("ul")
                     || tag.equals("ol") || tag.equals("table")) {
-                if (el.text().replace('\u00a0', ' ').trim().length() == 0
+                // v7.2ba: .rss-video-play is an empty span drawn purely by CSS (the play
+                // disc on a posterless video card); the empty-tag sweep must keep it.
+                if (!el.hasClass("rss-video-play")
+                        && el.text().replace('\u00a0', ' ').trim().length() == 0
                         && el.select("img,table,video,iframe,hr,pre,svg,canvas,audio").size() == 0) {
                     el.remove();
                 }
+                continue;
+            }
+            // v7.2ax: Engadget wraps its lead image in <figure><source></source><source></source>
+            // <img/></figure>; jsoup keeps empty <source>/<track> stubs that serve no purpose
+            if (tag.equals("source") || tag.equals("track")) {
+                if (el.attr("src").trim().length() == 0) el.remove();
             }
         }
         // v5.0: table/code wrappers, media fallback and HTML safety run after cleanup
@@ -2264,6 +2408,17 @@ public final class RssLayout {
             }
             if (par == null || par == body) continue;
             par.addClass("rss-url");
+        }
+        // v7.2bh: also cover plain-text long ASCII tokens (not wrapped in <a>): paths, code
+        // identifiers and bare URLs inside CJK prose would otherwise stretch justified lines.
+        for (Element p : new ArrayList<Element>(body.getElementsByTag("p"))) {
+            if (!attached(p, body)) continue;
+            if (p.hasClass("rss-url") || p.hasClass("rss-cap") || p.hasClass("rss-subtitle")
+                    || p.hasClass("rss-byline") || p.hasClass("rss-author") || p.hasClass("rss-tr")
+                    || p.hasClass("rss-cap-before")) continue;
+            String t = p.text();
+            if (t == null || t.length() < 24) continue;
+            if (LONG_ASCII_TOKEN_RE.matcher(t).find()) p.addClass("rss-url");
         }
     }
 
@@ -2506,15 +2661,25 @@ public final class RssLayout {
         return String.valueOf(r);
     }
 
+    /** v7.2bh: rounds a base spacing value (px at fontScale 1) for the current reader font size. */
+    private static int sc(int v, float scale) {
+        return Math.round(v * scale);
+    }
+
     /**
      * Typography baseline shared by every article: a clear hierarchy of weight and size so
      * the page reads comfortably without looking noisy.
      */
-    private static void appendBaseTypography(StringBuilder sb, boolean night, float fontScale) {
+    private static void appendBaseTypography(StringBuilder sb, boolean night, float fontScale, boolean latin) {
         String headCol = night ? "#ededed" : "#343434";
         String strongCol = night ? "#e6e6e6" : "#222222";
         String accent = night ? "#7fa3f0" : "#4067cc";
-        sb.append("body{font-family:-apple-system,\"HarmonyOS Sans SC\",\"Noto Sans SC\",\"PingFang SC\",\"Helvetica Neue\",Roboto,sans-serif;}")
+        // v7.2bf: Latin-dominant articles use a Latin-first stack so Roboto (present on Android)
+        // renders the prose instead of CJK font Latin glyphs; CJK articles keep the system CJK stack.
+        String bodyFont = latin
+                ? "Roboto,\"Helvetica Neue\",\"Noto Sans\",Arial,sans-serif"
+                : "-apple-system,\"HarmonyOS Sans SC\",\"Noto Sans SC\",\"PingFang SC\",\"Helvetica Neue\",Roboto,sans-serif";
+        sb.append("body{font-family:").append(bodyFont).append(";}")
                 .append("body{font-weight:400;-webkit-font-smoothing:antialiased;}")
                 .append(".rss-wrapper .content{font-weight:400;letter-spacing:0.1px;}")
                 .append(".rss-wrapper .content h1{font-weight:700 !important;letter-spacing:0.2px;color:").append(headCol).append(" !important;}")
@@ -2561,8 +2726,10 @@ public final class RssLayout {
         // longer change the rendered typography, so every subscription reads the same.
         final float basePx = 16f;
         final float baseLh = 26f;
-        final int margin = 14;
-        final int listGap = 7;
+        // v7.2bh: spacing, captions, code and table type scale with the reader font size so the
+        // rhythm stays proportional at every step (13 / 14 / 16 / 18 / 20px body copy).
+        final int margin = Math.round(14 * fontScale);
+        final int listGap = Math.round(7 * fontScale);
         float p = basePx * fontScale;
         float lh = baseLh * fontScale;
         String textCol = night ? "#b8b8b8" : "#525252";
@@ -2573,9 +2740,18 @@ public final class RssLayout {
         // v5.6.11: auxiliary text (byline, captions) raised to meet WCAG AA contrast in both modes
         String faint = night ? "#9a9a9a" : "#6f6f6f";
         String borderCol = night ? "#3a3a3a" : "#e8e8e8";
+        // v7.2bh: inline links were #4c75da (4.32:1 on white, below WCAG AA 4.5:1) and relied on
+        // colour alone; a darker ink plus a thin underline restores contrast and makes links
+        // recognisable while scanning long articles.
+        String linkCol = night ? "#7fa3f0" : "#3f66cc";
+        String linkRule = night ? "rgba(127,163,240,.55)" : "rgba(63,102,204,.45)";
 
         StringBuilder sb = new StringBuilder(2048);
-        appendBaseTypography(sb, night, fontScale);
+        appendBaseTypography(sb, night, fontScale, latin);
+        sb.append(".rss-wrapper .content a{color:").append(linkCol)
+                .append(" !important;text-decoration:underline !important;text-decoration-thickness:1px !important;text-underline-offset:3px !important;text-decoration-color:")
+                .append(linkRule).append(" !important;}")
+                .append(".rss-wrapper .content a img{text-decoration:none !important;}");
         // ---- v6.0 reading preferences: article font family / weight / top whitespace / latin rhythm ----
         String ff = fontFamily == null ? "" : fontFamily.trim();
         if (ff.length() > 0) {
@@ -2629,9 +2805,12 @@ public final class RssLayout {
         }
         sb.append(".rss-wrapper .content strong,.rss-wrapper .content b{color:").append(strongCol).append(" !important;}");
         // title block: centered title, centered author line, then body
-        sb.append(".rss-wrapper .content h1{font-size:").append(px(21f * fontScale))
-                .append("px !important;line-height:").append(px(30f * fontScale))
-                .append("px !important;margin:6px 0 14px !important;text-align:center !important;color:")
+        // v7.2bh: 24px title against 20px h2 — a 1px difference left the headline visually
+        // level with section headings.
+        sb.append(".rss-wrapper .content h1{font-size:").append(px(24f * fontScale))
+                .append("px !important;line-height:").append(px(33f * fontScale))
+                .append("px !important;margin:").append(sc(6, fontScale)).append("px 0 ").append(sc(14, fontScale))
+                .append("px !important;text-align:center !important;color:")
                 .append(headCol).append(" !important;}");
         sb.append(".rss-wrapper .content .rss-author,.rss-wrapper .content .rss-byline{font-size:").append(px(13f * fontScale))
                 .append("px !important;line-height:").append(px(19f * fontScale))
@@ -2663,26 +2842,31 @@ public final class RssLayout {
         // weight, tighter tracking and an accent bar on the left of every heading level.
         String headAccent = night ? "#7fa3f0" : "#4067cc";
         sb.append(".rss-wrapper .content h2{font-size:").append(px(20f * fontScale)).append("px !important;line-height:")
-                .append(px(28f * fontScale)).append("px !important;margin:30px 0 12px !important;"
+                .append(px(28f * fontScale)).append("px !important;margin:").append(sc(30, fontScale)).append("px 0 ")
+                .append(sc(12, fontScale)).append("px !important;"
                         + "padding-left:11px !important;border-left:3px solid ").append(headAccent)
                 .append(" !important;letter-spacing:0.2px !important;}");
         sb.append(".rss-wrapper .content h3{font-size:").append(px(18f * fontScale)).append("px !important;line-height:")
-                .append(px(26f * fontScale)).append("px !important;margin:24px 0 10px !important;"
+                .append(px(26f * fontScale)).append("px !important;margin:").append(sc(24, fontScale)).append("px 0 ")
+                .append(sc(10, fontScale)).append("px !important;"
                         + "padding-left:10px !important;border-left:2.5px solid ").append(headAccent)
                 .append(" !important;letter-spacing:0.1px !important;}");
         // v5.6.11: lower heading levels stay at or above body size (16px) so the hierarchy never inverts
         sb.append(".rss-wrapper .content h4{font-size:").append(px(17f * fontScale)).append("px !important;line-height:")
-                .append(px(25f * fontScale)).append("px !important;margin:20px 0 8px !important;"
+                .append(px(25f * fontScale)).append("px !important;margin:").append(sc(20, fontScale)).append("px 0 ")
+                .append(sc(8, fontScale)).append("px !important;"
                         + "padding-left:9px !important;border-left:2px solid ").append(headAccent)
                 .append(" !important;}");
         sb.append(".rss-wrapper .content h5,.rss-wrapper .content h6{font-size:").append(px(16.5f * fontScale)).append("px !important;line-height:")
-                .append(px(24f * fontScale)).append("px !important;margin:18px 0 8px !important;"
+                .append(px(24f * fontScale)).append("px !important;margin:").append(sc(18, fontScale)).append("px 0 ")
+                .append(sc(8, fontScale)).append("px !important;"
                         + "padding-left:9px !important;border-left:2px solid ").append(headAccent)
                 .append(" !important;}");
         // v5.3.1: a bold-only paragraph acts as a section lead-in, never as body copy
         sb.append(".rss-wrapper .content p.rss-subhead{font-size:").append(px(17f * fontScale))
                 .append("px !important;line-height:").append(px(26f * fontScale))
-                .append("px !important;margin:22px 0 10px !important;color:").append(headCol)
+                .append("px !important;margin:").append(sc(22, fontScale)).append("px 0 ").append(sc(10, fontScale))
+                .append("px !important;color:").append(headCol)
                 .append(" !important;font-weight:600 !important;letter-spacing:0.1px !important;}");
         // blockquote: one canonical quiet quote (left hairline, no background)
         sb.append(".rss-wrapper .content blockquote,.rss-wrapper .content blockquote p{font-size:")
@@ -2718,19 +2902,30 @@ public final class RssLayout {
         // v5.4.1: every caption is a full-width centered block: the caption text is always
         // centered under the picture (never left-aligned by the p{text-align:left} base rule),
         // the block itself spans the column and its inner paragraph drops its body margins.
-        sb.append(capSel).append("{display:block !important;width:auto !important;font-size:12px !important;line-height:18px !important;color:")
+        // v7.2bh: captions scale with the body size (13px at default, never below 12px) so they
+        // no longer look tiny next to 18–20px text.
+        int capPx = Math.max(12, Math.round(13f * fontScale));
+        int capLh = Math.round(capPx * 1.45f);
+        sb.append(capSel).append("{display:block !important;width:auto !important;font-size:").append(capPx)
+                .append("px !important;line-height:").append(capLh).append("px !important;color:")
                 .append(faint).append(" !important;margin:6px 0 0 !important;padding:0 !important;text-align:center !important;text-indent:0 !important;}")
-                .append(capSel.replace(",", " *,")).append(" *{font-size:12px !important;line-height:18px !important;text-align:center !important;margin:0 !important;padding:0 !important;}")
+                .append(capSel.replace(",", " *,")).append(" *{font-size:").append(capPx)
+                .append("px !important;line-height:").append(capLh)
+                .append("px !important;text-align:center !important;margin:0 !important;padding:0 !important;}")
                 .append(".rss-wrapper .content p.caption:empty,.rss-wrapper .content figcaption:empty,.rss-wrapper .content .rss-cap:empty{display:none !important;}")
                 // an image directly followed by its caption keeps the caption tight under it
                 .append(".rss-wrapper .content img + .rss-cap,.rss-wrapper .content figure + .rss-cap{margin-top:4px !important;}")
                 .append(".rss-wrapper .content .rss-cap-before{margin-bottom:0 !important;}")
                 .append(".rss-wrapper .content .rss-cap-before img{margin-bottom:4px !important;}");
         // tables: one canonical minimal style (horizontal hairlines only, no vertical grid)
+        // v7.2bh: app.css pins th/td to 14px !important; override with a size that follows the
+        // reader font class and a comfortable 1.55 line-height for multi-line cells.
+        int tblPx = Math.max(13, Math.round(14.5f * fontScale));
         String tblLine = night ? "#333333" : "#ececec";
         String tblHead = night ? "#4a4a4a" : "#d0d0d0";
         sb.append(".rss-wrapper .content th,.rss-wrapper .content td{border:0 !important;border-bottom:1px solid ")
-                .append(tblLine).append(" !important;padding:9px 10px !important;background:transparent !important;}")
+                .append(tblLine).append(" !important;padding:9px 10px !important;background:transparent !important;font-size:")
+                .append(tblPx).append("px !important;line-height:1.55 !important;}")
                 .append(".rss-wrapper .content th{border-bottom:1px solid ").append(tblHead)
                 .append(" !important;background:transparent !important;color:").append(headCol)
                 .append(" !important;font-weight:600 !important;}");
@@ -2749,10 +2944,32 @@ public final class RssLayout {
                 .append(margin + 2).append("px 0 !important;background:").append(night ? "#242424" : "#f5f5f5").append(" !important;border-radius:6px !important;}")
                 .append(".rss-wrapper .content .rss-code-wrap pre{margin:0 !important;white-space:pre !important;word-wrap:normal !important;overflow-wrap:normal !important;background:transparent !important;}")
                 .append(".rss-wrapper .content pre code{white-space:pre !important;word-wrap:normal !important;overflow-wrap:normal !important;}");
+        // v7.2bh: app.css pins code to 13.5px/22px !important; follow the reader font class instead
+        int codePx = Math.max(12, Math.round(14f * fontScale));
+        int codeLh = Math.round(codePx * 1.6f);
+        sb.append(".rss-wrapper .content code,.rss-wrapper .content kbd,.rss-wrapper .content samp{font-size:")
+                .append(codePx).append("px !important;line-height:").append(codeLh).append("px !important;}")
+                .append(".rss-wrapper .content pre{font-size:").append(codePx).append("px !important;line-height:")
+                .append(codeLh).append("px !important;}");
         // v5.0: media fallback block
         sb.append(".rss-wrapper .content .rss-media{margin:").append(margin + 2).append("px 0 !important;padding:10px 12px !important;border:1px solid ")
                 .append(borderCol).append(" !important;border-radius:8px !important;background:").append(night ? "#222222" : "#f7f7f7").append(" !important;text-align:center !important;}")
                 .append(".rss-wrapper .content .rss-media a{font-size:").append(px(Math.max(13f, p - 1f))).append("px !important;color:").append(accent).append(" !important;text-decoration:none !important;}");
+        // v7.2aw: in-article video card (poster + play badge); tapping opens RssVideoActivity
+        sb.append(".rss-wrapper .content .rss-video{position:relative !important;display:block !important;width:100% !important;height:0 !important;padding:56.25% 0 0 0 !important;margin:")
+                .append(margin + 4).append("px 0 !important;border-radius:12px !important;overflow:hidden !important;background:#18181a !important;cursor:pointer !important;break-inside:avoid !important;-webkit-column-break-inside:avoid !important;}")
+                .append(".rss-wrapper .content .rss-video img{position:absolute !important;left:0 !important;top:0 !important;width:100% !important;height:100% !important;max-width:none !important;max-height:none !important;min-height:0 !important;margin:0 !important;padding:0 !important;object-fit:cover !important;display:block !important;border-radius:inherit !important;opacity:1 !important;}")
+                .append(".rss-wrapper .content .rss-video .rss-video-play{position:absolute !important;left:50% !important;top:50% !important;width:56px !important;height:56px !important;margin:-28px 0 0 -28px !important;border-radius:50% !important;background:rgba(0,0,0,.44) !important;box-shadow:inset 0 0 0 1px rgba(255,255,255,.35) !important;display:block !important;}")
+                .append(".rss-wrapper .content .rss-video .rss-video-play::after{content:'' !important;position:absolute !important;left:50% !important;top:50% !important;width:0 !important;height:0 !important;margin:-9px 0 0 -5px !important;border-style:solid !important;border-width:9px 0 9px 15px !important;border-color:transparent transparent transparent #ffffff !important;}")
+                .append(".rss-wrapper .content .rss-video .rss-video-label{position:absolute !important;left:12px !important;bottom:10px !important;display:inline-block !important;color:#ffffff !important;font-size:12px !important;line-height:1.2 !important;letter-spacing:.02em !important;padding:4px 9px !important;border-radius:10px !important;background:rgba(0,0,0,.55) !important;text-align:left !important;}");
+        // v7.2ax: in-place playback inside the article page (video / iframe expand in the card)
+        sb.append(".rss-wrapper .content .rss-video.rss-video-active{cursor:default !important;background:#000000 !important;}")
+                .append(".rss-wrapper .content .rss-video .rss-inline-wrap{position:absolute !important;left:0 !important;top:0 !important;right:0 !important;bottom:0 !important;display:block !important;}")
+                .append(".rss-wrapper .content .rss-video .rss-inline-video{position:absolute !important;left:0 !important;top:0 !important;width:100% !important;height:100% !important;max-width:none !important;max-height:none !important;min-height:0 !important;margin:0 !important;padding:0 !important;background:#000000 !important;display:block !important;border-radius:inherit !important;object-fit:contain !important;}")
+                .append(".rss-wrapper .content .rss-video .rss-inline-frame{position:absolute !important;left:0 !important;top:0 !important;width:100% !important;height:100% !important;border:0 !important;display:block !important;border-radius:inherit !important;background:#000000 !important;}")
+                .append(".rss-wrapper .content .rss-video .rss-inline-btn{position:absolute !important;top:8px !important;z-index:3 !important;display:inline-block !important;color:#ffffff !important;font-size:12px !important;line-height:1 !important;padding:6px 10px !important;border-radius:12px !important;background:rgba(0,0,0,.55) !important;box-shadow:inset 0 0 0 1px rgba(255,255,255,.25) !important;cursor:pointer !important;-webkit-tap-highlight-color:transparent !important;}")
+                .append(".rss-wrapper .content .rss-video .rss-inline-close{right:8px !important;font-size:13px !important;padding:6px 9px !important;}")
+                .append(".rss-wrapper .content .rss-video .rss-inline-full{right:44px !important;}");
         // v6.0: Latin-script rhythm wins over the base paragraph margins
         if (latin) {
             sb.append(".rss-wrapper .content p{margin:").append(pMargin).append("px 0 !important;}")
@@ -2986,6 +3203,7 @@ public final class RssLayout {
             int quotes = body.select("blockquote").size();
             int lists = body.select("ol,ul").size();
             int media = body.select("video,audio,iframe").size();
+            int vcards = body.select(".rss-video").size();
             if (tables >= 1) scoreReview += 3;
             if (imgs >= 8 && plain.length() < 600) scoreGallery += 4;
             if (imgs >= 12) scoreGallery += 2;
@@ -2996,6 +3214,8 @@ public final class RssLayout {
                 if (body.select("audio").size() >= 1) scorePodcast += 3;
                 if (body.select("video").size() >= 1) scoreVideo += 3;
             }
+            // v7.2aw: reader video cards (converted from <video> / enclosures / embeds)
+            if (vcards >= 1) scoreVideo += 3;
             // Q/A pattern in text
             if (plain.length() > 0) {
                 int q = 0;

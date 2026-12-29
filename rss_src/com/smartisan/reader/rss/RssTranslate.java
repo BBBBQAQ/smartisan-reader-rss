@@ -130,7 +130,8 @@ public final class RssTranslate {
         if (el == null) return false;
         String tag = el.tagName().toLowerCase(java.util.Locale.US);
         if (el.hasClass("rss-cap") || el.hasClass("rss-media") || el.hasClass("rss-table-wrap")
-                || el.hasClass("rss-code-wrap")) {
+                || el.hasClass("rss-code-wrap") || el.hasClass("rss-video")
+                || !el.select(".rss-video").isEmpty()) {
             return false;
         }
         if (!el.select("figcaption").isEmpty() || !el.select(".rss-cap").isEmpty()) {
@@ -141,7 +142,8 @@ public final class RssTranslate {
         for (Element parent : el.parents()) {
             String pt = parent.tagName().toLowerCase(java.util.Locale.US);
             if (pt.equals("pre") || pt.equals("code") || pt.equals("figure") || pt.equals("table")
-                    || pt.equals("figcaption") || parent.hasClass("rss-cap")) {
+                    || pt.equals("figcaption") || parent.hasClass("rss-cap")
+                    || parent.hasClass("rss-video")) {
                 return false;
             }
         }

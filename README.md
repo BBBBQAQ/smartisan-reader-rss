@@ -10,7 +10,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Android-5.0%2B%20(API%2017)-3ddc84?logo=android&logoColor=white" alt="Android 5.0+">
-  <a href="https://github.com/BBBBQAQ/smartisan-reader-rss/releases/latest"><img src="https://img.shields.io/badge/version-6.0.1%20(3084)-4c75da" alt="v6.0.1"></a>
+  <a href="https://github.com/BBBBQAQ/smartisan-reader-rss/releases/latest"><img src="https://img.shields.io/badge/version-6.0.2%20(3085)-4c75da" alt="v6.0.2"></a>
   <img src="https://img.shields.io/badge/package-com.bbbbqaq.smartisan.reader-8a8072" alt="package">
   <img src="https://img.shields.io/badge/license-MIT-b25b3c" alt="MIT">
 </p>
@@ -42,22 +42,22 @@
 **锤子阅读 · RSS 版**（包名 `com.bbbbqaq.smartisan.reader`）基于原版「锤子阅读」2.0.2 深度改造，
 是一个**纯 RSS 阅读器**：不登录、不推送、无广告、无统计，数据全部保存在本机 SQLite。
 
-新增功能全部以独立模块 `com.smartisan.reader.rss` 编写（52 个文件、约 3.3 万行 Java），
+新增功能全部以独立模块 `com.smartisan.reader.rss` 编写（57 个文件、约 3.8 万行 Java），
 编译为 `classes3.dex` 后注入原版 APK；原版仅保留界面骨架、WebView 与少量基础组件，
 其余登录、推送、统计、播放器等组件均已移除。
 
 ### 下载安装
 
-前往 [Releases](https://github.com/BBBBQAQ/smartisan-reader-rss/releases/latest) 下载最新安装包（如 `smartisan-reader-rss-6.0.1.apk`）：
+前往 [Releases](https://github.com/BBBBQAQ/smartisan-reader-rss/releases/latest) 下载最新安装包（如 `smartisan-reader-rss-6.0.2.apk`）：
 
 - 支持 **Android 5.0+**（minSdk 17）；首次安装直接安装即可，若之前装过不同签名版本需先卸载
   （会清空本地数据，可先在「设置 → 订阅数据」导出 OPML 备份）。
-- 校验：`shasum -a 1 smartisan-reader-rss-6.0.1.apk` 应与 Release 说明中的 SHA-1 一致。
+- 校验：`shasum -a 1 smartisan-reader-rss-6.0.2.apk` 应与 Release 说明中的 SHA-1 一致。
 - 也可以按下方[「构建指南」](#构建指南)从源码自行构建。
 
 ### 与原版的差异与升级
 
-| 维度 | 原版 锤子阅读 2.0.2 | 锤子阅读 · RSS 版 6.0.1 |
+| 维度 | 原版 锤子阅读 2.0.2 | 锤子阅读 · RSS 版 6.0.2 |
 |---|---|---|
 | 定位 | 资讯聚合 + 账号 + 推送 + 商城 | **纯 RSS 阅读器** |
 | 账号 | 需要登录 | 无需登录，零账户、零云端 |
@@ -179,7 +179,7 @@
    ▼
 apktool b → 注入 classes3.dex → zipalign → apksigner
    ▼
-build/out/锤子阅读-RSS版-6.0.1.apk
+build/out/锤子阅读-RSS版-6.0.2.apk
 ```
 
 - `rss_src/`：本项目编写的全部 Java 源码（`com.smartisan.reader.rss`，52 个文件，约 3.3 万行）。
@@ -213,7 +213,7 @@ bash scripts/build.sh
 
 脚本会依次完成：反编译原版 APK → 打补丁 → 生成引用 jar → 编译 `rss_src` → `d8` →
 `apktool b` → 注入 `classes3.dex` → `zipalign` → 签名，并输出
-`build/out/锤子阅读-RSS版-6.0.1.apk`。
+`build/out/锤子阅读-RSS版-6.0.2.apk`。
 
 - 首次构建若 `keystore/rss.keystore` 不存在，会自动用 `keytool` 生成一个（不入库）；
   也可用环境变量 `KEYSTORE` 指定已有密钥，`KEY_ALIAS` / `KEY_PASS` 默认 `rss` / `android`。
@@ -330,18 +330,19 @@ apksigner sign --ks keystore/rss.keystore --ks-pass pass:android --key-pass pass
 │   └── layout-rules-v7.md    # v7.0 阅读版面优化：50 源页面逻辑调研与通用排版规则
 └── eval/
     ├── README.md             # 验收说明
-    └── report.md             # 逐版本验收报告（v5.3 – v6.0.1）
+    └── report.md             # 逐版本验收报告（v5.3 – v6.0.2）
 ```
 
 ---
 
 ## 版本历史
 
-当前版本 **v6.0.1（3084）**。完整逐版本记录见 [`CHANGELOG.md`](CHANGELOG.md)，
+当前版本 **v6.0.2（3085）**。完整逐版本记录见 [`CHANGELOG.md`](CHANGELOG.md)，
 逐版本验收记录见 [`eval/report.md`](eval/report.md)。
 
 近期亮点：
 
+- **v6.0.2**：文章视频播放与阅读页内联播放（直链 / iframe / 机核 play-auth / IGN 中国 / 少数派视频帖），通用 `RssVideoExtract` 层覆盖 JSON-LD `VideoObject` 与页面内嵌 JSON 直链、原生播放失败自动回退 WebView HTML5 播放器；排版细节优化（24px 标题、字号联动、链接对比度与下划线、图注 13px、小标题层级归一化、重复段去重）；推荐源与英文设计源扩充、全文质量判定与时间解析修复；
 - **v6.0.1**：横竖屏旋转保持阅读位置（横屏分页按页、竖屏按滚动比例），旋转更顺滑；横屏主题切换 PixelCopy 实帧溶解过渡，横屏调字号 / 字体 / 字重实时重排；修复横屏分页封面图旋转后圆角丢失、文章全屏模式旋转方向偶发退出全屏；修复 AI 总结 / 翻译请求 `NoSuchMethodError`；
 - **v6.0.0**：添加订阅弹窗新增 5 类 18 个精选中文 RSS 推荐（分类标签切换、点击订阅、长按查看主页预览），18 个推荐源逐站排版与抓取优化（什么值得买桌面 UA 抓取全文、界面新闻图文去重与导语 / 署名整理等）；AI 总结面板收起态更低调、展开按内容自适应，生成后柔和展开；添加订阅窗口从编辑窗返回后不再缩小；横屏全部弹窗统一居中于屏幕中央；订阅管理页长按订阅源改为弹出管理菜单；
 - **v5.6.53**：竖屏 AI 总结面板补全左右两侧阴影——投影由仅覆盖卡片顶边的横带改为与横屏同构的 2D 连续投影，随卡片拖动 / 展开 / 收起同步；
