@@ -3762,6 +3762,8 @@
 - 模拟器 rss35（API 35）：安装 v6.0.2，设置页关于卡片显示「版本 6.0.2」，`FATAL EXCEPTION` 0；截图 `screenshots/v602/phone_light_01_settings_version_602.png`。
 - 仓库同步：源码镜像、两份 `AndroidManifest.xml` / `apktool.yml`、CHANGELOG v6.0.2 条目、README 徽章 / 下载名 / 差异表 / 版本历史、eval/README 索引、截图 `screenshots/v72aw`–`screenshots/v72bj` 与 `screenshots/v602`。
 
+- GitHub 同步：release 提交 `328bd7b` + tag `v6.0.2` 已推送；Release v6.0.2（Latest，`v6.0.2 · 锤子阅读 RSS 版（3085）`）已发布，资产 `smartisan-reader-rss-6.0.2.apk` 回下校验 sha256 `70a1dd57aa0e0b888c17e57191dba83bab2b34d892a40a376cb9cdd93539fdbf` 一致；地址 https://github.com/BBBBQAQ/smartisan-reader-rss/releases/tag/v6.0.2
+
 ## 一百一十三、v6.0.1（3084）发布汇总与 GitHub 同步（2026-12-28）
 
 - 用户要求「上传更新吧」。版本 6.0.0/3083 → 6.0.1/3084（五处同步：`RssSettingsActivity` 7 处、`RssUpdate.CURRENT_VERSION`、`apktool_full/apktool.yml`、`AndroidManifest.xml` platformBuild、`eval/Compare.java` 标签；overlay 清单与 `apktool.yml` 同步）；Unit50 版本断言同步（含 `isNewer` 用例），**pass=1492 fail=0**。
